@@ -47,6 +47,7 @@ def _upsert_finding(
         status=FindingStatus.NEW.value,
         first_seen=now,
         last_seen=now,
+        explanation_rule_id=obs.rule_id,
     )
     db.add(finding)
     db.flush()

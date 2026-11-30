@@ -14,6 +14,7 @@ from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from fastapi import FastAPI
 
+from aegis_core.explanations import ExplanationLibrary
 from aegis_core.safety import BoundaryStatus
 
 from .boundaries import measure_static_boundary
@@ -22,7 +23,7 @@ from .db.engine import make_engine, make_session_factory
 from .db.migrate import alembic_config
 from .errors import install_error_handlers
 from .logging_redaction import install_log_redaction
-from .routes import me, policy, projects, session
+from .routes import findings, me, policy, projects, session
 from .routes import runs as runs_route
 from .security import install_security_middleware
 from .settings import Settings
@@ -59,6 +60,7 @@ def create_app(
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
     app.state.login_failures = deque[datetime]()
+    app.state.explanations = _load_explanations()
     app.state.static_boundary = (
         static_boundary if static_boundary is not None else measure_static_boundary(settings)
     )
@@ -71,7 +73,18 @@ def create_app(
     app.include_router(projects.router)
     app.include_router(policy.router)
     app.include_router(runs_route.router)
+    app.include_router(findings.router)
     return app
+
+
+def _load_explanations() -> ExplanationLibrary:
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[4]
+    directory = root / "config" / "explanations"
+    if directory.is_dir():
+        return ExplanationLibrary.load(directory)
+    return ExplanationLibrary({})
 
 
 def _reap_orphans_on_start(app: FastAPI) -> None:

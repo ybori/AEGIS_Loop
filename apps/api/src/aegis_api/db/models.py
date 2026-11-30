@@ -207,6 +207,14 @@ class Finding(Base):
     status: Mapped[str] = mapped_column(String(16), default=FindingStatus.NEW.value)
     first_seen: Mapped[datetime] = mapped_column(UTCDateTime())
     last_seen: Mapped[datetime] = mapped_column(UTCDateTime())
+    # 判定（AL-017 / FR09）。0004 で追加
+    decision_reason: Mapped[str | None] = mapped_column(String(1000))
+    decided_by: Mapped[str | None] = mapped_column(String(100))
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    # accepted_risk の受容期限。超過で reviewed に戻す
+    risk_expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    # 説明テンプレートの紐付け（ADR-011）。0004 で追加
+    explanation_rule_id: Mapped[str | None] = mapped_column(String(200))
 
 
 class Observation(Base):

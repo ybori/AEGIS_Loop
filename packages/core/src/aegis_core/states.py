@@ -127,3 +127,25 @@ class ControlStatus(StrEnum):
     VERIFIED = "verified"
     NOT_VERIFIED = "not_verified"
     NOT_APPLICABLE = "not_applicable"
+
+
+# Finding の判定遷移（AL-017 / FR09）。レビューで取りうる手動遷移。
+FINDING_DECISION_TRANSITIONS: dict[FindingStatus, frozenset[FindingStatus]] = {
+    FindingStatus.NEW: frozenset(
+        {FindingStatus.CONFIRMED, FindingStatus.FALSE_POSITIVE, FindingStatus.ACCEPTED_RISK}
+    ),
+    FindingStatus.REVIEWED: frozenset(
+        {FindingStatus.CONFIRMED, FindingStatus.FALSE_POSITIVE, FindingStatus.ACCEPTED_RISK}
+    ),
+    FindingStatus.REOPENED: frozenset(
+        {FindingStatus.CONFIRMED, FindingStatus.FALSE_POSITIVE, FindingStatus.ACCEPTED_RISK}
+    ),
+    FindingStatus.CONFIRMED: frozenset({FindingStatus.FALSE_POSITIVE, FindingStatus.ACCEPTED_RISK}),
+    FindingStatus.FALSE_POSITIVE: frozenset({FindingStatus.CONFIRMED, FindingStatus.ACCEPTED_RISK}),
+    FindingStatus.ACCEPTED_RISK: frozenset({FindingStatus.CONFIRMED, FindingStatus.FALSE_POSITIVE}),
+}
+
+# リスク受容は期限が必須（FR09）。期限超過で reviewed に戻す。
+DECISIONS_REQUIRING_REASON: frozenset[FindingStatus] = frozenset(
+    {FindingStatus.CONFIRMED, FindingStatus.FALSE_POSITIVE, FindingStatus.ACCEPTED_RISK}
+)
