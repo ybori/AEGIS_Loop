@@ -15,5 +15,6 @@ ADR-001〜006 は [04-references.md](../04-references.md) に記載の初期決�
 | [ADR-009](ADR-009-isolation-and-platform.md) | 静的検査の実行隔離と対応 OS | 提案（レビュー待ち） | AL-001 |
 | [ADR-010](ADR-010-db-schema-additions.md) | DB スキーマの設計書からの追加・変更 | 提案（レビュー待ち） | AL-004 |
 | [ADR-011](ADR-011-plain-language-ux.md) | 開発者と非開発者の両方に伝わる表示 | 採用 | AL-032, AL-033 ほか |
+| [ADR-012](ADR-012-active-testing.md) | 能動検査・ファジング・AI攻撃計画（自己所有限定） | 採用 | AL-034〜037 |
 
 状態「提案」は人間レビュー前。採用への変更はレビュー記録とともに行う。
