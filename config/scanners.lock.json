@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "verified_at": "2026-11-30",
+  "verified_platform": "linux/amd64 (Ubuntu 24.04, Docker 29.9.3, cgroup v1)",
+  "scanners": [
+    {
+      "name": "semgrep",
+      "role": "static_analysis",
+      "version": "1.187.0",
+      "image": "semgrep/semgrep:1.187.0",
+      "image_digest": "sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062",
+      "license": "LGPL-2.1-or-later",
+      "license_source": "PyPI wheel METADATA License-Expression",
+      "license_status": "confirmed_metadata_only",
+      "output_format": "semgrep --json (results[].check_id/path/start/end, version)",
+      "required_flags": ["--metrics=off", "--disable-version-check", "--config <repo-pinned local rules>"],
+      "notes": "Semgrep Registry rules are not used (separate rules license). extra.lines is not stored."
+    },
+    {
+      "name": "trivy",
+      "role": "dependency_config",
+      "version": "0.76.2",
+      "image": "ghcr.io/aquasecurity/trivy:0.76.2",
+      "image_digest": "sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb",
+      "license": "Apache-2.0",
+      "license_source": "LICENSE in Go module v0.76.2",
+      "license_status": "confirmed_metadata_only",
+      "output_format": "trivy fs --format json (SchemaVersion 2); DB metadata.json UpdatedAt/NextUpdate",
+      "required_flags": ["--skip-db-update", "--offline-scan", "--cache-dir <read-only DB snapshot>"],
+      "notes": "Vulnerability DB (mirror.gcr.io/aquasec/trivy-db:2) is fetched only by the trusted management step; DB data license is reviewed separately."
+    },
+    {
+      "name": "gitleaks",
+      "role": "secrets",
+      "version": "8.30.1",
+      "image": "zricethezav/gitleaks:v8.30.1",
+      "image_digest": "sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f",
+      "license": "MIT",
+      "license_source": "LICENSE in Go module v8.30.1",
+      "license_status": "confirmed_metadata_only",
+      "output_format": "gitleaks dir -f json (RuleID/File/StartLine/Fingerprint)",
+      "required_flags": ["--redact", "--no-banner", "--exit-code 0"],
+      "notes": "--redact=N (partial) leaks a prefix and is forbidden. Adapter drops Secret/Match regardless."
+    },
+    {
+      "name": "zap",
+      "role": "passive_http",
+      "version": "2.17.1",
+      "image": "ghcr.io/zaproxy/zaproxy:2.17.1",
+      "image_digest": "sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c",
+      "license": "Apache-2.0 (bundles components under GPL-2.0, LGPL-3.0, OFL, Artistic and others)",
+      "license_source": "/zap/license in image",
+      "license_status": "unconfirmed",
+      "output_format": "not verified (Automation Framework report)",
+      "required_flags": [],
+      "notes": "Disabled until AL-009 verifies the VM boundary. automation add-on is beta-0.62.0, pscan is alpha-0.6.0."
+    }
+  ]
+}
