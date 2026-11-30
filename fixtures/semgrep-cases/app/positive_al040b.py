@@ -13,3 +13,7 @@ def setup(app, loader):
 def save_file(filename, text):
     with open(UPLOAD_DIR + filename, "w") as f:
         f.write(text)
+
+
+def dynamic_import(name):
+    return getattr(__import__("o" "s"), name)

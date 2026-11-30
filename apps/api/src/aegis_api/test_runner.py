@@ -15,6 +15,8 @@ AL-042 / ADR-014: 利用者がさらに `accept_test_dependency_install=true` �
 from __future__ import annotations
 
 import hashlib
+import re
+import secrets
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -39,7 +41,57 @@ TEST_IMAGE = "python@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9a
 TEST_DIR = "tests"
 DEPS_MOUNT = "/deps"
 _DEP_PREFIX = "dependency_"
-UNITTEST_NO_TESTS_RC = 5  # Python 3.12+: テストが 1 件も実行されなかった
+
+# 固定の実行スクリプト。合言葉（ノンス）は標準入力で受け取り、対象コードを読み込む前に
+# 標準入力を閉じる。全テストが最後まで実行されたときだけ、合言葉付きの結果を 1 行出す。
+# 読み込み時の終了・偽の「OK」出力では合言葉付きの結果が出ないため合格にならない。
+_WRAPPER = (
+    "import json, sys, unittest\n"
+    "def _aegis(nonce):\n"
+    "    suite = unittest.defaultTestLoader.discover('tests', top_level_dir='.')\n"
+    "    r = unittest.TextTestRunner(stream=sys.stderr, verbosity=1).run(suite)\n"
+    "    out = {'nonce': nonce, 'ran': r.testsRun, 'failures': len(r.failures),\n"
+    "           'errors': len(r.errors), 'skipped': len(r.skipped),\n"
+    "           'unexpected': len(r.unexpectedSuccesses)}\n"
+    "    sys.__stdout__.write('AEGIS-RESULT ' + json.dumps(out) + '\\n')\n"
+    "    sys.__stdout__.flush()\n"
+    "_n = sys.stdin.readline().strip()\n"
+    "sys.stdin.close()\n"
+    "_aegis(_n)\n"
+    "del _n\n"
+)
+_RESULT = re.compile(r"^AEGIS-RESULT (\{.*\})$", re.MULTILINE)
+
+
+def parse_wrapper_output(stdout: str, nonce: str) -> tuple[bool, TestStats] | None:
+    """合言葉の一致する結果行がちょうど 1 つあるときだけ (全件成功か, 件数) を返す。"""
+
+    import json
+
+    lines = _RESULT.findall(stdout)
+    if len(lines) != 1:
+        return None
+    try:
+        data = json.loads(lines[0])
+    except ValueError:
+        return None
+    if not isinstance(data, dict) or data.get("nonce") != nonce:
+        return None
+    try:
+        ran, skipped = int(data["ran"]), int(data["skipped"])
+        bad = int(data["failures"]) + int(data["errors"]) + int(data["unexpected"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return bad == 0, TestStats(ran=ran, skipped=skipped)
+
+
+@dataclass(frozen=True)
+class TestStats:
+    """unittest の出力から読んだ実行件数（赤チーム検証: 終了コード 0 だけでは偽装できた）。"""
+
+    ran: int
+    skipped: int
+
 
 _HARDENING: tuple[str, ...] = (
     "--network",
@@ -115,6 +167,8 @@ class ContainerUnittestRunner:
     image: str = TEST_IMAGE
     timeout: int = 600
     deps_dir: Path | None = None  # AL-042: 導入済み依存（読み取り専用で /deps に渡す）
+    # 実行ごとの件数（スナップショットのパス → 件数）。元と候補の比較に使う。
+    stats: dict[str, TestStats] = field(default_factory=dict, compare=False, hash=False)
 
     def run(self, snapshot_root: Path) -> TestOutcome:
         if not has_fixed_tests(snapshot_root):
@@ -131,6 +185,7 @@ class ContainerUnittestRunner:
             self.binary,
             "run",
             "--rm",
+            "-i",
             *_HARDENING,
             *deps,
             "-v",
@@ -139,25 +194,31 @@ class ContainerUnittestRunner:
             "/input",
             self.image,
             "python",
-            "-m",
-            "unittest",
-            "discover",
-            "-s",
-            TEST_DIR,
-            "-t",
-            ".",
+            "-c",
+            _WRAPPER,
         ]
+        nonce = secrets.token_hex(16)
         try:
             proc = subprocess.run(  # noqa: S603 - 固定テンプレート、対象やAI出力を引数に使わない
-                cmd, capture_output=True, text=True, timeout=self.timeout, check=False
+                cmd,
+                input=nonce + "\n",
+                capture_output=True,
+                text=True,
+                timeout=self.timeout,
+                check=False,
             )
         except (subprocess.TimeoutExpired, OSError):
             return TestOutcome.UNKNOWN
-        if proc.returncode == 0:
-            return TestOutcome.PASSED
-        if proc.returncode == UNITTEST_NO_TESTS_RC:
+        parsed = parse_wrapper_output(proc.stdout or "", nonce)
+        if parsed is None:
+            return TestOutcome.UNKNOWN  # 最後まで実行された証拠がない（終了・偽装・異常）
+        all_ok, stats = parsed
+        if not all_ok:
+            return TestOutcome.FAILED
+        if stats.ran == 0 or stats.skipped >= stats.ran:
             return TestOutcome.UNKNOWN
-        return TestOutcome.FAILED
+        self.stats[str(snapshot_root.resolve())] = stats
+        return TestOutcome.PASSED
 
 
 @dataclass(frozen=True)
@@ -270,3 +331,28 @@ def select_test_runner(
             return DependencyUnittestRunner(installer=installer or UvInstaller())
         return ContainerUnittestRunner()
     return DisabledTestRunner()
+
+
+def run_stats(runner: object, snapshot_root: Path) -> TestStats | None:
+    """ランナー（依存付きのラッパーを含む）から、その実行の件数を取り出す。"""
+
+    target: object = getattr(runner, "container", runner)
+    stats = getattr(target, "stats", None)
+    if not isinstance(stats, dict):
+        return None
+    value = stats.get(str(snapshot_root.resolve()))
+    return value if isinstance(value, TestStats) else None
+
+
+def compare_test_runs(
+    base: TestOutcome, cand: TestOutcome, base_stats: TestStats | None, cand_stats: TestStats | None
+) -> TestOutcome:
+    """両側が合格でも、候補の実行件数が減る・スキップが増えるなら候補を不合格とする。"""
+
+    if base is not TestOutcome.PASSED or cand is not TestOutcome.PASSED:
+        return cand
+    if base_stats is None or cand_stats is None:
+        return cand  # 件数を記録しないランナー（テスト用の代役など）は従来どおり
+    if cand_stats.ran < base_stats.ran or cand_stats.skipped > base_stats.skipped:
+        return TestOutcome.FAILED
+    return cand

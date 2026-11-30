@@ -38,7 +38,11 @@ class FakeInstaller:
 
 def _fake_docker(tmp_path: Path) -> str:
     d = tmp_path / "fake-docker"
-    d.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" >> "{tmp_path / "docker.log"}"\nexit 0\n')
+    d.write_text(
+        f'#!/bin/sh\nprintf "%s\\n" "$@" >> "{tmp_path / "docker.log"}"\nread nonce\n'
+        'printf \'AEGIS-RESULT {"nonce": "%s", "ran": 1, "failures": 0, '
+        '"errors": 0, "skipped": 0, "unexpected": 0}\\n\' "$nonce"\nexit 0\n'
+    )
     d.chmod(0o755)
     return str(d)
 

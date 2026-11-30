@@ -129,6 +129,7 @@ EXPECTED_AL040 = {
     ("aegis.python.template-autoescape-off", "app/positive_al040b.py", 9),
     ("aegis.python.template-autoescape-off", "app/positive_al040b.py", 10),
     ("aegis.python.path-from-parameter", "app/positive_al040b.py", 14),
+    ("aegis.python.dynamic-import", "app/positive_al040b.py", 19),
 }
 
 

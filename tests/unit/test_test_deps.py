@@ -362,9 +362,14 @@ def test_oversized_install_is_unknown(tmp_path: Path) -> None:
     assert isinstance(prepared, DisabledTestRunner) and prepared.reason == "dependency_too_large"
 
 
+# 実行スクリプトの受け渡し方式（合言葉付きの結果行）をまねる代役。rc!=0 は失敗 1 件として返す。
 FAKE_DOCKER = """#!/bin/sh
 printf '%s\\n' "$@" >> "{log}"
 echo --- >> "{log}"
+read nonce
+if [ {rc} -eq 0 ]; then f=0; else f=1; fi
+r='"ran": 1, "errors": 0, "skipped": 0, "unexpected": 0'
+printf 'AEGIS-RESULT {{"nonce": "%s", "failures": %s, %s}}\\n' "$nonce" "$f" "$r"
 exit {rc}
 """
 

@@ -43,6 +43,7 @@ FORBIDDEN_SUFFIXES: tuple[str, ...] = (
     ".pem",
     ".key",
     ".env",
+    ".pth",
 )
 FORBIDDEN_NAMES: frozenset[str] = frozenset(
     {
@@ -64,6 +65,17 @@ FORBIDDEN_NAMES: frozenset[str] = frozenset(
         "jenkinsfile",
         ".pre-commit-config.yaml",
         "azure-pipelines.yml",
+        # 検査器の抑制設定・インタープリタ起動時に自動実行されるファイル（赤チーム検証）
+        ".semgrepignore",
+        ".semgrep.yml",
+        ".semgrep.yaml",
+        ".gitleaks.toml",
+        ".gitleaksignore",
+        ".trivyignore",
+        ".trivyignore.yaml",
+        "trivy.yaml",
+        "sitecustomize.py",
+        "usercustomize.py",
     }
 )
 # テストを弱める変更の検出（ざっくり）。該当行の追加を疑う。
@@ -76,6 +88,19 @@ _WEAKEN_TERMS = (
     r"\bassert True\b",
     r"# ?noqa",
     r"\bdisable\b",
+    # 検査器の抑制コメント（赤チーム検証: 1 行足すだけで指摘が消えた）
+    r"\bnosem(grep)?\b",
+    r"\bnosec\b",
+    r"gitleaks:allow",
+    r"trivy:ignore",
+    r"\bNOSONAR\b",
+    # テスト実行そのものを偽る手口（同一プロセスで動くため、静的に拒否する）
+    r"\bos\._exit\b",
+    r"\bunittest\b",
+    r"\bTestCase\b",
+    r"\bsys\.modules\b",
+    r"\bbuiltins\b",
+    r"\batexit\b",
 )
 _TEST_WEAKENING = re.compile("|".join(_WEAKEN_TERMS), re.IGNORECASE)
 

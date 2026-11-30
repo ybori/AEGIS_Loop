@@ -255,3 +255,16 @@ rules:
       exclude:
         - "tests/"
         - "test_*.py"
+
+  # 動的インポート。名前を文字列で組み立てて検査や禁止語をすり抜ける手口に使われる（赤チーム検証）
+  - id: aegis.python.dynamic-import
+    languages: [python]
+    severity: WARNING
+    message: Module imported dynamically by name; can hide what code is loaded.
+    metadata:
+      category: other
+      confidence: MEDIUM
+    pattern-either:
+      - pattern: __import__(...)
+      - pattern: importlib.import_module($X, ...)
+      - pattern: getattr(__import__(...), ...)

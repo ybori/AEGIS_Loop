@@ -51,6 +51,8 @@ _SEMGREP_ARGS: tuple[str, ...] = (
     "--config",
     _RULES_IN_CONTAINER,
     "--json",
+    # 対象コード内の `# nosemgrep` で指摘を消せないようにする（赤チーム検証で判明）
+    "--disable-nosem",
     "--metrics=off",
     "--disable-version-check",
     "--quiet",
@@ -109,6 +111,7 @@ _CATEGORIES: dict[str, Category] = {
     "aegis.python.hardcoded-secret-key": Category.SECRETS,
     "aegis.python.template-autoescape-off": Category.INPUT,
     "aegis.python.path-from-parameter": Category.INPUT,
+    "aegis.python.dynamic-import": Category.OTHER,
 }
 
 # 固定の安全要約。既知ルールはスキャナー出力文を使わず、この一文を使う。
@@ -126,6 +129,7 @@ _SUMMARIES: dict[str, str] = {
     "aegis.python.hardcoded-secret-key": "application secret key hard-coded",
     "aegis.python.template-autoescape-off": "HTML auto-escaping disabled",
     "aegis.python.path-from-parameter": "file path built from a function parameter",
+    "aegis.python.dynamic-import": "module imported dynamically by name",
 }
 
 

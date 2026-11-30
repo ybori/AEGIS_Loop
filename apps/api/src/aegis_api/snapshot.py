@@ -22,6 +22,21 @@ MAX_FILE_BYTES = 10 * 1024 * 1024
 MAX_TOTAL_BYTES = 200 * 1024 * 1024
 MAX_FILES = 20000
 
+# 検査器の挙動を対象側から変えられるファイル。書き出さずに記録する（赤チーム検証で判明:
+# .semgrepignore や .gitleaks.toml を置くだけで指摘 0 件の「成功」にできた）。
+SCANNER_CONTROL_FILES = frozenset(
+    {
+        ".semgrepignore",
+        ".semgrep.yml",
+        ".semgrep.yaml",
+        ".gitleaks.toml",
+        ".gitleaksignore",
+        ".trivyignore",
+        ".trivyignore.yaml",
+        "trivy.yaml",
+    }
+)
+
 
 class SnapshotError(RuntimeError):
     pass
@@ -120,6 +135,8 @@ def export_snapshot(repo: Path, rev: str, dest: Path) -> SnapshotInfo:
             info.skipped.append((path, "symlink"))
         elif mode == "160000" or typ == "commit":
             info.skipped.append((path, "submodule"))
+        elif path.rsplit("/", 1)[-1].lower() in SCANNER_CONTROL_FILES:
+            info.skipped.append((path, "scanner_control_file"))
         elif typ == "blob" and mode in ("100644", "100755"):
             regular.append((mode, oid, path))
         else:

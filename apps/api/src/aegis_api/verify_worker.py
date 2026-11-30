@@ -47,8 +47,10 @@ from .runs import create_run, transition
 from .snapshot import SnapshotError, export_snapshot
 from .test_runner import (
     TestRunner,
+    compare_test_runs,
     dependency_audit,
     prepare_test_runner,
+    run_stats,
     test_manifest_digest,
 )
 
@@ -278,6 +280,13 @@ def run_repair_verification(
             )
         base_tests: TestOutcome = active_runner.run(base_dir)
         cand_tests: TestOutcome = active_runner.run(cand_dir)
+        # 実行件数が減る・スキップが増えるなら候補は不合格（テスト偽装の対策）
+        cand_tests = compare_test_runs(
+            base_tests,
+            cand_tests,
+            run_stats(active_runner, base_dir),
+            run_stats(active_runner, cand_dir),
+        )
 
         vin = VerificationInput(
             baseline=SideResult(

@@ -72,7 +72,15 @@ _GITLEAKS_ARGS: tuple[str, ...] = (
     "/dev/stdout",
     "--exit-code",
     "0",
+    # 対象側の抑制を無効化する（赤チーム検証で判明）: インラインの gitleaks:allow と
+    # .gitleaksignore を読まない。設定は下の GITLEAKS_CONFIG_TOML（既定ルール）で固定する。
+    "--ignore-gitleaks-allow",
+    "--gitleaks-ignore-path",
+    "/aegis-no-ignore",
 )
+
+# 対象リポジトリの .gitleaks.toml より優先される固定設定（既定ルールのみ、許可リストなし）
+GITLEAKS_FIXED_CONFIG = "[extend]\nuseDefault = true\n"
 
 
 def _assert_full_redact(args: tuple[str, ...]) -> None:
@@ -106,6 +114,7 @@ class GitleaksDockerRunner:
         self, args: list[str], *, input_mount: str | None = None
     ) -> subprocess.CompletedProcess[str]:
         cmd = [self.binary, "run", "--rm", *_HARDENING]
+        cmd += ["-e", f"GITLEAKS_CONFIG_TOML={GITLEAKS_FIXED_CONFIG}"]
         if input_mount is not None:
             cmd += ["-v", f"{input_mount}:/input:ro"]
         cmd += [self.image, *args]

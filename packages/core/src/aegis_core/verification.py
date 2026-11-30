@@ -26,6 +26,7 @@ class VerificationReason(StrEnum):
     CANDIDATE_TESTS_NOT_PASSED = "candidate_tests_not_passed"
     MANIFEST_MISMATCH = "manifest_mismatch"
     NEW_SEVERE_FINDINGS = "new_severe_findings"
+    NEW_FINDINGS = "new_findings"  # 重大度を問わず、差分で増えた指摘（赤チーム検証）
     PATCH_NOT_APPROVED = "patch_not_approved"
     SCAN_INCOMPLETE = "scan_incomplete"
 
@@ -92,6 +93,13 @@ def verify(vin: VerificationInput) -> Verdict:
     new_severe -= {vin.target_fingerprint}
     if new_severe:
         reasons.append(VerificationReason.NEW_SEVERE_FINDINGS)
+
+    # 重大度を問わず、差分で増えた指摘があれば不可。修正対象の行を少し書き換えて
+    # 「別の指摘」に見せかける・偽装用の書き方を足す、といった手口を防ぐ（赤チーム検証）。
+    baseline_all = vin.baseline.all_fingerprints | vin.baseline.severe_fingerprints
+    new_any = candidate_all - baseline_all - {vin.target_fingerprint}
+    if new_any and not new_severe:
+        reasons.append(VerificationReason.NEW_FINDINGS)
 
     if reasons:
         # 確定的な不合格理由が 1 つでもあれば fail。「分からない」理由だけなら unknown。
