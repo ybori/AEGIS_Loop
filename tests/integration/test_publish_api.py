@@ -31,7 +31,12 @@ GOOD_DIFF = (
 def verified(tmp_path: Path) -> Iterator[tuple[Harness, str, str, str]]:
     allowed = tmp_path / "work"
     allowed.mkdir()
-    for h in make_harness(tmp_path, allowed_roots=(allowed,), accept_container_test_boundary=True):
+    for h in make_harness(
+        tmp_path,
+        allowed_roots=(allowed,),
+        accept_container_test_boundary=True,
+        test_only_manual_verify=True,  # ADR-016: 試験専用で手入力検証を有効化
+    ):
         csrf = h.login()
         # 公開時は実リポジトリの HEAD と照合するため、承認対象は実在の HEAD にする
         head = make_repo(allowed / "app")

@@ -329,10 +329,17 @@ class VerifyOut(BaseModel):
 def verify_repair(
     repair_id: uuid.UUID,
     body: VerifyRequest,
+    request: Request,
     session: CurrentSession,
     db: DB,
     now: Now,
 ) -> VerifyOut:
+    # ADR-016: 呼び出し側が申告した検査・テスト結果で verified にできるため製品では廃止。
+    # 検証は verify-run（隔離適用と独立再検査）だけ。試験コードのみ明示的に有効化できる。
+    if not request.app.state.settings.test_only_manual_verify:
+        raise ApiError(
+            404, "manual_verify_removed", "manual verification was removed; use verify-run"
+        )
     if body.baseline_run_id == body.candidate_run_id:
         raise ApiError(422, "same_run", "baseline and candidate must be different runs")
     repair = db.get(Repair, repair_id)

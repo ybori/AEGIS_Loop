@@ -40,6 +40,9 @@ class Settings:
     accept_test_dependency_install: bool = False
     # AL-043 / ADR-015: AI モデルの接続先（運用者設定のみ）。既定は mock（外部送信なし）
     model: ModelConfig = field(default_factory=ModelConfig)
+    # ADR-016: 手入力の検証 API（呼び出し側の申告を信じる）は製品から廃止。試験コードだけが
+    # 明示的に有効にできる。config.toml からは設定できない（書かれていれば起動時に拒否）。
+    test_only_manual_verify: bool = False
     extra: dict[str, object] = field(default_factory=dict)
 
     @property
@@ -82,6 +85,8 @@ def load_settings(data_dir: Path | None = None) -> Settings:
     accept_deps = raw.get("accept_test_dependency_install", False)
     if not isinstance(accept_deps, bool):
         raise ValueError("accept_test_dependency_install must be boolean")
+    if "test_only_manual_verify" in raw:
+        raise ValueError("test_only_manual_verify cannot be set from config (ADR-016)")
     model = ModelConfig.from_mapping(raw.get("model"))
     return Settings(
         data_dir=data_dir,

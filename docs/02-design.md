@@ -64,7 +64,7 @@ JSON UTF-8、/api/v1、認証必須（ローカルセッション）、変更操
 | POST /findings/{id}/repairs | approved_context_ref | 202 draft request; AI無効なら403 |
 | GET /repairs/{id} | - | 200 redacted diff, explanation, state |
 | POST /repairs/{id}/approve | patch_digest, decision | 200; SHA不一致409 |
-| POST /repairs/{id}/verify | approval_id | 202; 未承認403 |
+| POST /repairs/{id}/verify-run | なし（承認済み差分を隔離適用し独立再検査） | 200; 未承認409、境界・ポリシー不可403。手入力の `/verify` は ADR-016 で廃止 |
 | POST /repairs/{id}/publish | publish_approval_id | 202; verified必須 |
 | PUT /projects/{id}/schedule | cadence, timezone, enabled | 200 schedule |
 | GET /runs/{id}/report | format=json/markdown | 200 report |
