@@ -109,3 +109,52 @@ def test_rule_cases_detected_without_false_positives(repo_root: Path) -> None:
     got = {(o.rule_id, o.line) for o in result.observations if o.relative_path == "app/positive.py"}
     assert got == EXPECTED_CASES
     assert not [o for o in result.observations if o.relative_path == "app/negative.py"]
+
+
+# AL-040: 追加ルール（行番号は fixtures/semgrep-cases/app/positive_al040.py と proj/settings.py）
+EXPECTED_AL040 = {
+    ("aegis.python.hardcoded-secret-key", "app/positive_al040.py", 11),
+    ("aegis.python.sql-string-build", "app/positive_al040.py", 16),
+    ("aegis.python.sql-string-build", "app/positive_al040.py", 17),
+    ("aegis.python.sql-string-build", "app/positive_al040.py", 18),
+    ("aegis.python.sql-string-build", "app/positive_al040.py", 20),
+    ("aegis.python.sql-string-build", "app/positive_al040.py", 21),
+    ("aegis.python.weak-password-hash", "app/positive_al040.py", 25),
+    ("aegis.python.template-injection", "app/positive_al040.py", 29),
+    ("aegis.python.ssrf-request-url", "app/positive_al040.py", 35),
+    ("aegis.python.jwt-signature-not-verified", "app/positive_al040.py", 39),
+    ("aegis.python.debug-enabled", "app/positive_al040.py", 43),
+    ("aegis.python.debug-enabled", "proj/settings.py", 2),
+    ("aegis.python.hardcoded-secret-key", "proj/settings.py", 3),
+    ("aegis.python.template-autoescape-off", "app/positive_al040b.py", 9),
+    ("aegis.python.template-autoescape-off", "app/positive_al040b.py", 10),
+    ("aegis.python.path-from-parameter", "app/positive_al040b.py", 14),
+}
+
+
+@docker
+def test_al040_rules_detected_without_false_positives(repo_root: Path) -> None:
+    present = (
+        subprocess.run(  # noqa: S603
+            [str(DOCKER), "image", "inspect", IMAGE_PIN.image_ref],
+            capture_output=True,
+            timeout=30,
+            check=False,
+        ).returncode
+        == 0
+    )
+    if not present:
+        pytest.skip("semgrep image unavailable")
+    snapshot = repo_root / "fixtures" / "semgrep-cases"
+    request = ScanRequest(snapshot_dir=snapshot, profile="python-static-v1", project_id="p")
+    result = SemgrepScanner(DockerRunner()).scan(request)
+    assert result.status is ScannerRunStatus.SUCCESS
+    got = {
+        (o.rule_id, o.relative_path, o.line)
+        for o in result.observations
+        if o.relative_path
+        in ("app/positive_al040.py", "app/positive_al040b.py", "proj/settings.py")
+    }
+    assert got == EXPECTED_AL040
+    negatives = ("app/negative_al040.py", "app/negative_al040b.py")
+    assert not [o for o in result.observations if o.relative_path in negatives]

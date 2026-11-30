@@ -23,6 +23,11 @@ rules:
           - pattern: subprocess.getstatusoutput(...)
           - pattern: os.system(...)
           - pattern: os.popen(...)
+      # 固定文字列のコマンドは入力が届かないため除外（DVGA 検証で判明した誤検出）
+      - pattern-not: os.system("...")
+      - pattern-not: os.popen("...", ...)
+      - pattern-not: subprocess.getoutput("...")
+      - pattern-not: subprocess.getstatusoutput("...")
 
   # Loader の指定があっても SafeLoader 系以外は危険（v1 初版は Loader 指定を全て除外していた）。
   - id: aegis.python.yaml-unsafe-load
@@ -70,3 +75,183 @@ rules:
           - pattern: exec($X, ...)
       - pattern-not: eval("...", ...)
       - pattern-not: exec("...", ...)
+
+  # ---- AL-040: PyGoat / DVGA 検証で見逃した種類 ----
+  - id: aegis.python.sql-string-build
+    languages: [python]
+    severity: ERROR
+    message: SQL text is built from strings; use bound parameters instead.
+    metadata:
+      category: input
+      confidence: MEDIUM
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: $C.execute($Q, ...)
+              - pattern: $C.executemany($Q, ...)
+              - pattern: $C.executescript($Q, ...)
+              - pattern: $M.objects.raw($Q, ...)
+              - pattern: sqlalchemy.text($Q)
+              - pattern: text($Q)
+          - pattern-either:
+              - pattern-inside: $F(<... f"..." ...>, ...)
+              - pattern-inside: $F(<... "..." % $X ...>, ...)
+              - pattern-inside: $F(<... "..." + $X ...>, ...)
+              - pattern-inside: $F(<... "...".format(...) ...>, ...)
+              - patterns:
+                  - pattern-inside: |
+                      $Q = <... f"..." ...>
+                      ...
+                  - pattern-not-inside: |
+                      $Q = <... f"..." ...>
+                      ...
+                      $Q = $OTHER
+                      ...
+              - pattern-inside: |
+                  $Q = <... "..." % $X ...>
+                  ...
+              - pattern-inside: |
+                  $Q = <... "..." + $X ...>
+                  ...
+              - pattern-inside: |
+                  $Q = <... "...".format(...) ...>
+                  ...
+
+  - id: aegis.python.weak-password-hash
+    languages: [python]
+    severity: ERROR
+    message: Passwords hashed with a fast, broken hash (MD5/SHA-1).
+    metadata:
+      category: secrets
+      confidence: MEDIUM
+    patterns:
+      - pattern-either:
+          - pattern: hashlib.md5($X, ...)
+          - pattern: hashlib.sha1($X, ...)
+          - pattern: hashlib.new("md5", $X, ...)
+          - pattern: hashlib.new("sha1", $X, ...)
+      - metavariable-regex:
+          metavariable: $X
+          regex: (?i).*(pass|pwd).*
+
+  - id: aegis.python.template-injection
+    languages: [python]
+    severity: ERROR
+    message: A template is built from a non-literal string (server-side template injection).
+    metadata:
+      category: input
+      confidence: MEDIUM
+    patterns:
+      - pattern-either:
+          - pattern: flask.render_template_string($T, ...)
+          - pattern: render_template_string($T, ...)
+          - pattern: jinja2.Template($T, ...)
+          - pattern: jinja2.Environment(...).from_string($T, ...)
+      - pattern-not: flask.render_template_string("...", ...)
+      - pattern-not: render_template_string("...", ...)
+      - pattern-not: jinja2.Template("...", ...)
+
+  - id: aegis.python.ssrf-request-url
+    languages: [python]
+    severity: ERROR
+    message: A request URL comes from user input (server-side request forgery).
+    metadata:
+      category: input
+      confidence: MEDIUM
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: flask.request.$ATTR
+          - pattern: flask.request.$M(...)
+          - pattern: request.GET
+          - pattern: request.POST
+          - pattern: request.query_params
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: requests.$FN($URL, ...)
+              - pattern: urllib.request.urlopen($URL, ...)
+              - pattern: httpx.$FN($URL, ...)
+          - focus-metavariable: $URL
+
+  - id: aegis.python.jwt-signature-not-verified
+    languages: [python]
+    severity: ERROR
+    message: JWT decoded without verifying its signature.
+    metadata:
+      category: access
+      confidence: HIGH
+    pattern-either:
+      - pattern: 'jwt.decode(..., options={..., "verify_signature": False, ...}, ...)'
+      - pattern: jwt.decode(..., verify=False, ...)
+      - pattern: jwt.decode(..., algorithms=[..., "none", ...], ...)
+
+  - id: aegis.python.debug-enabled
+    languages: [python]
+    severity: WARNING
+    message: Debug mode is enabled; it exposes internals and may allow code execution.
+    metadata:
+      category: config
+      confidence: MEDIUM
+    pattern-either:
+      - pattern: $APP.run(..., debug=True, ...)
+      - patterns:
+          - pattern: DEBUG = True
+          - pattern-not-inside: |
+              def $F(...):
+                ...
+    paths:
+      exclude:
+        - "tests/"
+        - "test_*.py"
+
+  - id: aegis.python.hardcoded-secret-key
+    languages: [python]
+    severity: WARNING
+    message: Application secret key is hard-coded in source.
+    metadata:
+      category: secrets
+      confidence: MEDIUM
+    patterns:
+      - pattern-either:
+          - pattern: $APP.config["SECRET_KEY"] = "..."
+          - pattern: $APP.config["JWT_SECRET_KEY"] = "..."
+          - pattern: $APP.secret_key = "..."
+          - pattern: SECRET_KEY = "..."
+          - pattern: JWT_SECRET_KEY = "..."
+    paths:
+      exclude:
+        - "tests/"
+        - "test_*.py"
+
+  - id: aegis.python.template-autoescape-off
+    languages: [python]
+    severity: ERROR
+    message: HTML auto-escaping is disabled (cross-site scripting).
+    metadata:
+      category: input
+      confidence: MEDIUM
+    pattern-either:
+      - pattern: jinja2.Environment(..., autoescape=False, ...)
+      - pattern: aiohttp_jinja2.setup(..., autoescape=False, ...)
+      - pattern: jinja2.Template(..., autoescape=False, ...)
+
+  - id: aegis.python.path-from-parameter
+    languages: [python]
+    severity: WARNING
+    message: A file path is built by concatenating a function parameter (path traversal).
+    metadata:
+      category: input
+      confidence: LOW
+    patterns:
+      - pattern-inside: |
+          def $FUNC(..., $NAME, ...):
+            ...
+      - pattern-either:
+          - pattern: open($BASE + $NAME, ...)
+          - pattern: open(f"...{$NAME}...", ...)
+          - pattern: open($BASE + "/" + $NAME, ...)
+    paths:
+      exclude:
+        - "tests/"
+        - "test_*.py"

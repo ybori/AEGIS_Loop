@@ -100,6 +100,15 @@ _CATEGORIES: dict[str, Category] = {
     "aegis.python.yaml-unsafe-load": Category.INPUT,
     "aegis.python.pickle-load": Category.INPUT,
     "aegis.python.eval-dynamic": Category.INPUT,
+    "aegis.python.sql-string-build": Category.INPUT,
+    "aegis.python.weak-password-hash": Category.SECRETS,
+    "aegis.python.template-injection": Category.INPUT,
+    "aegis.python.ssrf-request-url": Category.INPUT,
+    "aegis.python.jwt-signature-not-verified": Category.ACCESS,
+    "aegis.python.debug-enabled": Category.CONFIG,
+    "aegis.python.hardcoded-secret-key": Category.SECRETS,
+    "aegis.python.template-autoescape-off": Category.INPUT,
+    "aegis.python.path-from-parameter": Category.INPUT,
 }
 
 # 固定の安全要約。既知ルールはスキャナー出力文を使わず、この一文を使う。
@@ -108,6 +117,15 @@ _SUMMARIES: dict[str, str] = {
     "aegis.python.yaml-unsafe-load": "yaml.load used without SafeLoader",
     "aegis.python.pickle-load": "pickle used to load data",
     "aegis.python.eval-dynamic": "eval or exec called on a non-literal value",
+    "aegis.python.sql-string-build": "SQL built from strings",
+    "aegis.python.weak-password-hash": "password hashed with MD5/SHA-1",
+    "aegis.python.template-injection": "template built from a non-literal string",
+    "aegis.python.ssrf-request-url": "request URL taken from user input",
+    "aegis.python.jwt-signature-not-verified": "JWT decoded without signature verification",
+    "aegis.python.debug-enabled": "debug mode enabled",
+    "aegis.python.hardcoded-secret-key": "application secret key hard-coded",
+    "aegis.python.template-autoescape-off": "HTML auto-escaping disabled",
+    "aegis.python.path-from-parameter": "file path built from a function parameter",
 }
 
 
