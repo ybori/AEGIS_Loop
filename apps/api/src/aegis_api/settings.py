@@ -32,7 +32,7 @@ class Settings:
     session_ttl: timedelta = timedelta(hours=12)
     login_max_failures: int = 10
     login_failure_window: timedelta = timedelta(minutes=5)
-    # 人間が明示的に受け入れた場合のみ有効になる境界（ADR-011）。既定は無効
+    # 人間が明示的に受け入れた場合のみ有効になる境界（ADR 予定: AL-021 で起票）。既定は無効
     accept_container_test_boundary: bool = False
     extra: dict[str, object] = field(default_factory=dict)
 
