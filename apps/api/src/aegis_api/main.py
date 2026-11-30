@@ -24,6 +24,7 @@ from .db.migrate import alembic_config
 from .errors import install_error_handlers
 from .logging_redaction import install_log_redaction
 from .routes import (
+    digest,
     findings,
     me,
     policy,
@@ -86,6 +87,7 @@ def create_app(
     app.include_router(reports.router)
     app.include_router(repairs.router)
     app.include_router(schedules.router)
+    app.include_router(digest.router)
     return app
 
 
