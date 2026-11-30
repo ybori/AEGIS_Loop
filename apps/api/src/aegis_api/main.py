@@ -23,7 +23,16 @@ from .db.engine import make_engine, make_session_factory
 from .db.migrate import alembic_config
 from .errors import install_error_handlers
 from .logging_redaction import install_log_redaction
-from .routes import findings, me, policy, projects, repairs, reports, session
+from .routes import (
+    findings,
+    me,
+    policy,
+    projects,
+    repairs,
+    reports,
+    schedules,
+    session,
+)
 from .routes import runs as runs_route
 from .security import install_security_middleware
 from .settings import Settings
@@ -76,6 +85,7 @@ def create_app(
     app.include_router(findings.router)
     app.include_router(reports.router)
     app.include_router(repairs.router)
+    app.include_router(schedules.router)
     return app
 
 
