@@ -1,0 +1,8 @@
+{
+  "scanner": "mock",
+  "rule_namespace": "aegis",
+  "observations": [
+    {"rule_id": "aegis.python.subprocess-shell-true", "relative_path": "app/tasks.py", "line": 42, "severity": "high", "category": "input"},
+    {"rule_id": "aegis.python.yaml-unsafe-load", "relative_path": "app/config.py", "line": 17, "severity": "medium", "category": "input"}
+  ]
+}

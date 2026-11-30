@@ -3,7 +3,7 @@ name = "aegis-loop"
 version = "0.0.0"
 description = "AEGIS Loop workspace root (not distributed)"
 requires-python = ">=3.13,<3.14"
-dependencies = ["aegis-core", "aegis-api"]
+dependencies = ["aegis-core", "aegis-api", "aegis-adapters"]
 
 [dependency-groups]
 dev = ["pytest==9.*", "ruff==0.*", "mypy==1.*", "httpx2==2.*"]
@@ -12,13 +12,15 @@ dev = ["pytest==9.*", "ruff==0.*", "mypy==1.*", "httpx2==2.*"]
 package = false
 
 [tool.uv.workspace]
-members = ["packages/core", "apps/api"]
+members = ["packages/core", "packages/adapters", "apps/api"]
 
 [tool.uv.sources]
 aegis-core = { workspace = true }
 aegis-api = { workspace = true }
+aegis-adapters = { workspace = true }
 
 [tool.ruff]
+extend-exclude = ["fixtures/synthetic-app"]
 line-length = 100
 target-version = "py313"
 
@@ -33,8 +35,8 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 [tool.mypy]
 strict = true
 python_version = "3.13"
-mypy_path = ["packages/core/src", "apps/api/src"]
-packages = ["aegis_core", "aegis_api"]
+mypy_path = ["packages/core/src", "packages/adapters/src", "apps/api/src"]
+packages = ["aegis_core", "aegis_api", "aegis_adapters"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -42,4 +44,4 @@ addopts = "-ra --strict-markers -o junit_family=xunit1"
 markers = ["safety: 安全境界に関わる試験。SKIP はリリース不可"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["aegis_core", "aegis_api"]
+known-first-party = ["aegis_core", "aegis_api", "aegis_adapters"]

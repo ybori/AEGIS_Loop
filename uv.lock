@@ -4,10 +4,22 @@ requires-python = "==3.13.*"
 
 [manifest]
 members = [
+    "aegis-adapters",
     "aegis-api",
     "aegis-core",
     "aegis-loop",
 ]
+
+[[package]]
+name = "aegis-adapters"
+version = "0.0.0"
+source = { editable = "packages/adapters" }
+dependencies = [
+    { name = "aegis-core" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "aegis-core", editable = "packages/core" }]
 
 [[package]]
 name = "aegis-api"
@@ -46,6 +58,7 @@ name = "aegis-loop"
 version = "0.0.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "aegis-adapters" },
     { name = "aegis-api" },
     { name = "aegis-core" },
 ]
@@ -60,6 +73,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "aegis-adapters", editable = "packages/adapters" },
     { name = "aegis-api", editable = "apps/api" },
     { name = "aegis-core", editable = "packages/core" },
 ]

@@ -1,0 +1,13 @@
+[project]
+name = "aegis-adapters"
+version = "0.0.0"
+description = "AEGIS Loop scanner/model/git adapters"
+requires-python = ">=3.13,<3.14"
+dependencies = ["aegis-core"]
+
+[tool.uv.sources]
+aegis-core = { workspace = true }
+
+[build-system]
+requires = ["hatchling==1.*"]
+build-backend = "hatchling.build"
