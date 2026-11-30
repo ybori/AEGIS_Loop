@@ -1,0 +1,323 @@
+"""静的解析アダプター / Semgrep（AL-012 / FR04, T04）。
+
+承認済み不変スナップショットを、隔離された使い捨てコンテナ内の Semgrep で検査し、
+共通契約 ScannerResult に正規化して返す。方針（ADR-007 / 02-design §11）:
+
+- イメージは config/scanners.lock.json の固定版をダイジェストで実行する。
+- ルールはリポジトリ内に固定したローカルルールのみ（Semgrep Registry は使わない）。
+- docker 引数は固定テンプレート。対象パスはシェル文字列へ展開せず argv とマウント元に渡す。
+- `extra.lines`（ソース行）は保存しない。safe_summary はルール由来の短い一文に限る。
+- 出力は必ず validate_result を通し、秘密値・コード片の混入を多重防御で拒否する。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import subprocess
+import time
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from subprocess import CompletedProcess
+from typing import Protocol, runtime_checkable
+
+from aegis_core.scanning import (
+    Category,
+    Observation,
+    ScannerKind,
+    ScannerResult,
+    normalize_path,
+)
+from aegis_core.states import Confidence, ScannerRunStatus, Severity
+
+from .base import ScanRequest, validate_result
+
+# --- 固定版（config/scanners.lock.json を正とする。契約テストで同期を検証） ----------
+_IMAGE_REPO = "semgrep/semgrep"
+_IMAGE_DIGEST = "sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062"
+_IMAGE_REF = f"{_IMAGE_REPO}@{_IMAGE_DIGEST}"
+_VERSION = "1.187.0"
+
+_RULES_FILE = Path(__file__).resolve().parent / "rules" / "semgrep-python-v1.yml"
+_RULES_IN_CONTAINER = "/rules/semgrep-python-v1.yml"
+_INPUT_MOUNT = "/input"
+_RULE_NAMESPACE = "aegis"
+
+# 固定の semgrep 引数テンプレート（ADR-007 の必須フラグを含む）。対象パスは含めない。
+_SEMGREP_ARGS: tuple[str, ...] = (
+    "semgrep",
+    "scan",
+    "--config",
+    _RULES_IN_CONTAINER,
+    "--json",
+    "--metrics=off",
+    "--disable-version-check",
+    "--quiet",
+    _INPUT_MOUNT,
+)
+
+# コンテナ隔離条件（apps/api boundary_check の _HARDENING と同じ安全境界）。
+# network none / read-only / cap-drop ALL / no-new-privileges / 非 root は緩めない。
+# 資源上限のみ実スキャナー向けに設定する（境界そのものではない）。
+_HARDENING: tuple[str, ...] = (
+    "--network",
+    "none",
+    "--read-only",
+    "--tmpfs",
+    "/tmp:rw,noexec,nosuid,size=256m",  # noqa: S108 - container tmpfs spec, not host path
+    "--cap-drop",
+    "ALL",
+    "--security-opt",
+    "no-new-privileges",
+    "--user",
+    "65534:65534",
+    "--env",
+    "HOME=/tmp",
+    "--pids-limit",
+    "256",
+    "--memory",
+    "2g",
+    "--cpus",
+    "2",
+)
+
+_SEVERITY: dict[str, Severity] = {
+    "ERROR": Severity.HIGH,
+    "WARNING": Severity.MEDIUM,
+    "INFO": Severity.LOW,
+}
+
+_CONFIDENCE: dict[str, Confidence] = {
+    "HIGH": Confidence.HIGH,
+    "MEDIUM": Confidence.MEDIUM,
+    "LOW": Confidence.LOW,
+}
+
+# ルール分類（02-design §11.1）。未登録ルールは Category.OTHER。
+_CATEGORIES: dict[str, Category] = {
+    "aegis.python.subprocess-shell-true": Category.INPUT,
+    "aegis.python.yaml-unsafe-load": Category.INPUT,
+}
+
+# 固定の安全要約。既知ルールはスキャナー出力文を使わず、この一文を使う。
+_SUMMARIES: dict[str, str] = {
+    "aegis.python.subprocess-shell-true": "subprocess called with shell=True",
+    "aegis.python.yaml-unsafe-load": "yaml.load used without SafeLoader",
+}
+
+
+@runtime_checkable
+class ScannerRunner(Protocol):
+    """使い捨て隔離コンテナを実行する差し替え可能なランナ。"""
+
+    def run(
+        self,
+        image: str,
+        args: Sequence[str],
+        *,
+        mounts: Sequence[tuple[Path, str]],
+    ) -> CompletedProcess[str]: ...
+
+
+@dataclass(frozen=True)
+class DockerRunner:
+    """docker run を実行する薄いラッパ（固定テンプレート）。テストで差し替え可能。
+
+    マウント元（ホストパス）は argv として渡し、シェル文字列には展開しない。
+    """
+
+    binary: str = "docker"
+    timeout: int = 300
+
+    def run(
+        self,
+        image: str,
+        args: Sequence[str],
+        *,
+        mounts: Sequence[tuple[Path, str]],
+    ) -> CompletedProcess[str]:
+        cmd = [self.binary, "run", "--rm", *_HARDENING]
+        for src, dst in mounts:
+            cmd += ["-v", f"{src}:{dst}:ro"]
+        cmd += [image, *args]
+        return subprocess.run(  # noqa: S603 - 固定テンプレート、対象やAI出力をシェルに渡さない
+            cmd, capture_output=True, text=True, timeout=self.timeout, check=False
+        )
+
+
+def _strip_mount_prefix(path: str) -> str:
+    """コンテナ内の /input/... をスナップショット相対パスへ戻す。"""
+
+    prefix = _INPUT_MOUNT + "/"
+    rel = path[len(prefix) :] if path.startswith(prefix) else path.lstrip("/")
+    return normalize_path(rel)
+
+
+def _normalize_rule_id(check_id: str) -> str:
+    """semgrep は config パス由来の接頭辞を check_id に付ける（例 ``rules.aegis.…``）。
+
+    リポジトリ固定ルールは aegis 名前空間なので、その名前空間から始まるよう接頭辞を畳む。
+    マウント先のパスに依存せず rule_id と指紋を安定させる。
+    """
+
+    marker = _RULE_NAMESPACE + "."
+    idx = check_id.find(marker)
+    return check_id[idx:] if idx != -1 else check_id
+
+
+def _fallback_summary(message: str) -> str:
+    """未登録ルールの要約。1行に畳むのみ（秘密混入は validate_result が backstop）。"""
+
+    collapsed = " ".join(message.split())
+    return collapsed[:300] if collapsed else "static analysis finding"
+
+
+def _evidence_digest(rule_id: str, rel: str, line: int | None, severity: Severity) -> str:
+    """安定・非秘密の記述子の sha256。原文・コード片は含めない。"""
+
+    material = "\x1f".join([rule_id, rel, "" if line is None else str(line), severity.value])
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()
+
+
+def _rules_digest() -> str:
+    return hashlib.sha256(_RULES_FILE.read_bytes()).hexdigest()
+
+
+def _to_observation(entry: dict[str, object]) -> Observation:
+    rule_id = _normalize_rule_id(str(entry.get("check_id", "")))
+    rel = _strip_mount_prefix(str(entry.get("path", "")))
+
+    start = entry.get("start")
+    line = None
+    if isinstance(start, dict):
+        raw_line = start.get("line")
+        line = int(raw_line) if isinstance(raw_line, int) else None
+
+    extra = entry.get("extra")
+    extra_map: dict[str, object] = extra if isinstance(extra, dict) else {}
+    severity = _SEVERITY.get(str(extra_map.get("severity", "")).upper(), Severity.UNKNOWN)
+
+    metadata = extra_map.get("metadata")
+    metadata_map: dict[str, object] = metadata if isinstance(metadata, dict) else {}
+    confidence = _CONFIDENCE.get(str(metadata_map.get("confidence", "")).upper(), Confidence.MEDIUM)
+
+    category = _CATEGORIES.get(rule_id, Category.OTHER)
+    # extra.lines はソース行の可能性があるため参照しない。
+    summary = _SUMMARIES.get(rule_id) or _fallback_summary(str(extra_map.get("message", "")))
+
+    return Observation(
+        rule_id=rule_id,
+        relative_path=rel,
+        line=line,
+        severity=severity,
+        confidence=confidence,
+        category=category,
+        safe_summary=summary,
+        evidence_digest=_evidence_digest(rule_id, rel, line, severity),
+    )
+
+
+class SemgrepScanner:
+    """固定版 Semgrep の静的解析アダプター。"""
+
+    name = "semgrep"
+
+    def __init__(self, runner: ScannerRunner | None = None) -> None:
+        self._runner: ScannerRunner = runner if runner is not None else DockerRunner()
+
+    def capabilities(self) -> frozenset[str]:
+        return frozenset({"static"})
+
+    def version(self) -> str:
+        return _VERSION
+
+    def _result(
+        self,
+        status: ScannerRunStatus,
+        observations: tuple[Observation, ...],
+        *,
+        duration_ms: int | None = None,
+        error_code: str | None = None,
+        notes: tuple[str, ...] = (),
+    ) -> ScannerResult:
+        return validate_result(
+            ScannerResult(
+                scanner=self.name,
+                kind=ScannerKind.STATIC,
+                version=_VERSION,
+                rule_namespace=_RULE_NAMESPACE,
+                status=status,
+                observations=observations,
+                coverage="Python files in the snapshot (local rules semgrep-python-v1)",
+                duration_ms=duration_ms,
+                rules_digest=_rules_digest(),
+                error_code=error_code,
+                notes=notes,
+            )
+        )
+
+    def scan(self, request: ScanRequest) -> ScannerResult:
+        mounts = [
+            (request.snapshot_dir, _INPUT_MOUNT),
+            (_RULES_FILE, _RULES_IN_CONTAINER),
+        ]
+        started = time.monotonic()
+        try:
+            proc = self._runner.run(_IMAGE_REF, _SEMGREP_ARGS, mounts=mounts)
+        except (OSError, subprocess.SubprocessError):
+            return self._result(
+                ScannerRunStatus.ERROR,
+                (),
+                error_code="runner_failed",
+                notes=("scanner container could not be executed",),
+            )
+        duration_ms = int((time.monotonic() - started) * 1000)
+
+        try:
+            data = json.loads(proc.stdout or "")
+        except json.JSONDecodeError:
+            return self._result(
+                ScannerRunStatus.ERROR,
+                (),
+                duration_ms=duration_ms,
+                error_code="unparseable_output",
+                notes=(f"semgrep exited with code {proc.returncode}",),
+            )
+
+        results = data.get("results") if isinstance(data, dict) else None
+        raw_results = results if isinstance(results, list) else []
+        observations = tuple(
+            _to_observation(entry) for entry in raw_results if isinstance(entry, dict)
+        )
+        # 決定的な順序に整える。
+        observations = tuple(
+            sorted(observations, key=lambda o: (o.relative_path, o.line or -1, o.rule_id))
+        )
+
+        errors = data.get("errors") if isinstance(data, dict) else None
+        error_count = len(errors) if isinstance(errors, list) else 0
+        status = ScannerRunStatus.PARTIAL if error_count else ScannerRunStatus.SUCCESS
+        notes = (f"{error_count} scanner errors",) if error_count else ()
+
+        return self._result(
+            status,
+            observations,
+            duration_ms=duration_ms,
+            notes=notes,
+        )
+
+
+@dataclass(frozen=True)
+class _ImagePin:
+    """契約テストが lock と突き合わせるための公開ピン情報。"""
+
+    image_ref: str = _IMAGE_REF
+    image_digest: str = _IMAGE_DIGEST
+    version: str = _VERSION
+    required_flags: tuple[str, ...] = field(
+        default_factory=lambda: ("--metrics=off", "--disable-version-check")
+    )
+
+
+IMAGE_PIN = _ImagePin()
