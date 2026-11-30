@@ -14,6 +14,8 @@
 | [docs/03-testing.md](docs/03-testing.md) | テスト・受入仕様（T01〜T24） |
 | [docs/04-references.md](docs/04-references.md) | 技術調査・初期ADR・未決事項 |
 | [docs/adr/](docs/adr/) | ADR（技術検証の決定記録） |
+| [docs/security/threat-model.md](docs/security/threat-model.md) | 脅威モデル・安全ポリシー・権限表 |
+| [docs/evidence/](docs/evidence/) | 各 Issue の検証・実行記録 |
 | [docs/issues/ISSUES.md](docs/issues/ISSUES.md) | 開発チケット対応表（AL-001〜031）、[issues.csv](docs/issues/issues.csv)、個別チケット |
 | [AGENTS.md](AGENTS.md) | AI 開発エージェント向け指示・Definition of Done |
 

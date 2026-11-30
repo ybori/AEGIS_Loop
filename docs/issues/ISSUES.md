@@ -70,3 +70,7 @@ M0 技術検証・基盤 / M1 安全基盤 / M2 検査と指摘管理 / M3 修�
 | NFR10 | AL-029 |
 | NFR11 | AL-027 |
 | NFR12 | AL-007, AL-030 |
+
+## 進捗（status 列は issues.csv が正）
+- TODO: 未着手 / REVIEW: 実装・テスト済みで人間レビュー待ち / DONE: レビュー完了
+- AL-001〜003: REVIEW（2026-11-30）。証跡は `docs/evidence/`、ADR は `docs/adr/`、脅威モデルは `docs/security/threat-model.md`
