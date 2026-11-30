@@ -19,6 +19,7 @@ from .db.engine import make_engine, make_session_factory
 from .db.migrate import alembic_config
 from .errors import install_error_handlers
 from .routes import me, policy, projects, session
+from .routes import runs as runs_route
 from .security import install_security_middleware
 from .settings import Settings
 
@@ -52,8 +53,19 @@ def create_app(settings: Settings, clock: Clock = utc_now) -> FastAPI:
     app.state.login_failures = deque[datetime]()
     install_error_handlers(app)
     install_security_middleware(app, settings)
+    _reap_orphans_on_start(app)
     app.include_router(session.router)
     app.include_router(me.router)
     app.include_router(projects.router)
     app.include_router(policy.router)
+    app.include_router(runs_route.router)
     return app
+
+
+def _reap_orphans_on_start(app: FastAPI) -> None:
+    from .runs import reap_orphans
+
+    clock: Clock = app.state.clock
+    with app.state.session_factory() as db:
+        reap_orphans(db, actor="system", now=clock())
+        db.commit()
