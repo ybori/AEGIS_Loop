@@ -3,6 +3,7 @@ name = "aegis-loop"
 version = "0.0.0"
 description = "AEGIS Loop workspace root (not distributed)"
 requires-python = ">=3.13,<3.14"
+license = "Apache-2.0"
 dependencies = ["aegis-core", "aegis-api", "aegis-adapters"]
 
 [dependency-groups]

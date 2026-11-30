@@ -86,4 +86,4 @@ M0 技術検証・基盤 / M1 安全基盤 / M2 検査と指摘管理 / M3 修�
 
 ## 進捗（status 列は issues.csv が正）
 - TODO: 未着手 / REVIEW: 実装・テスト済みで人間レビュー待ち / DONE: レビュー完了
-- AL-001〜010: REVIEW（M0・M1 の P0 完了）（2026-11-30）。証跡は `docs/evidence/`、ADR は `docs/adr/`、脅威モデルは `docs/security/threat-model.md`
+- AL-001〜033: REVIEW（M0〜M5 実装完了、人間レビュー待ち）。能動検査 AL-034〜037 は VM 隔離方式の導入が前提で未実装（リリース必須外）（2026-11-30）。証跡は `docs/evidence/`、ADR は `docs/adr/`、脅威モデルは `docs/security/threat-model.md`

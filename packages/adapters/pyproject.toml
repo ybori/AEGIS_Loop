@@ -3,6 +3,7 @@ name = "aegis-adapters"
 version = "0.0.0"
 description = "AEGIS Loop scanner/model/git adapters"
 requires-python = ">=3.13,<3.14"
+license = "Apache-2.0"
 dependencies = ["aegis-core"]
 
 [tool.uv.sources]

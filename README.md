@@ -6,6 +6,12 @@
 
 > 状態: 開発前ドラフト（引き継ぎパック v1.0, 2026-11-30）から開発を開始。P0 の安全ゲートを通過するまで実アプリを起動・検査しない。
 
+## ライセンス
+Apache-2.0（[LICENSE](LICENSE)）。依存ライセンス一覧: [docs/licenses-python.md](docs/licenses-python.md) / [docs/licenses-node.md](docs/licenses-node.md)。
+
+## リリース判定
+[docs/release-checklist.md](docs/release-checklist.md)。開発・自社内利用は可、公開配布・本番相当は保留（検査ツールのライセンス法務確認・VM隔離・実適用ワーカー等が前提）。
+
 ## ドキュメント
 | 文書 | 内容 |
 |---|---|

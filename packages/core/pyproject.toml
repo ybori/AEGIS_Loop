@@ -3,6 +3,7 @@ name = "aegis-core"
 version = "0.0.0"
 description = "AEGIS Loop core: state machines, policy, shared schema"
 requires-python = ">=3.13,<3.14"
+license = "Apache-2.0"
 dependencies = ["pydantic==2.14.*"]
 
 [build-system]
