@@ -59,13 +59,31 @@ def _semgrep_json(
     )
 
 
+# ラッパー推定（ADR-018、既定で有効）が呼び出し箇所を見つけなかったときの出力。
+EMPTY_ANALYSIS = json.dumps(
+    {
+        "format": 1,
+        "files_parsed": 0,
+        "files_skipped": 0,
+        "truncated": [],
+        "wrappers": [],
+        "call_sites": [],
+    }
+)
+
+
 @dataclass
 class FakeRunner:
-    """記録済み CompletedProcess を返し、渡された引数・マウントを記録する。"""
+    """記録済み CompletedProcess を返し、渡された引数・マウントを記録する。
+
+    ラッパー推定の呼び出し（argv が python3 で始まる）には analysis_stdout を返す。
+    """
 
     stdout: str
     returncode: int = 1  # semgrep: 検出ありは rc=1
     calls: list[dict[str, object]] = field(default_factory=list)
+    analysis_stdout: str = EMPTY_ANALYSIS
+    analysis_returncode: int = 0
 
     def run(
         self,
@@ -75,7 +93,14 @@ class FakeRunner:
         mounts: object,
     ) -> CompletedProcess[str]:
         self.calls.append({"image": image, "args": list(args), "mounts": list(mounts)})  # type: ignore[arg-type]
+        if list(args)[:1] == ["python3"]:  # type: ignore[call-overload]
+            return CompletedProcess(
+                args=[], returncode=self.analysis_returncode, stdout=self.analysis_stdout, stderr=""
+            )
         return CompletedProcess(args=[], returncode=self.returncode, stdout=self.stdout, stderr="")
+
+    def semgrep_calls(self) -> list[dict[str, object]]:
+        return [c for c in self.calls if c["args"][:1] == ["semgrep"]]  # type: ignore[index]
 
 
 @pytest.fixture
@@ -137,7 +162,7 @@ def test_extra_lines_never_stored(request_: ScanRequest) -> None:
 def test_fixed_docker_template_and_mount(request_: ScanRequest) -> None:
     runner = FakeRunner(stdout=_semgrep_json())
     SemgrepScanner(runner).scan(request_)
-    (call,) = runner.calls
+    (call,) = runner.semgrep_calls()
     assert call["image"] == IMAGE_PIN.image_ref  # ダイジェスト参照で実行
     args = call["args"]
     assert isinstance(args, list)

@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 import subprocess
+import tempfile
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -31,6 +32,7 @@ from aegis_core.scanning import (
 )
 from aegis_core.states import Confidence, ScannerRunStatus, Severity
 
+from . import wrapper_sinks
 from .base import ScanRequest, validate_result
 
 # --- 固定版（config/scanners.lock.json を正とする。契約テストで同期を検証） ----------
@@ -43,6 +45,15 @@ _RULES_FILE = Path(__file__).resolve().parent / "rules" / "semgrep-python-v1.yml
 _RULES_IN_CONTAINER = "/rules/semgrep-python-v1.yml"
 _INPUT_MOUNT = "/input"
 _RULE_NAMESPACE = "aegis"
+
+# ADR-018: ラッパー関数の推定（関数をまたぐ追跡の近似）。解析は同じ固定イメージの python3 で、
+# 同じ隔離条件のコンテナ内で行う（対象コードを import・実行しない。ast の構文解析のみ）。
+_WRAPPER_MODULE = Path(wrapper_sinks.__file__).resolve()
+_WRAPPER_IN_CONTAINER = "/aegis/wrapper_sinks.py"
+_GENERATED_IN_CONTAINER = "/rules/generated-wrapped-sinks.yml"
+_ANALYZER_ARGS: tuple[str, ...] = ("python3", "-I", "-B", _WRAPPER_IN_CONTAINER, _INPUT_MOUNT)
+# 既定で有効にするか（ADR-018 の実測に基づく）。
+WRAPPER_SINKS_DEFAULT = True
 
 # 固定の semgrep 引数テンプレート（ADR-007 の必須フラグを含む）。対象パスは含めない。
 _SEMGREP_ARGS: tuple[str, ...] = (
@@ -128,6 +139,8 @@ _CATEGORIES: dict[str, Category] = {
     "aegis.python.html-marked-safe-interpolated": Category.INPUT,
     "aegis.html.template-autoescape-block-off": Category.INPUT,
     "aegis.python.weak-cipher": Category.SECRETS,
+    "aegis.python.wrapped-sink.command": Category.INPUT,
+    "aegis.python.wrapped-sink.code-eval": Category.INPUT,
 }
 
 # 固定の安全要約。既知ルールはスキャナー出力文を使わず、この一文を使う。
@@ -162,6 +175,8 @@ _SUMMARIES: dict[str, str] = {
     "aegis.python.html-marked-safe-interpolated": "formatted HTML marked safe (escaping bypassed)",
     "aegis.html.template-autoescape-block-off": "template block with auto-escaping off",
     "aegis.python.weak-cipher": "weak cipher or ECB mode used",
+    "aegis.python.wrapped-sink.command": "value passed to a function that runs it in a shell",
+    "aegis.python.wrapped-sink.code-eval": "value passed to a function that evaluates it as code",
 }
 
 
@@ -238,8 +253,26 @@ def _evidence_digest(rule_id: str, rel: str, line: int | None, severity: Severit
     return hashlib.sha256(material.encode("utf-8")).hexdigest()
 
 
-def _rules_digest() -> str:
-    return hashlib.sha256(_RULES_FILE.read_bytes()).hexdigest()
+def _rules_digest(with_wrappers: bool = False) -> str:
+    """固定ルールの sha256。ラッパー推定を使うときは生成器（固定コード）も含める。
+
+    生成規則は対象ごとに変わるため digest には含めず、生成器の版で同一性を表す。
+    """
+
+    h = hashlib.sha256(_RULES_FILE.read_bytes())
+    if with_wrappers:
+        h.update(b"\x00wrapper_sinks\x00")
+        h.update(_WRAPPER_MODULE.read_bytes())
+    return h.hexdigest()
+
+
+def _semgrep_args(extra_config: str | None) -> tuple[str, ...]:
+    """固定テンプレートに、生成規則の --config を（あれば）足す。対象パスは含めない。"""
+
+    if extra_config is None:
+        return _SEMGREP_ARGS
+    head = _SEMGREP_ARGS[:4]  # semgrep scan --config <fixed>
+    return (*head, "--config", extra_config, *_SEMGREP_ARGS[4:])
 
 
 def _to_observation(entry: dict[str, object]) -> Observation:
@@ -277,12 +310,21 @@ def _to_observation(entry: dict[str, object]) -> Observation:
 
 
 class SemgrepScanner:
-    """固定版 Semgrep の静的解析アダプター。"""
+    """固定版 Semgrep の静的解析アダプター。
+
+    ``wrapper_sinks=True`` のとき、先に隔離コンテナ内でラッパー関数を推定し（ADR-018）、
+    その呼び出し箇所を指摘する生成規則を固定ルールと一緒に実行する。推定が実行できない・
+    検証に通らない・上限で打ち切られた場合は、固定ルールの結果は返すが status を PARTIAL にする
+    （検査不能を合格にしない）。
+    """
 
     name = "semgrep"
 
-    def __init__(self, runner: ScannerRunner | None = None) -> None:
+    def __init__(
+        self, runner: ScannerRunner | None = None, *, wrapper_sinks: bool | None = None
+    ) -> None:
         self._runner: ScannerRunner = runner if runner is not None else DockerRunner()
+        self._wrapper_sinks = WRAPPER_SINKS_DEFAULT if wrapper_sinks is None else wrapper_sinks
 
     def capabilities(self) -> frozenset[str]:
         return frozenset({"static"})
@@ -299,6 +341,9 @@ class SemgrepScanner:
         error_code: str | None = None,
         notes: tuple[str, ...] = (),
     ) -> ScannerResult:
+        coverage = "Python files in the snapshot (local rules semgrep-python-v1)"
+        if self._wrapper_sinks:
+            coverage += " + wrapper-function call sites (ADR-018, approximate)"
         return validate_result(
             ScannerResult(
                 scanner=self.name,
@@ -307,29 +352,78 @@ class SemgrepScanner:
                 rule_namespace=_RULE_NAMESPACE,
                 status=status,
                 observations=observations,
-                coverage="Python files in the snapshot (local rules semgrep-python-v1)",
+                coverage=coverage,
                 duration_ms=duration_ms,
-                rules_digest=_rules_digest(),
+                rules_digest=_rules_digest(self._wrapper_sinks),
                 error_code=error_code,
                 notes=notes,
             )
         )
 
-    def scan(self, request: ScanRequest) -> ScannerResult:
+    def _analyze_wrappers(
+        self, request: ScanRequest
+    ) -> tuple[str | None, tuple[str, ...], tuple[str, ...]]:
+        """ラッパー推定を隔離コンテナで実行する。
+
+        戻り値: (生成規則の文字列 or None, PARTIAL にすべき問題の注記, 参考の注記)。
+        """
+
         mounts = [
             (request.snapshot_dir, _INPUT_MOUNT),
-            (_RULES_FILE, _RULES_IN_CONTAINER),
+            (_WRAPPER_MODULE, _WRAPPER_IN_CONTAINER),
         ]
-        started = time.monotonic()
         try:
-            proc = self._runner.run(_IMAGE_REF, _SEMGREP_ARGS, mounts=mounts)
+            proc = self._runner.run(_IMAGE_REF, _ANALYZER_ARGS, mounts=mounts)
         except (OSError, subprocess.SubprocessError):
-            return self._result(
-                ScannerRunStatus.ERROR,
-                (),
-                error_code="runner_failed",
-                notes=("scanner container could not be executed",),
-            )
+            return None, ("wrapper pre-pass could not be executed",), ()
+        if proc.returncode != 0:
+            return None, (f"wrapper pre-pass exited with code {proc.returncode}",), ()
+        try:
+            analysis = wrapper_sinks.parse_analysis(proc.stdout or "")
+        except wrapper_sinks.InvalidAnalysis:
+            return None, ("wrapper pre-pass output rejected",), ()
+        problems: tuple[str, ...] = ()
+        if analysis.truncated:
+            problems = ("wrapper pre-pass stopped at a limit: " + ",".join(analysis.truncated),)
+        info: tuple[str, ...] = ()
+        if analysis.files_skipped:
+            # 構文解析できない・大きすぎるファイル。固定ルールの検査は Semgrep 側で別に行われる。
+            info = (f"wrapper pre-pass skipped {analysis.files_skipped} files",)
+        if not analysis.call_sites:
+            return None, problems, info
+        return wrapper_sinks.rules_text(analysis), problems, info
+
+    def scan(self, request: ScanRequest) -> ScannerResult:
+        started = time.monotonic()
+        generated: str | None = None
+        problems: tuple[str, ...] = ()
+        info: tuple[str, ...] = ()
+        if self._wrapper_sinks:
+            generated, problems, info = self._analyze_wrappers(request)
+        with tempfile.TemporaryDirectory(prefix="aegis-semgrep-") as tmp:
+            mounts = [
+                (request.snapshot_dir, _INPUT_MOUNT),
+                (_RULES_FILE, _RULES_IN_CONTAINER),
+            ]
+            extra_config: str | None = None
+            if generated is not None:
+                # コンテナの非 root 利用者が読めるよう権限を明示する（umask 077 下でも）。
+                tmp_dir = Path(tmp)
+                tmp_dir.chmod(0o755)
+                gen_file = tmp_dir / "generated-wrapped-sinks.yml"
+                gen_file.write_text(generated, encoding="utf-8")
+                gen_file.chmod(0o644)
+                mounts.append((gen_file, _GENERATED_IN_CONTAINER))
+                extra_config = _GENERATED_IN_CONTAINER
+            try:
+                proc = self._runner.run(_IMAGE_REF, _semgrep_args(extra_config), mounts=mounts)
+            except (OSError, subprocess.SubprocessError):
+                return self._result(
+                    ScannerRunStatus.ERROR,
+                    (),
+                    error_code="runner_failed",
+                    notes=("scanner container could not be executed", *problems),
+                )
         duration_ms = int((time.monotonic() - started) * 1000)
 
         try:
@@ -340,7 +434,7 @@ class SemgrepScanner:
                 (),
                 duration_ms=duration_ms,
                 error_code="unparseable_output",
-                notes=(f"semgrep exited with code {proc.returncode}",),
+                notes=(f"semgrep exited with code {proc.returncode}", *problems),
             )
 
         results = data.get("results") if isinstance(data, dict) else None
@@ -355,8 +449,8 @@ class SemgrepScanner:
 
         errors = data.get("errors") if isinstance(data, dict) else None
         error_count = len(errors) if isinstance(errors, list) else 0
-        status = ScannerRunStatus.PARTIAL if error_count else ScannerRunStatus.SUCCESS
-        notes = (f"{error_count} scanner errors",) if error_count else ()
+        notes = ((f"{error_count} scanner errors",) if error_count else ()) + problems + info
+        status = ScannerRunStatus.PARTIAL if error_count or problems else ScannerRunStatus.SUCCESS
 
         return self._result(
             status,

@@ -128,7 +128,11 @@ def test_every_semgrep_rule_is_mapped() -> None:
     ids = [
         ln.split("id:", 1)[1].strip() for ln in rules.splitlines() if ln.strip().startswith("- id:")
     ]
-    assert ids and set(ids) == set(B.RULE_CLASS)
+    # ADR-018 の生成規則（クラスごとに固定 id）も写像されていること
+    from aegis_adapters.wrapper_sinks import RULE_ID_PREFIX, SINK_CLASSES
+
+    generated = {RULE_ID_PREFIX + c for c in SINK_CLASSES}
+    assert ids and set(ids) | generated == set(B.RULE_CLASS)
 
 
 def test_ground_truth_file_is_well_formed() -> None:

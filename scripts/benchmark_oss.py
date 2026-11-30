@@ -109,6 +109,9 @@ RULE_CLASS: dict[str, str] = {
     "aegis.python.html-marked-safe-interpolated": "xss",
     "aegis.html.template-autoescape-block-off": "xss",
     "aegis.python.weak-cipher": "other",
+    # ADR-018: ラッパー関数の呼び出し箇所（生成規則）
+    "aegis.python.wrapped-sink.command": "command-injection",
+    "aegis.python.wrapped-sink.code-eval": "code-eval",
 }
 
 
@@ -380,7 +383,12 @@ def fetch_target(t: Target, workdir: Path) -> Path:
 
 
 def scan_target(
-    t: Target, repo: Path, snap_root: Path, *, with_bandit: bool = False
+    t: Target,
+    repo: Path,
+    snap_root: Path,
+    *,
+    with_bandit: bool = False,
+    wrapper_sinks: bool | None = None,
 ) -> tuple[list[Finding], dict[str, Any]]:
     sys.path.insert(0, str(ROOT / "apps" / "api" / "src"))
     from aegis_adapters.bandit import BanditScanner
@@ -406,7 +414,10 @@ def scan_target(
         "scanners": {},
     }
     out_of_scope = 0
-    scanners: list[ScannerAdapter] = [SemgrepScanner(), GitleaksScanner()]
+    scanners: list[ScannerAdapter] = [
+        SemgrepScanner(wrapper_sinks=wrapper_sinks),
+        GitleaksScanner(),
+    ]
     if with_bandit:
         scanners.append(BanditScanner())
     for scanner in scanners:
@@ -483,7 +494,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="store_true",
         help="Semgrep + Gitleaks に Bandit（ADR-017、ローカルで作った固定イメージ）を加える",
     )
+    ap.add_argument(
+        "--wrapper-sinks",
+        choices=("default", "on", "off"),
+        default="default",
+        help="ADR-018 のラッパー推定（default: 製品の既定値に従う）",
+    )
     args = ap.parse_args(argv)
+    wrapper_flag = {"default": None, "on": True, "off": False}[args.wrapper_sinks]
     if args.set == "heldout":
         targets, truth_path = load_targets(), HELDOUT_TRUTH
     else:
@@ -510,7 +528,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         findings: list[Finding] = []
         target_meta: dict[str, Any] = {}
         for t in targets:
-            f, meta = scan_target(t, repos[t.name], snap_root, with_bandit=args.with_bandit)
+            f, meta = scan_target(
+                t,
+                repos[t.name],
+                snap_root,
+                with_bandit=args.with_bandit,
+                wrapper_sinks=wrapper_flag,
+            )
             findings += f
             target_meta[t.name] = meta | {"commit": t.commit}
         truths = load_truth(truth_path)
@@ -518,6 +542,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         summary = summarize(res, [t.name for t in targets])
         summary["set"] = args.set
         summary["scanners"] = ["semgrep", "gitleaks", *(["bandit"] if args.with_bandit else [])]
+        summary["wrapper_sinks"] = args.wrapper_sinks
         summary["line_tolerance"] = LINE_TOLERANCE
         summary["targets"] = target_meta
         summary["ground_truth_items"] = len(truths)
