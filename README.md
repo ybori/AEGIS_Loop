@@ -1,0 +1,20 @@
+# AEGIS Loop
+
+自社または明示的に許可されたローカル Web アプリのセキュリティ検査、修正案、独立再検証を継続する OSS（開発中・未リリース）。
+初期版は単一利用者・Next.js/FastAPI・Docker 対応の検証用アプリに限定する。
+任意外部 URL に対する自律攻撃、侵入・悪用コード生成、実データの抽出、本番自動変更は対象外。
+
+> 状態: 開発前ドラフト（引き継ぎパック v1.0, 2026-11-30）から開発を開始。P0 の安全ゲートを通過するまで実アプリを起動・検査しない。
+
+## ドキュメント
+| 文書 | 内容 |
+|---|---|
+| [docs/01-requirements.md](docs/01-requirements.md) | 要件定義（FR/NFR/KPI/リリース条件） |
+| [docs/02-design.md](docs/02-design.md) | 詳細設計（構成・状態遷移・DB・API・アダプター契約） |
+| [docs/03-testing.md](docs/03-testing.md) | テスト・受入仕様（T01〜T24） |
+| [docs/04-references.md](docs/04-references.md) | 技術調査・初期ADR・未決事項 |
+| [docs/adr/](docs/adr/) | ADR（技術検証の決定記録） |
+| [docs/issues/ISSUES.md](docs/issues/ISSUES.md) | 開発チケット対応表（AL-001〜031）、[issues.csv](docs/issues/issues.csv)、個別チケット |
+| [AGENTS.md](AGENTS.md) | AI 開発エージェント向け指示・Definition of Done |
+
+読む順番: 01 → 02 → 03 → 04 → AGENTS.md → docs/issues。着手は AL-001 から。
