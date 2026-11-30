@@ -1,16 +1,57 @@
 """API アプリケーション生成。
 
-AL-005 で認証・CSRF・Origin 検証を入れるまで、エンドポイントは公開しない。
-OpenAPI/ドキュメント UI も既定で無効にする（詳細情報の露出を避ける）。
+- DB はマイグレーション済みであることを起動時に確認する（未適用なら起動しない）。
+- OpenAPI/ドキュメント UI は無効（詳細情報の露出を避ける）。
+- 全エンドポイントは security / deps の検査を通る。
 """
 
+from __future__ import annotations
+
+from collections import deque
+from datetime import datetime
+
+from alembic.runtime.migration import MigrationContext
+from alembic.script import ScriptDirectory
 from fastapi import FastAPI
 
+from .clock import Clock, utc_now
+from .db.engine import make_engine, make_session_factory
+from .db.migrate import alembic_config
+from .errors import install_error_handlers
+from .routes import me, session
+from .security import install_security_middleware
+from .settings import Settings
 
-def create_app() -> FastAPI:
-    return FastAPI(
-        title="AEGIS Loop",
-        docs_url=None,
-        redoc_url=None,
-        openapi_url=None,
-    )
+
+class NotMigratedError(RuntimeError):
+    pass
+
+
+def _ensure_migrated(settings: Settings) -> None:
+    if not settings.db_path.exists():
+        raise NotMigratedError(f"database not initialized: run `aegis init` ({settings.db_path})")
+    head = ScriptDirectory.from_config(alembic_config(settings.db_path)).get_current_head()
+    engine = make_engine(settings.db_path)
+    try:
+        with engine.connect() as conn:
+            current = MigrationContext.configure(conn).get_current_revision()
+    finally:
+        engine.dispose()
+    if current != head:
+        raise NotMigratedError(f"database revision {current} != {head}: run `aegis init`")
+
+
+def create_app(settings: Settings, clock: Clock = utc_now) -> FastAPI:
+    _ensure_migrated(settings)
+    app = FastAPI(title="AEGIS Loop", docs_url=None, redoc_url=None, openapi_url=None)
+    engine = make_engine(settings.db_path)
+    app.state.settings = settings
+    app.state.clock = clock
+    app.state.engine = engine
+    app.state.session_factory = make_session_factory(engine)
+    app.state.login_failures = deque[datetime]()
+    install_error_handlers(app)
+    install_security_middleware(app, settings)
+    app.include_router(session.router)
+    app.include_router(me.router)
+    return app

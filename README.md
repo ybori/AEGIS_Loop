@@ -54,4 +54,15 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy
 cd apps/web && npm ci --ignore-scripts && npm run lint && npm run typecheck && npm run build
 ```
 
+### 起動（開発中）
+```bash
+uv run aegis init
+```
+
+表示されたログイン秘密を控えてから起動する（API は常に 127.0.0.1:8765）。
+
+```bash
+uv run aegis serve
+```
+
 `scripts/check-python.sh` は `@pytest.mark.safety` の試験が SKIP された場合に失敗する（安全関連の SKIP はリリース不可）。
