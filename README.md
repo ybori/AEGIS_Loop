@@ -18,3 +18,38 @@
 | [AGENTS.md](AGENTS.md) | AI 開発エージェント向け指示・Definition of Done |
 
 読む順番: 01 → 02 → 03 → 04 → AGENTS.md → docs/issues。着手は AL-001 から。
+
+## リポジトリ構成（02-design §3）
+```
+apps/api/           管理 API（FastAPI）
+apps/web/           管理画面（Next.js、localhost 限定）
+packages/core/      状態機械・ポリシー・共通スキーマ（aegis_core）
+packages/adapters/  検査・モデル・Git アダプター（AL-011 以降）
+worker/             隔離ジョブ制御（AL-008 以降）
+fixtures/           合成アプリ・固定テスト・期待結果
+infra/              Compose・検証 VM 定義
+config/             固定版・ライセンス台帳（scanners.lock.json）
+tests/              unit / contract（integration, e2e は後続）
+docs/               仕様・ADR・証跡・チケット
+```
+
+## 開発環境
+前提: Linux x86_64、Python 3.13、[uv](https://docs.astral.sh/uv/) 0.11 系、Node.js 22。
+
+```bash
+uv sync --frozen
+```
+
+```bash
+scripts/check-python.sh
+```
+
+```bash
+uv run ruff check . && uv run ruff format --check . && uv run mypy
+```
+
+```bash
+cd apps/web && npm ci --ignore-scripts && npm run lint && npm run typecheck && npm run build
+```
+
+`scripts/check-python.sh` は `@pytest.mark.safety` の試験が SKIP された場合に失敗する（安全関連の SKIP はリリース不可）。
