@@ -39,7 +39,7 @@ def test_every_semgrep_rule_has_category_summary_and_template(repo_root: Path) -
     ids = _rule_ids()
     assert len(ids) == len(set(ids))
     for rid in ids:
-        assert rid.startswith("aegis.python.")
+        assert rid.startswith(("aegis.python.", "aegis.html."))
         assert rid in semgrep._CATEGORIES, rid
         assert rid in semgrep._SUMMARIES, rid
         assert rid in lib.rule_ids(), rid

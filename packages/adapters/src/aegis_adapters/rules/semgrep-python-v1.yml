@@ -73,8 +73,11 @@ rules:
       - pattern-either:
           - pattern: eval($X, ...)
           - pattern: exec($X, ...)
+          - pattern: PIL.ImageMath.eval($X, ...)
+          - pattern: ImageMath.eval($X, ...)
       - pattern-not: eval("...", ...)
       - pattern-not: exec("...", ...)
+      - pattern-not: ImageMath.eval("...", ...)
 
   # ---- AL-040: PyGoat / DVGA 検証で見逃した種類 ----
   - id: aegis.python.sql-string-build
@@ -120,7 +123,7 @@ rules:
   - id: aegis.python.weak-password-hash
     languages: [python]
     severity: ERROR
-    message: Passwords hashed with a fast, broken hash (MD5/SHA-1).
+    message: Passwords hashed with a fast general-purpose hash (MD5/SHA-1/SHA-2) instead of a password hash.
     metadata:
       category: secrets
       confidence: MEDIUM
@@ -128,6 +131,10 @@ rules:
       - pattern-either:
           - pattern: hashlib.md5($X, ...)
           - pattern: hashlib.sha1($X, ...)
+          - pattern: hashlib.sha224($X, ...)
+          - pattern: hashlib.sha256($X, ...)
+          - pattern: hashlib.sha384($X, ...)
+          - pattern: hashlib.sha512($X, ...)
           - pattern: hashlib.new("md5", $X, ...)
           - pattern: hashlib.new("sha1", $X, ...)
       - metavariable-regex:
@@ -195,6 +202,9 @@ rules:
       confidence: MEDIUM
     pattern-either:
       - pattern: $APP.run(..., debug=True, ...)
+      - pattern: $F(..., debug=True, ...)
+      - pattern: $APP.debug = True
+      - pattern: $APP.config["DEBUG"] = True
       - patterns:
           - pattern: DEBUG = True
           - pattern-not-inside: |
@@ -219,6 +229,27 @@ rules:
           - pattern: $APP.secret_key = "..."
           - pattern: SECRET_KEY = "..."
           - pattern: JWT_SECRET_KEY = "..."
+          - patterns:
+              - pattern-either:
+                  - pattern: $APP.config[$K] = "$V"
+                  - pattern: '{..., $K: "$V", ...}'
+              - metavariable-regex:
+                  metavariable: $K
+                  regex: (?i)^["'](?![a-z0-9_]*(hash|digest))[a-z0-9_]*(secret|passw|token|api_?key|private_?key|credential)[a-z0-9_]*["']$
+          - patterns:
+              - pattern: $NAME = "$V"
+              - metavariable-regex:
+                  metavariable: $NAME
+                  regex: (?i)^(?![a-z0-9_]*(hash|digest))[a-z0-9_]*(secret|passw|token|api_?key|private_?key|credential)[a-z0-9_]*$
+          - patterns:
+              - pattern: $F(..., $KW="$V", ...)
+              - metavariable-regex:
+                  metavariable: $KW
+                  regex: (?i)^(password|passwd|secret|secret_key|api_key|token|private_key)$
+      - metavariable-regex:
+          metavariable: $V
+          # 4 文字以上。16 進 32 桁以上だけの値（パスワードのハッシュ値など）は除外
+          regex: ^(?![0-9a-fA-F]{32,}$).{4,}$
     paths:
       exclude:
         - "tests/"
@@ -268,3 +299,76 @@ rules:
       - pattern: __import__(...)
       - pattern: importlib.import_module($X, ...)
       - pattern: getattr(__import__(...), ...)
+
+  # ---- ベンチマーク（docs/evidence/benchmark-detection.md）で見逃した種類 ----
+  - id: aegis.html.template-safe-filter
+    languages: [generic]
+    severity: ERROR
+    message: Template output marked safe disables HTML escaping (cross-site scripting).
+    metadata:
+      category: input
+      confidence: LOW
+    patterns:
+      - pattern-regex: \{\{[^}]*\|\s*safe\s*\}\}
+      # Django のフォーム部品の描画（form.x|safe）は通常の書き方（ベンチマークの誤検出）
+      - pattern-not-regex: \{\{\s*form\.[^}]*\|\s*safe\s*\}\}
+    paths:
+      include:
+        - "*.html"
+        - "*.htm"
+        - "*.jinja"
+        - "*.jinja2"
+        - "*.j2"
+
+  - id: aegis.python.insecure-random-secret
+    languages: [python]
+    severity: WARNING
+    message: A token, key or code is generated with the non-cryptographic random module.
+    metadata:
+      category: secrets
+      confidence: MEDIUM
+    pattern-either:
+      - patterns:
+          - pattern: $NAME = <... random.$FN(...) ...>
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: (?i)^[a-z0-9_]*(token|otp|key|passw|secret|nonce|salt|session|ticket|code|pin)[a-z0-9_]*$
+      - patterns:
+          - pattern-inside: |
+              def $DEF(...):
+                ...
+          - pattern: return <... random.$FN(...) ...>
+          - metavariable-regex:
+              metavariable: $DEF
+              regex: (?i)^[a-z0-9_]*(token|otp|key|passw|secret|nonce|salt|session|ticket|code|pin)[a-z0-9_]*$
+    paths:
+      exclude:
+        - "tests/"
+        - "test_*.py"
+
+  - id: aegis.python.xxe-external-entities
+    languages: [python]
+    severity: ERROR
+    message: XML parser configured to resolve external entities (XXE).
+    metadata:
+      category: input
+      confidence: MEDIUM
+    pattern-either:
+      - patterns:
+          - pattern: $P.setFeature($F, True)
+          - metavariable-regex:
+              metavariable: $F
+              regex: (?i).*external.*
+      - pattern: lxml.etree.XMLParser(..., resolve_entities=True, ...)
+      - pattern: etree.XMLParser(..., resolve_entities=True, ...)
+
+  - id: aegis.python.cookie-httponly-off
+    languages: [python]
+    severity: WARNING
+    message: Cookie or session configured without HttpOnly.
+    metadata:
+      category: config
+      confidence: MEDIUM
+    pattern-either:
+      - pattern: $F(..., httponly=False, ...)
+      - pattern: $APP.config["SESSION_COOKIE_HTTPONLY"] = False

@@ -142,6 +142,46 @@
       "impact": "意図しないプログラムが読み込まれる、検査の結果が偽られるおそれ"
     },
     {
+      "rule_id": "aegis.html.template-safe-filter",
+      "category": "input",
+      "version": 1,
+      "headline": "画面に出す文字の無害化を一部で外している",
+      "lead": "{path} の {line} 行目で、画面のひな形の中で「safe」を付けて無害化（エスケープ）を外しています。ここに利用者の入力が届くと、仕込まれた命令が他の利用者の画面で動くおそれがあります。",
+      "actions": ["safe を外し、通常の無害化に任せる", "HTML を出す必要があるなら、許可するタグだけを残す処理（サニタイズ）を通す"],
+      "unknowns": ["この値に利用者の入力が届くかは、データの経路によります"],
+      "impact": "他の利用者の画面で命令が動き、ログイン状態を盗まれるおそれ"
+    },
+    {
+      "rule_id": "aegis.python.insecure-random-secret",
+      "category": "secrets",
+      "version": 1,
+      "headline": "合言葉や鍵を予測できる方法で作っている",
+      "lead": "{path} の {line} 行目で、鍵・確認コード・合言葉のような値を、予測できる乱数（random）で作っています。作り方を知っている人に、次の値を推測されるおそれがあります。",
+      "actions": ["secrets モジュール（secrets.token_urlsafe など）で作る"],
+      "unknowns": ["この値が本当に秘密として使われるかは、名前から推定しています"],
+      "impact": "確認コードや鍵を推測され、なりすましや不正利用につながるおそれ"
+    },
+    {
+      "rule_id": "aegis.python.xxe-external-entities",
+      "category": "input",
+      "version": 1,
+      "headline": "XML の読み込みで外部のファイルを取り込む設定になっている",
+      "lead": "{path} の {line} 行目で、XML を読み込むときに外部の実体（ファイルや URL）を取り込む設定を有効にしています。細工した XML で、サーバー上のファイルを読まれたり、内部に通信させられたりするおそれがあります。",
+      "actions": ["外部実体の取り込みを無効にする（defusedxml の利用を検討）"],
+      "unknowns": ["読み込む XML が外部から届くかは、入力の経路によります"],
+      "impact": "サーバー上のファイルの漏えいや、内部への不正な通信のおそれ"
+    },
+    {
+      "rule_id": "aegis.python.cookie-httponly-off",
+      "category": "config",
+      "version": 1,
+      "headline": "ログイン状態の Cookie を画面のプログラムから読める設定",
+      "lead": "{path} の {line} 行目で、Cookie の HttpOnly を無効にしています。画面に命令を仕込まれたとき、ログイン状態を盗まれやすくなります。",
+      "actions": ["HttpOnly を有効にする（既定のままにする）"],
+      "unknowns": ["この Cookie にログイン状態が入っているかは、使われ方によります"],
+      "impact": "ログイン状態を盗まれ、なりすましにつながるおそれ"
+    },
+    {
       "rule_id": "generic-api-key",
       "category": "secrets",
       "version": 1,

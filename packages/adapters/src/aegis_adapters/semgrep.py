@@ -112,6 +112,10 @@ _CATEGORIES: dict[str, Category] = {
     "aegis.python.template-autoescape-off": Category.INPUT,
     "aegis.python.path-from-parameter": Category.INPUT,
     "aegis.python.dynamic-import": Category.OTHER,
+    "aegis.html.template-safe-filter": Category.INPUT,
+    "aegis.python.insecure-random-secret": Category.SECRETS,
+    "aegis.python.xxe-external-entities": Category.INPUT,
+    "aegis.python.cookie-httponly-off": Category.CONFIG,
 }
 
 # 固定の安全要約。既知ルールはスキャナー出力文を使わず、この一文を使う。
@@ -130,6 +134,10 @@ _SUMMARIES: dict[str, str] = {
     "aegis.python.template-autoescape-off": "HTML auto-escaping disabled",
     "aegis.python.path-from-parameter": "file path built from a function parameter",
     "aegis.python.dynamic-import": "module imported dynamically by name",
+    "aegis.html.template-safe-filter": "template output marked safe (escaping disabled)",
+    "aegis.python.insecure-random-secret": "secret value generated with non-cryptographic random",
+    "aegis.python.xxe-external-entities": "XML parser resolves external entities",
+    "aegis.python.cookie-httponly-off": "cookie without HttpOnly",
 }
 
 

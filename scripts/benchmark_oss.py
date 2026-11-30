@@ -81,6 +81,11 @@ RULE_CLASS: dict[str, str] = {
     "aegis.python.hardcoded-secret-key": "hardcoded-secret",
     "aegis.python.template-autoescape-off": "xss",
     "aegis.python.path-from-parameter": "path-traversal",
+    "aegis.html.template-safe-filter": "xss",
+    "aegis.python.insecure-random-secret": "insecure-random",
+    "aegis.python.xxe-external-entities": "xxe",
+    "aegis.python.cookie-httponly-off": "other",
+    "aegis.python.dynamic-import": "other",
 }
 
 
