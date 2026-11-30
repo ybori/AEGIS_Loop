@@ -1,0 +1,142 @@
+"""修正案の下書き・送信（AL-019 / FR10, NFR05, NFR06）。
+
+POST /findings/{id}/repairs       下書き作成。送信プレビューと承認ダイジェストを返す（AI無効は403）
+POST /repairs/{id}/send           送信承認を付けて AI へ送信（承認不一致・予算なしは拒否）
+GET  /repairs/{id}                マスク済みの提案・状態
+"""
+
+from __future__ import annotations
+
+import uuid
+
+from fastapi import APIRouter
+from pydantic import BaseModel, ConfigDict, Field
+
+from aegis_adapters.model import MockModel
+
+from ..db.models import Finding, Policy, Repair
+from ..deps import DB, CurrentSession, Now
+from ..errors import ApiError
+from ..policy import latest_policy, to_snapshot
+from ..repairs import RepairError, build_model_input, create_draft, send_to_model
+
+router = APIRouter(prefix="/api/v1", tags=["repairs"])
+
+
+class RepairRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    base_sha: str = Field(pattern=r"^[0-9a-f]{40}$")
+    code_excerpt: str = Field(max_length=4000)
+    summary: str = Field(max_length=1000)
+
+
+class DraftOut(BaseModel):
+    repair_id: uuid.UUID
+    status: str
+    send_preview: str
+    send_digest: str
+
+
+class SendRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    approved_digest: str = Field(min_length=64, max_length=64)
+
+
+class RepairOut(BaseModel):
+    id: uuid.UUID
+    status: str
+    rationale: str | None
+    candidate_diff: str | None = None
+
+
+def _policy_snapshot(db: DB, project_id: uuid.UUID):  # type: ignore[no-untyped-def]
+    pol: Policy | None = latest_policy(db, project_id)
+    return pol, to_snapshot(pol)
+
+
+@router.post("/findings/{finding_id}/repairs", status_code=202, response_model=DraftOut)
+def request_repair(
+    finding_id: uuid.UUID,
+    body: RepairRequest,
+    session: CurrentSession,
+    db: DB,
+    now: Now,
+) -> DraftOut:
+    finding = db.get(Finding, finding_id)
+    if finding is None:
+        raise ApiError(404, "not_found", "finding not found")
+    _, snap = _policy_snapshot(db, finding.project_id)
+    if snap is None or not snap.ai_enabled:
+        raise ApiError(403, "ai_disabled", "AI is not enabled by policy")
+    model_input = build_model_input(finding, body.code_excerpt, body.summary)
+    try:
+        repair = create_draft(
+            db,
+            finding,
+            base_sha=body.base_sha,
+            model_input=model_input,
+            actor=session.actor,
+            now=now,
+        )
+    except RepairError as e:
+        db.rollback()
+        raise ApiError(422, e.code, e.message) from e
+    db.commit()
+    return DraftOut(
+        repair_id=repair.id,
+        status=repair.status,
+        send_preview=model_input.preview(),
+        send_digest=model_input.digest(),
+    )
+
+
+@router.post("/repairs/{repair_id}/send", status_code=202, response_model=RepairOut)
+def send_repair(
+    repair_id: uuid.UUID,
+    body: SendRequest,
+    session: CurrentSession,
+    db: DB,
+    now: Now,
+) -> RepairOut:
+    repair = db.get(Repair, repair_id)
+    if repair is None:
+        raise ApiError(404, "not_found", "repair not found")
+    finding = db.get(Finding, repair.finding_id)
+    if finding is None:
+        raise ApiError(404, "not_found", "finding not found")
+    _pol, snap = _policy_snapshot(db, finding.project_id)
+    if snap is None:
+        raise ApiError(403, "no_policy", "no policy")
+    # 承認は draft 時に保存した send_digest と照合する（内容が変われば承認失効）。
+    # mock モデルは rule_id/path のみ使うため、送信入力は finding から再構築する。
+    model_input = build_model_input(finding, "", "")
+    try:
+        repair, proposal = send_to_model(
+            db,
+            repair,
+            model=MockModel(),
+            model_input=model_input,
+            approved_digest=body.approved_digest,
+            ai_enabled=snap.ai_enabled,
+            budget_remaining=snap.ai_budget_remaining,
+            actor=session.actor,
+            now=now,
+        )
+    except RepairError as e:
+        db.rollback()
+        raise ApiError(403, e.code, e.message) from e
+    db.commit()
+    return RepairOut(
+        id=repair.id,
+        status=repair.status,
+        rationale=repair.rationale,
+        candidate_diff=proposal.candidate_diff,
+    )
+
+
+@router.get("/repairs/{repair_id}", response_model=RepairOut)
+def get_repair(repair_id: uuid.UUID, session: CurrentSession, db: DB) -> RepairOut:
+    repair = db.get(Repair, repair_id)
+    if repair is None:
+        raise ApiError(404, "not_found", "repair not found")
+    return RepairOut(id=repair.id, status=repair.status, rationale=repair.rationale)

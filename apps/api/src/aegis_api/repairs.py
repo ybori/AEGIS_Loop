@@ -1,0 +1,145 @@
+"""修正案（AI）の下書き・送信承認・記録（AL-019 / FR10, NFR05, NFR06）。
+
+- 修正案は「確認済みの指摘」に対してのみ作れる。
+- AI へ送る前に送信内容プレビューを人間が承認（内容ダイジェストに紐付く）。
+- 承認・予算・AI 有効を check_send_approval で判定してから model.propose を呼ぶ。
+- モデル出力は未信頼データとして再マスクし、差分テキストのみを保存（実行しない）。
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from decimal import Decimal
+
+from sqlalchemy.orm import Session
+
+from aegis_adapters.model import (
+    BudgetExceeded,
+    ModelAdapter,
+    ModelInput,
+    ModelProposal,
+    assert_proposal_safe,
+    check_send_approval,
+)
+from aegis_core.states import AuditOutcome, FindingStatus, ModelRunStatus, RepairStatus
+
+from .db.audit import record_audit
+from .db.models import Finding, ModelRun, Repair
+
+
+class RepairError(Exception):
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+def build_model_input(finding: Finding, code_excerpt: str, summary: str) -> ModelInput:
+    return ModelInput(
+        finding_summary=summary,
+        code_excerpt=code_excerpt,
+        relative_path=finding.explanation_rule_id or "",
+        rule_id=finding.explanation_rule_id or "",
+    )
+
+
+def create_draft(
+    db: Session,
+    finding: Finding,
+    *,
+    base_sha: str,
+    model_input: ModelInput,
+    actor: str,
+    now: datetime,
+) -> Repair:
+    if finding.status != FindingStatus.CONFIRMED.value:
+        raise RepairError("not_confirmed", "repair can only be requested for confirmed findings")
+    repair = Repair(
+        finding_id=finding.id,
+        base_sha=base_sha,
+        status=RepairStatus.DRAFT.value,
+        model_ref=None,
+        send_digest=model_input.digest(),
+        created_at=now,
+    )
+    db.add(repair)
+    db.flush()
+    record_audit(
+        db,
+        actor=actor,
+        action="repair.draft",
+        entity_type="repair",
+        entity_id=str(repair.id),
+        outcome=AuditOutcome.SUCCESS,
+        at=now,
+        metadata={"send_digest": model_input.digest()},
+    )
+    return repair
+
+
+def send_to_model(
+    db: Session,
+    repair: Repair,
+    *,
+    model: ModelAdapter,
+    model_input: ModelInput,
+    approved_digest: str,
+    ai_enabled: bool,
+    budget_remaining: Decimal | None,
+    actor: str,
+    now: datetime,
+) -> tuple[Repair, ModelProposal]:
+    """送信承認を検証してから model.propose を呼び、提案を保存する。差分は戻り値で返す。"""
+
+    budget_micros = int(budget_remaining * 1_000_000) if budget_remaining is not None else None
+    estimate = model.estimate_cost_micros(model_input)
+    try:
+        check_send_approval(
+            repair.send_digest or "",
+            approved_digest,
+            ai_enabled=ai_enabled,
+            budget_remaining_micros=budget_micros,
+            estimated_cost_micros=estimate,
+        )
+    except BudgetExceeded as e:
+        record_audit(
+            db,
+            actor=actor,
+            action="repair.send",
+            entity_type="repair",
+            entity_id=str(repair.id),
+            outcome=AuditOutcome.DENIED,
+            at=now,
+            metadata={"reason": str(e)},
+        )
+        db.commit()
+        raise RepairError("send_not_allowed", f"external send not allowed: {e}") from e
+
+    proposal = assert_proposal_safe(model.propose(model_input))
+    repair.rationale = proposal.rationale
+    repair.model_ref = proposal.usage.model
+    repair.status = RepairStatus.AWAITING_APPROVAL.value
+    db.add(
+        ModelRun(
+            repair_id=repair.id,
+            provider=proposal.usage.provider,
+            model=proposal.usage.model,
+            input_tokens=proposal.usage.input_tokens,
+            output_tokens=proposal.usage.output_tokens,
+            cost_estimate_micros=proposal.usage.cost_micros,
+            status=ModelRunStatus.SUCCEEDED.value,
+            created_at=now,
+        )
+    )
+    record_audit(
+        db,
+        actor=actor,
+        action="repair.send",
+        entity_type="repair",
+        entity_id=str(repair.id),
+        outcome=AuditOutcome.SUCCESS,
+        at=now,
+        metadata={"model": proposal.usage.model, "cost_micros": proposal.usage.cost_micros},
+    )
+    # 差分の永続化（artifacts への保存と patch_digest）は AL-020。ここでは提案を戻り値で返す。
+    return repair, proposal

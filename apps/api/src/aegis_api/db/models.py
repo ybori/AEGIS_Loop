@@ -254,6 +254,7 @@ class Repair(Base):
         CheckConstraint(_in("status", RepairStatus), name="status"),
         CheckConstraint(_hex("base_sha", 40), name="base_sha"),
         CheckConstraint("patch_digest IS NULL OR (" + _sha("patch_digest") + ")", name="patch"),
+        CheckConstraint("send_digest IS NULL OR (" + _sha("send_digest") + ")", name="send_digest"),
     )
 
     id: Mapped[uuid.UUID] = _id()
@@ -261,6 +262,8 @@ class Repair(Base):
     base_sha: Mapped[str] = mapped_column(String(40))
     patch_artifact_id: Mapped[uuid.UUID | None] = _fk("artifacts.id", nullable=True)
     patch_digest: Mapped[str | None] = mapped_column(String(64))
+    # AI 送信承認が紐付くマスク済み送信内容のダイジェスト（AL-019）。0005 で追加
+    send_digest: Mapped[str | None] = mapped_column(String(64))
     rationale: Mapped[str | None] = mapped_column(Text)
     model_ref: Mapped[str | None] = mapped_column(String(200))
     status: Mapped[str] = mapped_column(String(20), default=RepairStatus.DRAFT.value)
