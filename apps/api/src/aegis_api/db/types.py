@@ -8,7 +8,7 @@ from sqlalchemy import String
 from sqlalchemy.engine import Dialect
 from sqlalchemy.types import TypeDecorator
 
-_FMT = "%Y-%m-%dT%H:%M:%S.%fZ"
+UTC_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
 
 
 class UTCDateTime(TypeDecorator[datetime]):
@@ -26,9 +26,9 @@ class UTCDateTime(TypeDecorator[datetime]):
             return None
         if not isinstance(value, datetime) or value.utcoffset() != timedelta(0):
             raise ValueError("datetime must be timezone-aware UTC")
-        return value.astimezone(UTC).strftime(_FMT)
+        return value.astimezone(UTC).strftime(UTC_FORMAT)
 
     def process_result_value(self, value: str | None, dialect: Dialect) -> datetime | None:
         if value is None:
             return None
-        return datetime.strptime(value, _FMT).replace(tzinfo=UTC)
+        return datetime.strptime(value, UTC_FORMAT).replace(tzinfo=UTC)

@@ -67,7 +67,8 @@ def _schema(path: Path) -> list[tuple[str, str, str]]:
         ).fetchall()
     finally:
         con.close()
-    return [(t, n, s or "") for t, n, s in rows]
+    # テーブル再作成（batch）で制約の並び順が変わるため、行単位で並べ替えて比較する
+    return [(t, n, "\n".join(sorted((s or "").replace(",", "").splitlines()))) for t, n, s in rows]
 
 
 def _project(s: Session) -> Project:

@@ -87,6 +87,10 @@ class Project(Base):
         CheckConstraint(_in("status", ProjectStatus), name="status"),
         CheckConstraint("length(name) BETWEEN 1 AND 200", name="name_len"),
         CheckConstraint("length(root_ref) BETWEEN 1 AND 4096", name="root_ref_len"),
+        CheckConstraint(
+            "registered_commit_sha IS NULL OR (" + _hex("registered_commit_sha", 40) + ")",
+            name="registered_sha",
+        ),
         UniqueConstraint("root_ref"),
     )
 
@@ -95,6 +99,9 @@ class Project(Base):
     # 許可ルートからの正規化済み参照（検証は AL-006）
     root_ref: Mapped[str] = mapped_column(String(4096))
     owner_attested_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    # 登録時点の HEAD（AL-006 / FR01）。0003 で追加
+    registered_commit_sha: Mapped[str | None] = mapped_column(String(40))
+    display_path: Mapped[str | None] = mapped_column(String(4096))
     status: Mapped[str] = mapped_column(String(16), default=ProjectStatus.ACTIVE.value)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime())
 

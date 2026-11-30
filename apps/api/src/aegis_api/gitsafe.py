@@ -1,0 +1,89 @@
+"""対象リポジトリを読むための git 呼び出し（AL-006 / TH07）。
+
+対象リポジトリの内容は未信頼。リポジトリ側の設定（フック、fsmonitor、フィルター、
+pager 等）でコードが実行されないよう、次を強制する:
+- システム・グローバル設定を読まない（GIT_CONFIG_NOSYSTEM, GIT_CONFIG_GLOBAL=/dev/null）
+- HOME を空の一時ディレクトリにする
+- core.hooksPath=/dev/null, core.fsmonitor=false, protocol.allow=never を -c で上書き
+- 作業ツリーやインデックスを触るコマンド（status, checkout, archive 等）は使わない。
+  読み取りは rev-parse / cat-file / ls-tree のみ（フィルター・フックを起動しない）
+- シェルを介さず引数配列で実行、タイムアウト付き、環境変数は最小限
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import tempfile
+from pathlib import Path
+
+_SHA = re.compile(r"^[0-9a-f]{40}$")
+_OVERRIDES = (
+    "-c",
+    "core.hooksPath=/dev/null",
+    "-c",
+    "core.fsmonitor=false",
+    "-c",
+    "protocol.allow=never",
+    "-c",
+    "core.sshCommand=false",
+    "-c",
+    "credential.helper=",
+)
+ALLOWED_SUBCOMMANDS = frozenset({"rev-parse", "cat-file", "ls-tree"})
+
+
+class GitError(RuntimeError):
+    pass
+
+
+def _env(home: str) -> dict[str, str]:
+    return {
+        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "HOME": home,
+        "LC_ALL": "C",
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_OPTIONAL_LOCKS": "0",
+        "GIT_PAGER": "cat",
+        "GIT_ASKPASS": "/bin/false",
+    }
+
+
+def run_git(repo: Path, *args: str, stdin: bytes | None = None, timeout: int = 60) -> bytes:
+    if not args or args[0] not in ALLOWED_SUBCOMMANDS:
+        raise GitError("git subcommand not allowed")
+    with tempfile.TemporaryDirectory(prefix="aegis-git-home-") as home:
+        try:
+            proc = subprocess.run(  # noqa: S603 - 固定のコマンドと検証済み引数のみ
+                ["git", "--no-pager", "-C", str(repo), *_OVERRIDES, *args],  # noqa: S607
+                input=stdin,
+                capture_output=True,
+                env=_env(home),
+                timeout=timeout,
+                check=False,
+            )
+        except subprocess.TimeoutExpired as e:
+            raise GitError("git timed out") from e
+    if proc.returncode != 0:
+        raise GitError(f"git {args[0]} failed (exit {proc.returncode})")
+    return proc.stdout
+
+
+def show_toplevel(repo: Path) -> Path:
+    out = run_git(repo, "rev-parse", "--show-toplevel").decode("utf-8", "replace").strip()
+    return Path(out)
+
+
+def resolve_commit(repo: Path, rev: str) -> str:
+    """rev（HEAD または 40 桁 SHA）をコミット SHA に解決する。"""
+
+    if rev != "HEAD" and not _SHA.match(rev):
+        raise GitError("revision must be HEAD or a 40-hex commit sha")
+    out = run_git(repo, "rev-parse", "--verify", "--end-of-options", f"{rev}^{{commit}}")
+    sha = out.decode("ascii", "replace").strip()
+    if not _SHA.match(sha):
+        raise GitError("unexpected rev-parse output")
+    return sha

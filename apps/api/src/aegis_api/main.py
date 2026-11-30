@@ -18,7 +18,7 @@ from .clock import Clock, utc_now
 from .db.engine import make_engine, make_session_factory
 from .db.migrate import alembic_config
 from .errors import install_error_handlers
-from .routes import me, session
+from .routes import me, projects, session
 from .security import install_security_middleware
 from .settings import Settings
 
@@ -54,4 +54,5 @@ def create_app(settings: Settings, clock: Clock = utc_now) -> FastAPI:
     install_security_middleware(app, settings)
     app.include_router(session.router)
     app.include_router(me.router)
+    app.include_router(projects.router)
     return app
