@@ -17,5 +17,6 @@ ADR-001〜006 は [04-references.md](../04-references.md) に記載の初期決�
 | [ADR-011](ADR-011-plain-language-ux.md) | 開発者と非開発者の両方に伝わる表示 | 採用 | AL-032, AL-033 ほか |
 | [ADR-012](ADR-012-active-testing.md) | 能動検査・ファジング・AI攻撃計画（自己所有限定） | 採用 | AL-034〜037 |
 | [ADR-013](ADR-013-apply-and-test-execution.md) | 差分の隔離適用と固定テストの実行境界 | 提案（レビュー待ち・実装済み） | AL-038 |
+| [ADR-014](ADR-014-test-dependencies.md) | 固定テスト用の依存パッケージ導入 | 提案（レビュー待ち・実装済み） | AL-042 |
 
 状態「提案」は人間レビュー前。採用への変更はレビュー記録とともに行う。

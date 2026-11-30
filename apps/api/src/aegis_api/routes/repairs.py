@@ -294,6 +294,7 @@ def run_verify_repair(
         static_boundary=state.static_boundary,
         accepted=settings.accept_container_test_boundary,
         runner=getattr(state, "verify_test_runner", None),
+        install_dependencies=settings.accept_test_dependency_install,
     )
     try:
         repair, verdict = run_repair_verification(

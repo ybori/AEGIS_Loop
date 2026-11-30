@@ -34,6 +34,8 @@ class Settings:
     login_failure_window: timedelta = timedelta(minutes=5)
     # 人間が明示的に受け入れた場合のみ有効になる境界（ADR 予定: AL-021 で起票）。既定は無効
     accept_container_test_boundary: bool = False
+    # AL-042 / ADR-014: 固定テスト用に PyPI から wheel のみ導入。上記の受け入れも必要。既定は無効
+    accept_test_dependency_install: bool = False
     extra: dict[str, object] = field(default_factory=dict)
 
     @property
@@ -73,10 +75,14 @@ def load_settings(data_dir: Path | None = None) -> Settings:
     accept = raw.get("accept_container_test_boundary", False)
     if not isinstance(accept, bool):
         raise ValueError("accept_container_test_boundary must be boolean")
+    accept_deps = raw.get("accept_test_dependency_install", False)
+    if not isinstance(accept_deps, bool):
+        raise ValueError("accept_test_dependency_install must be boolean")
     return Settings(
         data_dir=data_dir,
         allowed_roots=tuple(Path(r).expanduser() for r in roots_raw),
         api_port=api_port,
         ui_port=ui_port,
         accept_container_test_boundary=accept,
+        accept_test_dependency_install=accept_deps,
     )

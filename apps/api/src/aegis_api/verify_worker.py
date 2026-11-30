@@ -7,6 +7,8 @@
 4. 候補にだけ差分を厳密適用（validate_patch → 文脈完全一致）。失敗なら repair=failed。
 5. 元・候補を別 run として同じ検査で検査。候補の結果は実リポジトリの指摘一覧に取り込まない。
 6. 固定テストは境界実測 VERIFIED かつ利用者受け入れ時だけ実行（それ以外 unknown）。
+   依存導入を受け入れたランナー（AL-042）は、元スナップショットの requirements.txt から 1 回だけ
+   導入し、同じ依存を元・候補の両方に使う（requirements.txt は差分の禁止パス）。
 7. AL-021 の verify() で判定し Verification を記録。作業ディレクトリは必ず削除。
 """
 
@@ -43,7 +45,12 @@ from .policy import latest_policy, to_snapshot
 from .repairs import RepairError, load_patch_text, record_verification
 from .runs import create_run, transition
 from .snapshot import SnapshotError, export_snapshot
-from .test_runner import TestRunner, test_manifest_digest
+from .test_runner import (
+    TestRunner,
+    dependency_audit,
+    prepare_test_runner,
+    test_manifest_digest,
+)
 
 SEVERE = frozenset({Severity.HIGH, Severity.CRITICAL})
 
@@ -253,9 +260,24 @@ def run_repair_verification(
             line_map=line_maps(patch_text),
         )
 
-        # 6. 固定テスト（受け入れ時のみ実行。既定 unknown）
-        base_tests: TestOutcome = test_runner.run(base_dir)
-        cand_tests: TestOutcome = test_runner.run(cand_dir)
+        # 6. 固定テスト（受け入れ時のみ実行。既定 unknown）。依存は元から 1 回だけ導入
+        active_runner = prepare_test_runner(test_runner, base_dir, workspace / "deps")
+        deps_meta = dependency_audit(active_runner)
+        if deps_meta is not None:
+            record_audit(
+                db,
+                actor=actor,
+                action="repair.test_dependencies",
+                entity_type="repair",
+                entity_id=str(repair.id),
+                outcome=(
+                    AuditOutcome.ERROR if "dependency_error" in deps_meta else AuditOutcome.SUCCESS
+                ),
+                at=now,
+                metadata=deps_meta,
+            )
+        base_tests: TestOutcome = active_runner.run(base_dir)
+        cand_tests: TestOutcome = active_runner.run(cand_dir)
 
         vin = VerificationInput(
             baseline=SideResult(
