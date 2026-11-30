@@ -116,13 +116,25 @@ _CATEGORIES: dict[str, Category] = {
     "aegis.python.insecure-random-secret": Category.SECRETS,
     "aegis.python.xxe-external-entities": Category.INPUT,
     "aegis.python.cookie-httponly-off": Category.CONFIG,
+    # rules v2（docs/evidence/rules-v2.md）
+    "aegis.python.open-redirect": Category.INPUT,
+    "aegis.python.xss-response-from-input": Category.INPUT,
+    "aegis.python.path-traversal-from-input": Category.INPUT,
+    "aegis.python.format-string-from-input": Category.INPUT,
+    "aegis.python.xpath-from-input": Category.INPUT,
+    "aegis.python.header-injection": Category.INPUT,
+    "aegis.python.ldap-injection": Category.INPUT,
+    "aegis.python.reflection-from-input": Category.INPUT,
+    "aegis.python.html-marked-safe-interpolated": Category.INPUT,
+    "aegis.html.template-autoescape-block-off": Category.INPUT,
+    "aegis.python.weak-cipher": Category.SECRETS,
 }
 
 # 固定の安全要約。既知ルールはスキャナー出力文を使わず、この一文を使う。
 _SUMMARIES: dict[str, str] = {
     "aegis.python.subprocess-shell-true": "subprocess called with shell=True",
     "aegis.python.yaml-unsafe-load": "yaml.load used without SafeLoader",
-    "aegis.python.pickle-load": "pickle used to load data",
+    "aegis.python.pickle-load": "pickle-like format used to load data",
     "aegis.python.eval-dynamic": "eval or exec called on a non-literal value",
     "aegis.python.sql-string-build": "SQL built from strings",
     "aegis.python.weak-password-hash": "password hashed with MD5/SHA-1",
@@ -138,6 +150,18 @@ _SUMMARIES: dict[str, str] = {
     "aegis.python.insecure-random-secret": "secret value generated with non-cryptographic random",
     "aegis.python.xxe-external-entities": "XML parser resolves external entities",
     "aegis.python.cookie-httponly-off": "cookie without HttpOnly",
+    # rules v2（docs/evidence/rules-v2.md）
+    "aegis.python.open-redirect": "redirect target taken from user input",
+    "aegis.python.xss-response-from-input": "user input written into an HTML response unescaped",
+    "aegis.python.path-traversal-from-input": "file path taken from user input",
+    "aegis.python.format-string-from-input": "user input used as a format template",
+    "aegis.python.xpath-from-input": "XPath query built from user input",
+    "aegis.python.header-injection": "response header value taken from user input",
+    "aegis.python.ldap-injection": "LDAP filter built from user input",
+    "aegis.python.reflection-from-input": "function looked up by a name from user input",
+    "aegis.python.html-marked-safe-interpolated": "formatted HTML marked safe (escaping bypassed)",
+    "aegis.html.template-autoescape-block-off": "template block with auto-escaping off",
+    "aegis.python.weak-cipher": "weak cipher or ECB mode used",
 }
 
 

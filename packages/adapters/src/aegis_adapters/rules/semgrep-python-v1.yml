@@ -61,6 +61,16 @@ rules:
       - pattern: pickle.load(...)
       - pattern: cPickle.loads(...)
       - pattern: cPickle.load(...)
+      # rules v2: 同じく読み込むだけで処理が動く形式
+      - pattern: pickle.Unpickler(...)
+      - pattern: _pickle.loads(...)
+      - pattern: _pickle.load(...)
+      - pattern: dill.loads(...)
+      - pattern: dill.load(...)
+      - pattern: jsonpickle.decode(...)
+      - pattern: marshal.loads(...)
+      - pattern: marshal.load(...)
+      - pattern: pandas.read_pickle(...)
 
   - id: aegis.python.eval-dynamic
     languages: [python]
@@ -94,6 +104,9 @@ rules:
               - pattern: $C.executemany($Q, ...)
               - pattern: $C.executescript($Q, ...)
               - pattern: $M.objects.raw($Q, ...)
+              # rules v2: Django の RawSQL
+              - pattern: django.db.models.expressions.RawSQL($Q, ...)
+              - pattern: django.db.models.RawSQL($Q, ...)
               - pattern: sqlalchemy.text($Q)
               - pattern: text($Q)
           - pattern-either:
@@ -154,7 +167,14 @@ rules:
           - pattern: render_template_string($T, ...)
           - pattern: jinja2.Template($T, ...)
           - pattern: jinja2.Environment(...).from_string($T, ...)
+          # rules v2: 他のテンプレートエンジン
+          - pattern: mako.template.Template($T, ...)
+          - pattern: django.template.Template($T, ...)
+          - pattern: django.template.Engine(...).from_string($T)
+          - pattern: django.template.engines[$E].from_string($T)
       - pattern-not: flask.render_template_string("...", ...)
+      - pattern-not: mako.template.Template("...", ...)
+      - pattern-not: django.template.Template("...", ...)
       - pattern-not: render_template_string("...", ...)
       - pattern-not: jinja2.Template("...", ...)
 
@@ -166,19 +186,74 @@ rules:
       category: input
       confidence: MEDIUM
     mode: taint
-    pattern-sources:
+    # rules v2: 入口を他の taint ルールと共有（Django の COOKIES/META、aiohttp、http.server を追加）
+    pattern-sources: &web-sources
       - pattern-either:
           - pattern: flask.request.$ATTR
           - pattern: flask.request.$M(...)
           - pattern: request.GET
           - pattern: request.POST
+          - pattern: request.COOKIES
+          - pattern: request.FILES
+          - pattern: request.META
+          - pattern: request.body
+          - pattern: request.data
           - pattern: request.query_params
+          - pattern: request.query
+          - pattern: request.rel_url
+          - pattern: request.match_info
+          - pattern: await request.post()
+          - pattern: await request.json()
+          - patterns:
+              - pattern-inside: |
+                  def $DO(self, ...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $DO
+                  regex: ^do_(GET|POST|PUT|PATCH|DELETE|HEAD)$
+              - pattern-either:
+                  - pattern: self.path
+                  - pattern: self.headers
+                  - pattern: self.rfile.read(...)
     pattern-sinks:
       - patterns:
           - pattern-either:
               - pattern: requests.$FN($URL, ...)
+              - pattern: requests.request($METHOD, $URL, ...)
               - pattern: urllib.request.urlopen($URL, ...)
+              # rules v2: 標準ライブラリ・セッション経由の通信
+              - pattern: urllib.request.Request($URL, ...)
+              - pattern: urllib.request.urlretrieve($URL, ...)
+              - pattern: urllib.urlopen($URL, ...)
+              - pattern: urllib2.urlopen($URL, ...)
+              - pattern: http.client.HTTPConnection($URL, ...)
+              - pattern: http.client.HTTPSConnection($URL, ...)
               - pattern: httpx.$FN($URL, ...)
+              - pattern: httpx.request($METHOD, $URL, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $S = requests.Session(...)
+                          ...
+                      - pattern-inside: |
+                          with requests.Session(...) as $S:
+                            ...
+                      - pattern-inside: |
+                          $S = httpx.Client(...)
+                          ...
+                      - pattern-inside: |
+                          with httpx.Client(...) as $S:
+                            ...
+                      - pattern-inside: |
+                          async with httpx.AsyncClient(...) as $S:
+                            ...
+                      - pattern-inside: |
+                          async with aiohttp.ClientSession(...) as $S:
+                            ...
+                  - pattern: $S.$FN($URL, ...)
+                  - metavariable-regex:
+                      metavariable: $FN
+                      regex: ^(get|post|put|patch|delete|head|options|stream)$
           - focus-metavariable: $URL
 
   - id: aegis.python.jwt-signature-not-verified
@@ -205,6 +280,11 @@ rules:
       - pattern: $F(..., debug=True, ...)
       - pattern: $APP.debug = True
       - pattern: $APP.config["DEBUG"] = True
+      # rules v2: update(DEBUG=True) / dict(DEBUG=True) / {"DEBUG": True} / Werkzeug のデバッガー
+      - pattern: $F(..., DEBUG=True, ...)
+      - pattern: '{..., "DEBUG": True, ...}'
+      - pattern: werkzeug.debug.DebuggedApplication(..., evalex=True, ...)
+      - pattern: $F(..., use_debugger=True, ...)
       - patterns:
           - pattern: DEBUG = True
           - pattern-not-inside: |
@@ -233,6 +313,16 @@ rules:
               - pattern-either:
                   - pattern: $APP.config[$K] = "$V"
                   - pattern: '{..., $K: "$V", ...}'
+              - metavariable-regex:
+                  metavariable: $K
+                  regex: (?i)^["'](?![a-z0-9_]*(hash|digest))[a-z0-9_]*(secret|passw|token|api_?key|private_?key|credential)[a-z0-9_]*["']$
+          # rules v2: 環境変数への直書き・読めないときの既定値としての直書き
+          - patterns:
+              - pattern-either:
+                  - pattern: os.environ[$K] = "$V"
+                  - pattern: os.environ.setdefault($K, "$V")
+                  - pattern: os.environ.get($K, "$V")
+                  - pattern: os.getenv($K, "$V")
               - metavariable-regex:
                   metavariable: $K
                   regex: (?i)^["'](?![a-z0-9_]*(hash|digest))[a-z0-9_]*(secret|passw|token|api_?key|private_?key|credential)[a-z0-9_]*["']$
@@ -372,3 +462,389 @@ rules:
     pattern-either:
       - pattern: $F(..., httponly=False, ...)
       - pattern: $APP.config["SESSION_COOKIE_HTTPONLY"] = False
+      # rules v2: 設定ファイル・dict・update(...) の形
+      - pattern: SESSION_COOKIE_HTTPONLY = False
+      - pattern: $F(..., SESSION_COOKIE_HTTPONLY=False, ...)
+      - pattern: '{..., "SESSION_COOKIE_HTTPONLY": False, ...}'
+
+  # ---- Rules v2（docs/evidence/rules-v2.md）: 脆弱性の種類の一般知識から設計 ----
+  # 利用者入力の入口（taint の source）は、各 taint ルールで同じ一覧を YAML アンカーで共有する。
+  # Flask の request、Django / DRF の request.GET 等、aiohttp の request.query 等、
+  # 標準ライブラリ http.server の do_GET 等の中の self.path / self.headers / self.rfile。
+  - id: aegis.python.open-redirect
+    languages: [python]
+    severity: WARNING
+    message: A redirect target comes from user input (open redirect).
+    metadata:
+      category: input
+      confidence: MEDIUM
+    mode: taint
+    pattern-sources: *web-sources
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: flask.url_for(...)
+          - pattern: django.urls.reverse(...)
+          - pattern: django.shortcuts.resolve_url(...)
+          - pattern: int(...)
+          # 来た画面へ戻す（Referer）は一般的な書き方として除外
+          - pattern: flask.request.referrer
+          - pattern: request.META.get("HTTP_REFERER", ...)
+          - pattern: request.META["HTTP_REFERER"]
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: flask.redirect($URL, ...)
+              - pattern: werkzeug.utils.redirect($URL, ...)
+              - pattern: django.shortcuts.redirect($URL, ...)
+              - pattern: django.http.HttpResponseRedirect($URL, ...)
+              - pattern: django.http.HttpResponsePermanentRedirect($URL, ...)
+              - pattern: aiohttp.web.HTTPFound($URL, ...)
+              - pattern: aiohttp.web.HTTPSeeOther($URL, ...)
+              - pattern: aiohttp.web.HTTPMovedPermanently($URL, ...)
+              - pattern: aiohttp.web.HTTPTemporaryRedirect($URL, ...)
+              - pattern: starlette.responses.RedirectResponse($URL, ...)
+              - pattern: fastapi.responses.RedirectResponse($URL, ...)
+              - pattern: $H.send_header("Location", $URL)
+              - pattern: $R.headers["Location"] = $URL
+              - pattern: $R["Location"] = $URL
+          - focus-metavariable: $URL
+          # 固定のサイト内パス（"/x..."）や固定のホストで始まる URL は行き先を変えられない
+          - metavariable-regex:
+              metavariable: $URL
+              regex: ^(?!(?:[rRbBuU]?[fF]|[fF][rR])?["'](?:/[^/\\"']|https?://[^/"'{]+/))
+    paths:
+      exclude:
+        - "tests/"
+        - "test_*.py"
+
+  - id: aegis.python.xss-response-from-input
+    languages: [python]
+    severity: ERROR
+    message: User input is written into an HTML response without escaping (cross-site scripting).
+    metadata:
+      category: input
+      confidence: MEDIUM
+    mode: taint
+    pattern-sources: *web-sources
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: html.escape(...)
+          - pattern: cgi.escape(...)
+          - pattern: markupsafe.escape(...)
+          - pattern: flask.escape(...)
+          - pattern: jinja2.escape(...)
+          - pattern: django.utils.html.escape(...)
+          - pattern: django.utils.html.conditional_escape(...)
+          - pattern: bleach.clean(...)
+          - pattern: flask.jsonify(...)
+          - pattern: json.dumps(...)
+          - pattern: flask.render_template(...)
+          - pattern: django.shortcuts.render(...)
+          - pattern: flask.url_for(...)
+          - pattern: int(...)
+          - pattern: float(...)
+          - pattern: len(...)
+          # リダイレクト応答の本文は入力そのものではない（行き先は open-redirect で扱う）
+          - pattern: flask.redirect(...)
+          - pattern: django.shortcuts.redirect(...)
+          - pattern: django.http.HttpResponseRedirect(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: flask.make_response($X, ...)
+              - pattern: flask.Response($X, ...)
+              - pattern: django.http.HttpResponse($X, ...)
+              - pattern: markupsafe.Markup($X, ...)
+              - pattern: flask.Markup($X, ...)
+              - pattern: jinja2.Markup($X, ...)
+              - pattern: django.utils.safestring.mark_safe($X)
+              - pattern: django.utils.html.format_html($X, ...)
+              - pattern: aiohttp.web.Response(..., text=$X, ..., content_type="text/html", ...)
+              - pattern: self.wfile.write($X)
+          # JSON 等 HTML 以外の応答は除外
+          - pattern-not: flask.Response(..., mimetype="$T", ...)
+          - pattern-not: flask.Response(..., content_type="$T", ...)
+          - pattern-not: django.http.HttpResponse(..., content_type="$T", ...)
+          - focus-metavariable: $X
+      # Flask のルート関数が文字列を組み立てて返す形（既定で text/html として返る）
+      - patterns:
+          - pattern-inside: |
+              @$APP.route(...)
+              def $F(...):
+                ...
+          # 返す値そのものが文字列の組み立てか入力そのもの（部分式は見ない）
+          - pattern-either:
+              - pattern: return f"..."
+              - pattern: return "..." + $Y
+              - pattern: return $Y + "..."
+              - pattern: return "..." % $Y
+              - pattern: return "...".format(...)
+              - pattern: return flask.request.$A.get(...)
+              - pattern: return flask.request.$A[...]
+    paths:
+      exclude:
+        - "tests/"
+        - "test_*.py"
+
+  - id: aegis.python.path-traversal-from-input
+    languages: [python]
+    severity: ERROR
+    message: A file path comes from user input (path traversal).
+    metadata:
+      category: input
+      confidence: MEDIUM
+    mode: taint
+    pattern-sources: *web-sources
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: werkzeug.utils.secure_filename(...)
+          - pattern: werkzeug.security.safe_join(...)
+          - pattern: flask.safe_join(...)
+          - pattern: django.utils._os.safe_join(...)
+          - pattern: os.path.basename(...)
+          - pattern: int(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: open($P, ...)
+              - pattern: io.open($P, ...)
+              - pattern: codecs.open($P, ...)
+              - pattern: os.open($P, ...)
+              - pattern: os.remove($P, ...)
+              - pattern: os.unlink($P, ...)
+              - pattern: os.listdir($P)
+              - pattern: shutil.rmtree($P, ...)
+              - pattern: shutil.copy($P, ...)
+              - pattern: shutil.copyfile($P, ...)
+              - pattern: pathlib.Path($P, ...)
+              - pattern: flask.send_file($P, ...)
+              - pattern: django.http.FileResponse($P, ...)
+              - pattern: aiohttp.web.FileResponse($P, ...)
+              - pattern: starlette.responses.FileResponse($P, ...)
+              - pattern: fastapi.responses.FileResponse($P, ...)
+              - pattern: $FILE.save($P, ...)
+          - focus-metavariable: $P
+    paths:
+      exclude:
+        - "tests/"
+        - "test_*.py"
+
+  # 利用者入力を書式文字列（str.format の側）に使う形。{0.__class__...} で内部の値を読まれる。
+  - id: aegis.python.format-string-from-input
+    languages: [python]
+    severity: WARNING
+    message: User input is used as a str.format template.
+    metadata:
+      category: input
+      confidence: MEDIUM
+    mode: taint
+    pattern-sources: *web-sources
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $FMT.format(...)
+              - pattern: $FMT.format_map(...)
+          - focus-metavariable: $FMT
+    paths:
+      exclude:
+        - "tests/"
+        - "test_*.py"
+
+  - id: aegis.python.xpath-from-input
+    languages: [python]
+    severity: ERROR
+    message: An XPath query is built from user input (XPath injection).
+    metadata:
+      category: input
+      confidence: MEDIUM
+    mode: taint
+    pattern-sources: *web-sources
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $T.xpath($Q, ...)
+              - pattern: lxml.etree.XPath($Q, ...)
+              - pattern: lxml.etree.ETXPath($Q, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern: $T.find($Q, ...)
+                      - pattern: $T.findall($Q, ...)
+                      - pattern: $T.iterfind($Q, ...)
+                      - pattern: $T.findtext($Q, ...)
+                  # 文字列の find や正規表現の findall と区別するため、XPath らしい組み立てに限る
+                  - metavariable-pattern:
+                      metavariable: $Q
+                      patterns:
+                        - pattern-either:
+                            - pattern: f"..."
+                            - pattern: '"..." + $Y'
+                            - pattern: '"..." % $Y'
+                            - pattern: '"...".format(...)'
+                        - pattern-regex: (\[@|\.//|//\w|/\w+\[)
+          - focus-metavariable: $Q
+    paths:
+      exclude:
+        - "tests/"
+        - "test_*.py"
+
+  # http.server の send_header は改行を検査しない（主要フレームワークは改行を拒否する）。
+  # Location は open-redirect で扱う。
+  - id: aegis.python.header-injection
+    languages: [python]
+    severity: WARNING
+    message: A response header value comes from user input (header injection).
+    metadata:
+      category: input
+      confidence: MEDIUM
+    mode: taint
+    pattern-sources: *web-sources
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: urllib.parse.quote(...)
+          - pattern: int(...)
+          - pattern: len(...)
+    pattern-sinks:
+      - patterns:
+          - pattern: $H.send_header($NAME, $V)
+          - pattern-not: $H.send_header("Location", $V)
+          - focus-metavariable: $V
+    paths:
+      exclude:
+        - "tests/"
+        - "test_*.py"
+
+  - id: aegis.python.ldap-injection
+    languages: [python]
+    severity: ERROR
+    message: An LDAP filter is built from user input (LDAP injection).
+    metadata:
+      category: input
+      confidence: MEDIUM
+    mode: taint
+    pattern-sources: *web-sources
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: ldap.filter.escape_filter_chars(...)
+          - pattern: ldap.filter.filter_format(...)
+          - pattern: ldap3.utils.conv.escape_filter_chars(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $C.search_s($BASE, $SCOPE, $Q, ...)
+              - pattern: $C.search_st($BASE, $SCOPE, $Q, ...)
+              - pattern: $C.search_ext_s($BASE, $SCOPE, $Q, ...)
+              - patterns:
+                  - pattern-inside: |
+                      $C = ldap3.Connection(...)
+                      ...
+                  - pattern: $C.search($BASE, $Q, ...)
+          - focus-metavariable: $Q
+    paths:
+      exclude:
+        - "tests/"
+        - "test_*.py"
+
+  # 利用者入力の名前で関数・属性を引く（globals()[...] 等）。任意の関数を呼ばれるおそれ。
+  - id: aegis.python.reflection-from-input
+    languages: [python]
+    severity: WARNING
+    message: A function or attribute is looked up by a name taken from user input.
+    metadata:
+      category: input
+      confidence: LOW
+    mode: taint
+    pattern-sources: *web-sources
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: globals()[$N]
+              - pattern: globals().get($N, ...)
+              - pattern: locals()[$N]
+              - pattern: locals().get($N, ...)
+              - pattern: vars(...)[$N]
+              - pattern: getattr($O, $N, ...)
+          - focus-metavariable: $N
+    paths:
+      exclude:
+        - "tests/"
+        - "test_*.py"
+
+  # HTML を文字列の埋め込みで組み立て、無害化を外す印（mark_safe / Markup）を付ける形。
+  - id: aegis.python.html-marked-safe-interpolated
+    languages: [python]
+    severity: WARNING
+    message: HTML built by string formatting is marked safe, bypassing escaping (cross-site scripting).
+    metadata:
+      category: input
+      confidence: MEDIUM
+    patterns:
+      - pattern-either:
+          - pattern: django.utils.safestring.mark_safe($S)
+          - pattern: django.utils.safestring.SafeString($S)
+          - pattern: markupsafe.Markup($S)
+          - pattern: flask.Markup($S)
+          - pattern: jinja2.Markup($S)
+          - pattern: django.utils.html.format_html($S, ...)
+      - metavariable-pattern:
+          metavariable: $S
+          pattern-either:
+            - pattern: f"...{$V}..."
+            - pattern: '"..." % $Y'
+            - pattern: '"..." + $Y'
+            - pattern: '$Y + "..."'
+            - pattern: '"...".format(...)'
+    paths:
+      exclude:
+        - "tests/"
+        - "test_*.py"
+
+  - id: aegis.html.template-autoescape-block-off
+    languages: [generic]
+    severity: ERROR
+    message: A template block turns HTML auto-escaping off (cross-site scripting).
+    metadata:
+      category: input
+      confidence: MEDIUM
+    # generic の「...」は行数に上限があるため、ブロック全体を正規表現で捉え、その中の {{ }} を指す
+    patterns:
+      - pattern-regex: (?s)\{%-?\s*autoescape\s+(false|False|off)\s*-?%\}.*?\{%-?\s*endautoescape\s*-?%\}
+      - pattern-regex: \{\{[^}]*\}\}
+    paths:
+      include:
+        - "*.html"
+        - "*.htm"
+        - "*.jinja"
+        - "*.jinja2"
+        - "*.j2"
+
+  - id: aegis.python.weak-cipher
+    languages: [python]
+    severity: WARNING
+    message: A broken or weak cipher (DES, 3DES, RC4, Blowfish) or ECB mode is used.
+    metadata:
+      category: secrets
+      confidence: MEDIUM
+    pattern-either:
+      - pattern: Crypto.Cipher.DES.new(...)
+      - pattern: Crypto.Cipher.DES3.new(...)
+      - pattern: Crypto.Cipher.ARC2.new(...)
+      - pattern: Crypto.Cipher.ARC4.new(...)
+      - pattern: Crypto.Cipher.Blowfish.new(...)
+      - pattern: Crypto.Cipher.XOR.new(...)
+      - pattern: Cryptodome.Cipher.DES.new(...)
+      - pattern: Cryptodome.Cipher.DES3.new(...)
+      - pattern: Cryptodome.Cipher.ARC2.new(...)
+      - pattern: Cryptodome.Cipher.ARC4.new(...)
+      - pattern: Cryptodome.Cipher.Blowfish.new(...)
+      - pattern: $C.new(..., $C.MODE_ECB, ...)
+      - pattern: $C.new(..., mode=$C.MODE_ECB, ...)
+      - pattern: cryptography.hazmat.primitives.ciphers.modes.ECB(...)
+      - pattern: cryptography.hazmat.primitives.ciphers.algorithms.TripleDES(...)
+      - pattern: cryptography.hazmat.primitives.ciphers.algorithms.ARC4(...)
+      - pattern: cryptography.hazmat.primitives.ciphers.algorithms.Blowfish(...)
+      - pattern: cryptography.hazmat.primitives.ciphers.algorithms.IDEA(...)
+      - pattern: cryptography.hazmat.primitives.ciphers.algorithms.CAST5(...)
+    paths:
+      exclude:
+        - "tests/"
+        - "test_*.py"

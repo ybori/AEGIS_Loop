@@ -181,3 +181,96 @@ def test_scan_succeeds_under_strict_umask(tmp_path: Path) -> None:
         os.umask(old)
     assert result.status is ScannerRunStatus.SUCCESS, result.notes
     assert {o.rule_id for o in result.observations} == {"aegis.python.subprocess-shell-true"}
+
+
+# Rules v2（docs/evidence/rules-v2.md）。陽性は完全一致、陰性は指摘 0 件。
+_V2_FLASK = "app/positive_v2_flask.py"
+_V2_DJANGO = "app/positive_v2_django.py"
+_V2_STDLIB = "app/positive_v2_stdlib.py"
+_V2_MISC = "app/positive_v2_misc.py"
+_V2_TEMPLATE = "templates/autoescape_off.html"
+EXPECTED_V2 = {
+    ("aegis.python.open-redirect", _V2_FLASK, 16),
+    ("aegis.python.xss-response-from-input", _V2_FLASK, 22),
+    ("aegis.python.xss-response-from-input", _V2_FLASK, 27),
+    ("aegis.python.xss-response-from-input", _V2_FLASK, 32),
+    ("aegis.python.path-traversal-from-input", _V2_FLASK, 37),
+    ("aegis.python.path-traversal-from-input", _V2_FLASK, 43),
+    ("aegis.python.path-traversal-from-input", _V2_FLASK, 49),
+    ("aegis.python.format-string-from-input", _V2_FLASK, 56),
+    ("aegis.python.xpath-from-input", _V2_FLASK, 62),
+    ("aegis.python.reflection-from-input", _V2_FLASK, 67),
+    ("aegis.python.ssrf-request-url", _V2_FLASK, 75),
+    ("aegis.python.ssrf-request-url", _V2_FLASK, 76),
+    ("aegis.python.html-marked-safe-interpolated", _V2_FLASK, 83),
+    ("aegis.python.xss-response-from-input", _V2_FLASK, 83),
+    ("aegis.python.ldap-injection", _V2_FLASK, 90),
+    ("aegis.python.open-redirect", _V2_FLASK, 95),
+    ("aegis.python.open-redirect", _V2_DJANGO, 11),
+    ("aegis.python.open-redirect", _V2_DJANGO, 15),
+    ("aegis.python.xss-response-from-input", _V2_DJANGO, 20),
+    ("aegis.python.html-marked-safe-interpolated", _V2_DJANGO, 24),
+    ("aegis.python.html-marked-safe-interpolated", _V2_DJANGO, 28),
+    ("aegis.python.path-traversal-from-input", _V2_DJANGO, 32),
+    ("aegis.python.sql-string-build", _V2_DJANGO, 36),
+    ("aegis.python.template-injection", _V2_DJANGO, 40),
+    ("aegis.python.open-redirect", _V2_STDLIB, 13),
+    ("aegis.python.header-injection", _V2_STDLIB, 17),
+    ("aegis.python.xss-response-from-input", _V2_STDLIB, 19),
+    ("aegis.python.xss-response-from-input", _V2_STDLIB, 21),
+    ("aegis.python.ssrf-request-url", _V2_STDLIB, 21),
+    ("aegis.python.cookie-httponly-off", _V2_MISC, 13),
+    ("aegis.python.debug-enabled", _V2_MISC, 13),
+    ("aegis.python.cookie-httponly-off", _V2_MISC, 14),
+    ("aegis.python.cookie-httponly-off", _V2_MISC, 15),
+    ("aegis.python.debug-enabled", _V2_MISC, 15),
+    ("aegis.python.cookie-httponly-off", _V2_MISC, 16),
+    ("aegis.python.debug-enabled", _V2_MISC, 17),
+    ("aegis.python.hardcoded-secret-key", _V2_MISC, 18),
+    ("aegis.python.hardcoded-secret-key", _V2_MISC, 19),
+    ("aegis.python.weak-cipher", _V2_MISC, 23),
+    ("aegis.python.weak-cipher", _V2_MISC, 24),
+    ("aegis.python.weak-cipher", _V2_MISC, 25),
+    ("aegis.python.weak-cipher", _V2_MISC, 26),
+    ("aegis.python.pickle-load", _V2_MISC, 27),
+    ("aegis.python.pickle-load", _V2_MISC, 28),
+    ("aegis.python.template-injection", _V2_MISC, 29),
+    ("aegis.html.template-autoescape-block-off", _V2_TEMPLATE, 3),
+    ("aegis.html.template-autoescape-block-off", _V2_TEMPLATE, 4),
+    ("aegis.html.template-autoescape-block-off", _V2_TEMPLATE, 8),
+    # 10 行を超えるブロックの中も指す（generic の「...」の行数上限に依存しない）
+    ("aegis.html.template-autoescape-block-off", _V2_TEMPLATE, 23),
+}
+NEGATIVE_V2 = (
+    "app/negative_v2_flask.py",
+    "app/negative_v2_django.py",
+    "app/negative_v2_stdlib.py",
+    "templates/autoescape_on.html",
+)
+
+
+@docker
+def test_rules_v2_detected_without_false_positives(repo_root: Path) -> None:
+    present = (
+        subprocess.run(  # noqa: S603
+            [str(DOCKER), "image", "inspect", IMAGE_PIN.image_ref],
+            capture_output=True,
+            timeout=30,
+            check=False,
+        ).returncode
+        == 0
+    )
+    if not present:
+        pytest.skip("semgrep image unavailable")
+    snapshot = repo_root / "fixtures" / "semgrep-cases"
+    request = ScanRequest(snapshot_dir=snapshot, profile="python-static-v1", project_id="p")
+    result = SemgrepScanner(DockerRunner()).scan(request)
+    assert result.status is ScannerRunStatus.SUCCESS
+    positives = {_V2_FLASK, _V2_DJANGO, _V2_STDLIB, _V2_MISC, _V2_TEMPLATE}
+    got = {
+        (o.rule_id, o.relative_path, o.line)
+        for o in result.observations
+        if o.relative_path in positives
+    }
+    assert got == EXPECTED_V2
+    assert not [o for o in result.observations if o.relative_path in NEGATIVE_V2]

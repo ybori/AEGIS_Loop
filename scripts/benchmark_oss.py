@@ -97,6 +97,18 @@ RULE_CLASS: dict[str, str] = {
     "aegis.python.xxe-external-entities": "xxe",
     "aegis.python.cookie-httponly-off": "other",
     "aegis.python.dynamic-import": "other",
+    # rules v2（docs/evidence/rules-v2.md）。正解に専用クラスが無い種類は other
+    "aegis.python.open-redirect": "other",
+    "aegis.python.xss-response-from-input": "xss",
+    "aegis.python.path-traversal-from-input": "path-traversal",
+    "aegis.python.format-string-from-input": "ssti",
+    "aegis.python.xpath-from-input": "other",
+    "aegis.python.header-injection": "other",
+    "aegis.python.ldap-injection": "other",
+    "aegis.python.reflection-from-input": "other",
+    "aegis.python.html-marked-safe-interpolated": "xss",
+    "aegis.html.template-autoescape-block-off": "xss",
+    "aegis.python.weak-cipher": "other",
 }
 
 

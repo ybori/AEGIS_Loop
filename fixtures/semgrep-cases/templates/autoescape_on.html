@@ -1,0 +1,6 @@
+<h1>{{ title }}</h1>
+{% autoescape true %}
+<div>{{ comment }}</div>
+{% endautoescape %}
+{% autoescape on %}{{ bio }}{% endautoescape %}
+<p>{{ footer }}</p>
