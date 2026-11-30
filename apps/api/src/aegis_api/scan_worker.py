@@ -60,11 +60,15 @@ class ScanWorkerError(RuntimeError):
     pass
 
 
-def scanners_for_profile(profile: str, *, trivy_db_dir: Path) -> list[ScannerAdapter]:
+def scanners_for_profile(
+    profile: str, *, trivy_db_dir: Path, enable_bandit: bool = False
+) -> list[ScannerAdapter]:
     """固定プロファイル → 検査器。未知のプロファイルは空（＝run は completed にならない）。
 
     任意コマンドや利用者指定のルールは受け付けない。Trivy の脆弱性 DB は管理工程（fetch_db）で
     取得済みのものを読み取り専用で使う。未取得・期限切れなら Trivy 側で partial になる。
+    enable_bandit（運用者設定、既定無効。ADR-017）のときだけ Bandit を加える。固定イメージが
+    無ければ Bandit は error を返し、run は partial になる（検査不能を合格にしない）。
     """
 
     if profile != PYTHON_STATIC_V1:
@@ -73,7 +77,16 @@ def scanners_for_profile(profile: str, *, trivy_db_dir: Path) -> list[ScannerAda
     from aegis_adapters.semgrep import SemgrepScanner
     from aegis_adapters.trivy import TrivyScanner
 
-    return [SemgrepScanner(), GitleaksScanner(), TrivyScanner(db_cache_dir=trivy_db_dir)]
+    scanners: list[ScannerAdapter] = [
+        SemgrepScanner(),
+        GitleaksScanner(),
+        TrivyScanner(db_cache_dir=trivy_db_dir),
+    ]
+    if enable_bandit:
+        from aegis_adapters.bandit import BanditScanner
+
+        scanners.append(BanditScanner())
+    return scanners
 
 
 # --- 状態遷移（比較交換） -------------------------------------------------------------

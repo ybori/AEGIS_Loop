@@ -43,6 +43,19 @@
       "notes": "--redact=N (partial) leaks a prefix and is forbidden. Adapter drops Secret/Match regardless."
     },
     {
+      "name": "bandit",
+      "role": "static_analysis",
+      "version": "1.9.4",
+      "image": "aegis-local/bandit:1.9.4",
+      "image_digest": "sha256:8dc4516364f5f669b573974d15cec956830cdb8c2fd5d79d2709fb9fb9a84bcf",
+      "license": "Apache-2.0",
+      "license_source": "PyPI JSON info.license and LICENSE in PyCQA/bandit; deps: PyYAML MIT, stevedore Apache-2.0, rich MIT, markdown-it-py MIT, mdurl MIT, Pygments BSD-2-Clause",
+      "license_status": "confirmed_metadata_only",
+      "output_format": "bandit -f json (results[].test_id/filename/line_number/issue_severity/issue_confidence, errors[])",
+      "required_flags": ["--ignore-nosec", "--ini /dev/null", "-x /aegis-no-exclude", "-t <kept test ids>", "--exit-zero"],
+      "notes": "Locally built at admin time by infra/scanners/bandit/build.sh (base python:3.13-slim @sha256:168d3a5d..., wheels pinned by sha256 in requirements.txt, buildx --network none, SOURCE_DATE_EPOCH=0 rewrite-timestamp; rebuild reproduced the same digest on this platform). Run with --pull never. JSON code/issue_text/more_info are never stored. Target .bandit/# nosec are ignored."
+    },
+    {
       "name": "zap",
       "role": "passive_http",
       "version": "2.17.1",

@@ -1,0 +1,638 @@
+{
+ "errors": [],
+ "generated_at": "2026-11-30T15:35:57Z",
+ "metrics": {
+  "/input/app/negative.py": {
+   "CONFIDENCE.HIGH": 3,
+   "CONFIDENCE.LOW": 0,
+   "CONFIDENCE.MEDIUM": 0,
+   "CONFIDENCE.UNDEFINED": 0,
+   "SEVERITY.HIGH": 0,
+   "SEVERITY.LOW": 2,
+   "SEVERITY.MEDIUM": 1,
+   "SEVERITY.UNDEFINED": 0,
+   "loc": 14,
+   "nosec": 0,
+   "skipped_tests": 0
+  },
+  "/input/app/negative_al040.py": {
+   "CONFIDENCE.HIGH": 1,
+   "CONFIDENCE.LOW": 0,
+   "CONFIDENCE.MEDIUM": 0,
+   "CONFIDENCE.UNDEFINED": 0,
+   "SEVERITY.HIGH": 1,
+   "SEVERITY.LOW": 0,
+   "SEVERITY.MEDIUM": 0,
+   "SEVERITY.UNDEFINED": 0,
+   "loc": 23,
+   "nosec": 0,
+   "skipped_tests": 0
+  },
+  "/input/app/negative_al040b.py": {
+   "CONFIDENCE.HIGH": 0,
+   "CONFIDENCE.LOW": 0,
+   "CONFIDENCE.MEDIUM": 0,
+   "CONFIDENCE.UNDEFINED": 0,
+   "SEVERITY.HIGH": 0,
+   "SEVERITY.LOW": 0,
+   "SEVERITY.MEDIUM": 0,
+   "SEVERITY.UNDEFINED": 0,
+   "loc": 10,
+   "nosec": 0,
+   "skipped_tests": 0
+  },
+  "/input/app/negative_bench.py": {
+   "CONFIDENCE.HIGH": 0,
+   "CONFIDENCE.LOW": 0,
+   "CONFIDENCE.MEDIUM": 2,
+   "CONFIDENCE.UNDEFINED": 0,
+   "SEVERITY.HIGH": 0,
+   "SEVERITY.LOW": 2,
+   "SEVERITY.MEDIUM": 0,
+   "SEVERITY.UNDEFINED": 0,
+   "loc": 14,
+   "nosec": 0,
+   "skipped_tests": 0
+  },
+  "/input/app/positive.py": {
+   "CONFIDENCE.HIGH": 9,
+   "CONFIDENCE.LOW": 0,
+   "CONFIDENCE.MEDIUM": 0,
+   "CONFIDENCE.UNDEFINED": 0,
+   "SEVERITY.HIGH": 3,
+   "SEVERITY.LOW": 0,
+   "SEVERITY.MEDIUM": 6,
+   "SEVERITY.UNDEFINED": 0,
+   "loc": 16,
+   "nosec": 0,
+   "skipped_tests": 0
+  },
+  "/input/app/positive_al040.py": {
+   "CONFIDENCE.HIGH": 1,
+   "CONFIDENCE.LOW": 1,
+   "CONFIDENCE.MEDIUM": 5,
+   "CONFIDENCE.UNDEFINED": 0,
+   "SEVERITY.HIGH": 2,
+   "SEVERITY.LOW": 1,
+   "SEVERITY.MEDIUM": 4,
+   "SEVERITY.UNDEFINED": 0,
+   "loc": 29,
+   "nosec": 0,
+   "skipped_tests": 0
+  },
+  "/input/app/positive_al040b.py": {
+   "CONFIDENCE.HIGH": 1,
+   "CONFIDENCE.LOW": 0,
+   "CONFIDENCE.MEDIUM": 0,
+   "CONFIDENCE.UNDEFINED": 0,
+   "SEVERITY.HIGH": 1,
+   "SEVERITY.LOW": 0,
+   "SEVERITY.MEDIUM": 0,
+   "SEVERITY.UNDEFINED": 0,
+   "loc": 12,
+   "nosec": 0,
+   "skipped_tests": 0
+  },
+  "/input/app/positive_bench.py": {
+   "CONFIDENCE.HIGH": 0,
+   "CONFIDENCE.LOW": 0,
+   "CONFIDENCE.MEDIUM": 1,
+   "CONFIDENCE.UNDEFINED": 0,
+   "SEVERITY.HIGH": 0,
+   "SEVERITY.LOW": 1,
+   "SEVERITY.MEDIUM": 0,
+   "SEVERITY.UNDEFINED": 0,
+   "loc": 18,
+   "nosec": 0,
+   "skipped_tests": 0
+  },
+  "/input/proj/settings.py": {
+   "CONFIDENCE.HIGH": 0,
+   "CONFIDENCE.LOW": 0,
+   "CONFIDENCE.MEDIUM": 1,
+   "CONFIDENCE.UNDEFINED": 0,
+   "SEVERITY.HIGH": 0,
+   "SEVERITY.LOW": 1,
+   "SEVERITY.MEDIUM": 0,
+   "SEVERITY.UNDEFINED": 0,
+   "loc": 3,
+   "nosec": 0,
+   "skipped_tests": 0
+  },
+  "_totals": {
+   "CONFIDENCE.HIGH": 15,
+   "CONFIDENCE.LOW": 1,
+   "CONFIDENCE.MEDIUM": 9,
+   "CONFIDENCE.UNDEFINED": 0,
+   "SEVERITY.HIGH": 7,
+   "SEVERITY.LOW": 7,
+   "SEVERITY.MEDIUM": 11,
+   "SEVERITY.UNDEFINED": 0,
+   "loc": 139,
+   "nosec": 0,
+   "skipped_tests": 0
+  }
+ },
+ "results": [
+  {
+   "code": "14     yaml.load(stream, Loader=yaml.CSafeLoader)\n15     eval(\"1 + 1\")\n16 \n",
+   "col_offset": 4,
+   "end_col_offset": 17,
+   "filename": "/input/app/negative.py",
+   "issue_confidence": "HIGH",
+   "issue_cwe": {
+    "id": 78,
+    "link": "https://cwe.mitre.org/data/definitions/78.html"
+   },
+   "issue_severity": "MEDIUM",
+   "issue_text": "Use of possibly insecure function - consider using safer ast.literal_eval.",
+   "line_number": 15,
+   "line_range": [
+    15
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_calls.html#b307-eval",
+   "test_id": "B307",
+   "test_name": "blacklist"
+  },
+  {
+   "code": "18 def literal_ok():\n19     os.system(\"uptime\")\n20     os.popen(\"python3 setup.py\").read()\n",
+   "col_offset": 4,
+   "end_col_offset": 23,
+   "filename": "/input/app/negative.py",
+   "issue_confidence": "HIGH",
+   "issue_cwe": {
+    "id": 78,
+    "link": "https://cwe.mitre.org/data/definitions/78.html"
+   },
+   "issue_severity": "LOW",
+   "issue_text": "Starting a process with a shell: Seems safe, but may be changed in the future, consider rewriting without shell",
+   "line_number": 19,
+   "line_range": [
+    19
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b605_start_process_with_a_shell.html",
+   "test_id": "B605",
+   "test_name": "start_process_with_a_shell"
+  },
+  {
+   "code": "19     os.system(\"uptime\")\n20     os.popen(\"python3 setup.py\").read()\n",
+   "col_offset": 4,
+   "end_col_offset": 32,
+   "filename": "/input/app/negative.py",
+   "issue_confidence": "HIGH",
+   "issue_cwe": {
+    "id": 78,
+    "link": "https://cwe.mitre.org/data/definitions/78.html"
+   },
+   "issue_severity": "LOW",
+   "issue_text": "Starting a process with a shell: Seems safe, but may be changed in the future, consider rewriting without shell",
+   "line_number": 20,
+   "line_range": [
+    20
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b605_start_process_with_a_shell.html",
+   "test_id": "B605",
+   "test_name": "start_process_with_a_shell"
+  },
+  {
+   "code": "20 def hash_ok(data):\n21     return hashlib.sha256(data).hexdigest(), hashlib.md5(data).hexdigest()\n22 \n",
+   "col_offset": 45,
+   "end_col_offset": 62,
+   "filename": "/input/app/negative_al040.py",
+   "issue_confidence": "HIGH",
+   "issue_cwe": {
+    "id": 327,
+    "link": "https://cwe.mitre.org/data/definitions/327.html"
+   },
+   "issue_severity": "HIGH",
+   "issue_text": "Use of weak MD5 hash for security. Consider usedforsecurity=False",
+   "line_number": 21,
+   "line_range": [
+    21
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b324_hashlib.html",
+   "test_id": "B324",
+   "test_name": "hashlib"
+  },
+  {
+   "code": "20 DB_PASSWORD = os.environ[\"DB_PASSWORD\"]\n21 EMPTY_TOKEN = \"\"\n22 \n",
+   "col_offset": 14,
+   "end_col_offset": 16,
+   "filename": "/input/app/negative_bench.py",
+   "issue_confidence": "MEDIUM",
+   "issue_cwe": {
+    "id": 259,
+    "link": "https://cwe.mitre.org/data/definitions/259.html"
+   },
+   "issue_severity": "LOW",
+   "issue_text": "Possible hardcoded password: ''",
+   "line_number": 21,
+   "line_range": [
+    21
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b105_hardcoded_password_string.html",
+   "test_id": "B105",
+   "test_name": "hardcoded_password_string"
+  },
+  {
+   "code": "22 \n23 USERS = {\"alice\": {\"password_hash\": \"5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8\"}}\n",
+   "col_offset": 19,
+   "end_col_offset": 34,
+   "filename": "/input/app/negative_bench.py",
+   "issue_confidence": "MEDIUM",
+   "issue_cwe": {
+    "id": 259,
+    "link": "https://cwe.mitre.org/data/definitions/259.html"
+   },
+   "issue_severity": "LOW",
+   "issue_text": "Possible hardcoded password: '5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8'",
+   "line_number": 23,
+   "line_range": [
+    23
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b105_hardcoded_password_string.html",
+   "test_id": "B105",
+   "test_name": "hardcoded_password_string"
+  },
+  {
+   "code": "10 def cases(cmd, data, stream, expr):\n11     subprocess.Popen(cmd, shell=True, stdout=subprocess.PIPE)  # shell=True \u304c\u672b\u5c3e\u3067\u306a\u3044\n12     subprocess.run(cmd, check=True, shell=True, text=True)\n",
+   "col_offset": 4,
+   "end_col_offset": 61,
+   "filename": "/input/app/positive.py",
+   "issue_confidence": "HIGH",
+   "issue_cwe": {
+    "id": 78,
+    "link": "https://cwe.mitre.org/data/definitions/78.html"
+   },
+   "issue_severity": "HIGH",
+   "issue_text": "subprocess call with shell=True identified, security issue.",
+   "line_number": 11,
+   "line_range": [
+    11
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b602_subprocess_popen_with_shell_equals_true.html",
+   "test_id": "B602",
+   "test_name": "subprocess_popen_with_shell_equals_true"
+  },
+  {
+   "code": "11     subprocess.Popen(cmd, shell=True, stdout=subprocess.PIPE)  # shell=True \u304c\u672b\u5c3e\u3067\u306a\u3044\n12     subprocess.run(cmd, check=True, shell=True, text=True)\n13     os.system(cmd)\n",
+   "col_offset": 4,
+   "end_col_offset": 58,
+   "filename": "/input/app/positive.py",
+   "issue_confidence": "HIGH",
+   "issue_cwe": {
+    "id": 78,
+    "link": "https://cwe.mitre.org/data/definitions/78.html"
+   },
+   "issue_severity": "HIGH",
+   "issue_text": "subprocess call with shell=True identified, security issue.",
+   "line_number": 12,
+   "line_range": [
+    12
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b602_subprocess_popen_with_shell_equals_true.html",
+   "test_id": "B602",
+   "test_name": "subprocess_popen_with_shell_equals_true"
+  },
+  {
+   "code": "12     subprocess.run(cmd, check=True, shell=True, text=True)\n13     os.system(cmd)\n14     yaml.load(stream, Loader=yaml.Loader)\n",
+   "col_offset": 4,
+   "end_col_offset": 18,
+   "filename": "/input/app/positive.py",
+   "issue_confidence": "HIGH",
+   "issue_cwe": {
+    "id": 78,
+    "link": "https://cwe.mitre.org/data/definitions/78.html"
+   },
+   "issue_severity": "HIGH",
+   "issue_text": "Starting a process with a shell, possible injection detected, security issue.",
+   "line_number": 13,
+   "line_range": [
+    13
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b605_start_process_with_a_shell.html",
+   "test_id": "B605",
+   "test_name": "start_process_with_a_shell"
+  },
+  {
+   "code": "13     os.system(cmd)\n14     yaml.load(stream, Loader=yaml.Loader)\n15     yaml.load(stream, Loader=yaml.UnsafeLoader)\n",
+   "col_offset": 4,
+   "end_col_offset": 41,
+   "filename": "/input/app/positive.py",
+   "issue_confidence": "HIGH",
+   "issue_cwe": {
+    "id": 20,
+    "link": "https://cwe.mitre.org/data/definitions/20.html"
+   },
+   "issue_severity": "MEDIUM",
+   "issue_text": "Use of unsafe yaml load. Allows instantiation of arbitrary objects. Consider yaml.safe_load().",
+   "line_number": 14,
+   "line_range": [
+    14
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b506_yaml_load.html",
+   "test_id": "B506",
+   "test_name": "yaml_load"
+  },
+  {
+   "code": "14     yaml.load(stream, Loader=yaml.Loader)\n15     yaml.load(stream, Loader=yaml.UnsafeLoader)\n16     yaml.unsafe_load(stream)\n",
+   "col_offset": 4,
+   "end_col_offset": 47,
+   "filename": "/input/app/positive.py",
+   "issue_confidence": "HIGH",
+   "issue_cwe": {
+    "id": 20,
+    "link": "https://cwe.mitre.org/data/definitions/20.html"
+   },
+   "issue_severity": "MEDIUM",
+   "issue_text": "Use of unsafe yaml load. Allows instantiation of arbitrary objects. Consider yaml.safe_load().",
+   "line_number": 15,
+   "line_range": [
+    15
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b506_yaml_load.html",
+   "test_id": "B506",
+   "test_name": "yaml_load"
+  },
+  {
+   "code": "16     yaml.unsafe_load(stream)\n17     pickle.loads(data)\n18     eval(expr)\n",
+   "col_offset": 4,
+   "end_col_offset": 22,
+   "filename": "/input/app/positive.py",
+   "issue_confidence": "HIGH",
+   "issue_cwe": {
+    "id": 502,
+    "link": "https://cwe.mitre.org/data/definitions/502.html"
+   },
+   "issue_severity": "MEDIUM",
+   "issue_text": "Pickle and modules that wrap it can be unsafe when used to deserialize untrusted data, possible security issue.",
+   "line_number": 17,
+   "line_range": [
+    17
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_calls.html#b301-pickle",
+   "test_id": "B301",
+   "test_name": "blacklist"
+  },
+  {
+   "code": "17     pickle.loads(data)\n18     eval(expr)\n19     exec(expr, {})\n",
+   "col_offset": 4,
+   "end_col_offset": 14,
+   "filename": "/input/app/positive.py",
+   "issue_confidence": "HIGH",
+   "issue_cwe": {
+    "id": 78,
+    "link": "https://cwe.mitre.org/data/definitions/78.html"
+   },
+   "issue_severity": "MEDIUM",
+   "issue_text": "Use of possibly insecure function - consider using safer ast.literal_eval.",
+   "line_number": 18,
+   "line_range": [
+    18
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_calls.html#b307-eval",
+   "test_id": "B307",
+   "test_name": "blacklist"
+  },
+  {
+   "code": "18     eval(expr)\n19     exec(expr, {})\n20     yaml.load(stream)\n",
+   "col_offset": 4,
+   "end_col_offset": 18,
+   "filename": "/input/app/positive.py",
+   "issue_confidence": "HIGH",
+   "issue_cwe": {
+    "id": 78,
+    "link": "https://cwe.mitre.org/data/definitions/78.html"
+   },
+   "issue_severity": "MEDIUM",
+   "issue_text": "Use of exec detected.",
+   "line_number": 19,
+   "line_range": [
+    19
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b102_exec_used.html",
+   "test_id": "B102",
+   "test_name": "exec_used"
+  },
+  {
+   "code": "19     exec(expr, {})\n20     yaml.load(stream)\n",
+   "col_offset": 4,
+   "end_col_offset": 21,
+   "filename": "/input/app/positive.py",
+   "issue_confidence": "HIGH",
+   "issue_cwe": {
+    "id": 20,
+    "link": "https://cwe.mitre.org/data/definitions/20.html"
+   },
+   "issue_severity": "MEDIUM",
+   "issue_text": "Use of unsafe yaml load. Allows instantiation of arbitrary objects. Consider yaml.safe_load().",
+   "line_number": 20,
+   "line_range": [
+    20
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b506_yaml_load.html",
+   "test_id": "B506",
+   "test_name": "yaml_load"
+  },
+  {
+   "code": "10 app = Flask(__name__)\n11 app.config[\"SECRET_KEY\"] = \"fixture-not-a-secret\"\n12 \n",
+   "col_offset": 11,
+   "end_col_offset": 23,
+   "filename": "/input/app/positive_al040.py",
+   "issue_confidence": "MEDIUM",
+   "issue_cwe": {
+    "id": 259,
+    "link": "https://cwe.mitre.org/data/definitions/259.html"
+   },
+   "issue_severity": "LOW",
+   "issue_text": "Possible hardcoded password: 'fixture-not-a-secret'",
+   "line_number": 11,
+   "line_range": [
+    11
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b105_hardcoded_password_string.html",
+   "test_id": "B105",
+   "test_name": "hardcoded_password_string"
+  },
+  {
+   "code": "15     cur = sqlite3.connect(\":memory:\").cursor()\n16     cur.execute(f\"SELECT * FROM users WHERE name = '{name}'\")\n17     cur.execute(\"SELECT * FROM users WHERE name = '%s'\" % name)\n",
+   "col_offset": 18,
+   "end_col_offset": 52,
+   "filename": "/input/app/positive_al040.py",
+   "issue_confidence": "MEDIUM",
+   "issue_cwe": {
+    "id": 89,
+    "link": "https://cwe.mitre.org/data/definitions/89.html"
+   },
+   "issue_severity": "MEDIUM",
+   "issue_text": "Possible SQL injection vector through string-based query construction.",
+   "line_number": 16,
+   "line_range": [
+    16
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html",
+   "test_id": "B608",
+   "test_name": "hardcoded_sql_expressions"
+  },
+  {
+   "code": "16     cur.execute(f\"SELECT * FROM users WHERE name = '{name}'\")\n17     cur.execute(\"SELECT * FROM users WHERE name = '%s'\" % name)\n18     cur.execute(\"SELECT * FROM users WHERE name = '\" + name + \"'\")\n",
+   "col_offset": 16,
+   "end_col_offset": 55,
+   "filename": "/input/app/positive_al040.py",
+   "issue_confidence": "MEDIUM",
+   "issue_cwe": {
+    "id": 89,
+    "link": "https://cwe.mitre.org/data/definitions/89.html"
+   },
+   "issue_severity": "MEDIUM",
+   "issue_text": "Possible SQL injection vector through string-based query construction.",
+   "line_number": 17,
+   "line_range": [
+    17
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html",
+   "test_id": "B608",
+   "test_name": "hardcoded_sql_expressions"
+  },
+  {
+   "code": "17     cur.execute(\"SELECT * FROM users WHERE name = '%s'\" % name)\n18     cur.execute(\"SELECT * FROM users WHERE name = '\" + name + \"'\")\n19     query = f\"SELECT * FROM users WHERE name = '{name}'\"\n",
+   "col_offset": 16,
+   "end_col_offset": 52,
+   "filename": "/input/app/positive_al040.py",
+   "issue_confidence": "MEDIUM",
+   "issue_cwe": {
+    "id": 89,
+    "link": "https://cwe.mitre.org/data/definitions/89.html"
+   },
+   "issue_severity": "MEDIUM",
+   "issue_text": "Possible SQL injection vector through string-based query construction.",
+   "line_number": 18,
+   "line_range": [
+    18
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html",
+   "test_id": "B608",
+   "test_name": "hardcoded_sql_expressions"
+  },
+  {
+   "code": "18     cur.execute(\"SELECT * FROM users WHERE name = '\" + name + \"'\")\n19     query = f\"SELECT * FROM users WHERE name = '{name}'\"\n20     cur.execute(query)\n",
+   "col_offset": 14,
+   "end_col_offset": 48,
+   "filename": "/input/app/positive_al040.py",
+   "issue_confidence": "LOW",
+   "issue_cwe": {
+    "id": 89,
+    "link": "https://cwe.mitre.org/data/definitions/89.html"
+   },
+   "issue_severity": "MEDIUM",
+   "issue_text": "Possible SQL injection vector through string-based query construction.",
+   "line_number": 19,
+   "line_range": [
+    19
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html",
+   "test_id": "B608",
+   "test_name": "hardcoded_sql_expressions"
+  },
+  {
+   "code": "24 def hash_cases(password):\n25     return hashlib.md5(password.encode()).hexdigest()\n26 \n",
+   "col_offset": 11,
+   "end_col_offset": 41,
+   "filename": "/input/app/positive_al040.py",
+   "issue_confidence": "HIGH",
+   "issue_cwe": {
+    "id": 327,
+    "link": "https://cwe.mitre.org/data/definitions/327.html"
+   },
+   "issue_severity": "HIGH",
+   "issue_text": "Use of weak MD5 hash for security. Consider usedforsecurity=False",
+   "line_number": 25,
+   "line_range": [
+    25
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b324_hashlib.html",
+   "test_id": "B324",
+   "test_name": "hashlib"
+  },
+  {
+   "code": "42 if __name__ == \"__main__\":\n43     app.run(host=\"127.0.0.1\", debug=True)\n",
+   "col_offset": 4,
+   "end_col_offset": 41,
+   "filename": "/input/app/positive_al040.py",
+   "issue_confidence": "MEDIUM",
+   "issue_cwe": {
+    "id": 94,
+    "link": "https://cwe.mitre.org/data/definitions/94.html"
+   },
+   "issue_severity": "HIGH",
+   "issue_text": "A Flask app appears to be run with debug=True, which exposes the Werkzeug debugger and allows the execution of arbitrary code.",
+   "line_number": 43,
+   "line_range": [
+    43
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b201_flask_debug_true.html",
+   "test_id": "B201",
+   "test_name": "flask_debug_true"
+  },
+  {
+   "code": "9     aiohttp_jinja2.setup(app, loader=loader, autoescape=False)\n10     return jinja2.Environment(loader=loader, autoescape=False)\n11 \n",
+   "col_offset": 11,
+   "end_col_offset": 62,
+   "filename": "/input/app/positive_al040b.py",
+   "issue_confidence": "HIGH",
+   "issue_cwe": {
+    "id": 94,
+    "link": "https://cwe.mitre.org/data/definitions/94.html"
+   },
+   "issue_severity": "HIGH",
+   "issue_text": "Using jinja2 templates with autoescape=False is dangerous and can lead to XSS. Use autoescape=True or use the select_autoescape function to mitigate XSS vulnerabilities.",
+   "line_number": 10,
+   "line_range": [
+    10
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b701_jinja2_autoescape_false.html",
+   "test_id": "B701",
+   "test_name": "jinja2_autoescape_false"
+  },
+  {
+   "code": "10 app.debug = True\n11 DB_PASSWORD = \"fixture-password\"\n12 CONFIG = {\"api_key\": \"fixture-not-a-key\"}\n",
+   "col_offset": 14,
+   "end_col_offset": 32,
+   "filename": "/input/app/positive_bench.py",
+   "issue_confidence": "MEDIUM",
+   "issue_cwe": {
+    "id": 259,
+    "link": "https://cwe.mitre.org/data/definitions/259.html"
+   },
+   "issue_severity": "LOW",
+   "issue_text": "Possible hardcoded password: 'fixture-password'",
+   "line_number": 11,
+   "line_range": [
+    11
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b105_hardcoded_password_string.html",
+   "test_id": "B105",
+   "test_name": "hardcoded_password_string"
+  },
+  {
+   "code": "2 DEBUG = True\n3 SECRET_KEY = \"fixture-not-a-secret\"\n",
+   "col_offset": 13,
+   "end_col_offset": 35,
+   "filename": "/input/proj/settings.py",
+   "issue_confidence": "MEDIUM",
+   "issue_cwe": {
+    "id": 259,
+    "link": "https://cwe.mitre.org/data/definitions/259.html"
+   },
+   "issue_severity": "LOW",
+   "issue_text": "Possible hardcoded password: 'fixture-not-a-secret'",
+   "line_number": 3,
+   "line_range": [
+    3
+   ],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b105_hardcoded_password_string.html",
+   "test_id": "B105",
+   "test_name": "hardcoded_password_string"
+  }
+ ]
+}

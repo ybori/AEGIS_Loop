@@ -38,6 +38,10 @@ class Settings:
     accept_container_test_boundary: bool = False
     # AL-042 / ADR-014: 固定テスト用に PyPI から wheel のみ導入。上記の受け入れも必要。既定は無効
     accept_test_dependency_install: bool = False
+    # ADR-017: 2 つ目の静的解析器 Bandit を python-static-v1 に加える（固定イメージを管理工程で
+    # infra/scanners/bandit/build.sh により作成済みであること）。保留データで再現率の改善が
+    # 確認できなかったため既定は無効
+    enable_bandit: bool = False
     # AL-043 / ADR-015: AI モデルの接続先（運用者設定のみ）。既定は mock（外部送信なし）
     model: ModelConfig = field(default_factory=ModelConfig)
     # ADR-016: 手入力の検証 API（呼び出し側の申告を信じる）は製品から廃止。試験コードだけが
@@ -85,6 +89,9 @@ def load_settings(data_dir: Path | None = None) -> Settings:
     accept_deps = raw.get("accept_test_dependency_install", False)
     if not isinstance(accept_deps, bool):
         raise ValueError("accept_test_dependency_install must be boolean")
+    enable_bandit = raw.get("enable_bandit", False)
+    if not isinstance(enable_bandit, bool):
+        raise ValueError("enable_bandit must be boolean")
     if "test_only_manual_verify" in raw:
         raise ValueError("test_only_manual_verify cannot be set from config (ADR-016)")
     model = ModelConfig.from_mapping(raw.get("model"))
@@ -95,5 +102,6 @@ def load_settings(data_dir: Path | None = None) -> Settings:
         ui_port=ui_port,
         accept_container_test_boundary=accept,
         accept_test_dependency_install=accept_deps,
+        enable_bandit=enable_bandit,
         model=model,
     )

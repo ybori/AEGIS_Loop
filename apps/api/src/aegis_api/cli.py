@@ -101,7 +101,11 @@ def cmd_worker(data_dir: Path | None, *, once: bool, interval: float, limit: int
     trivy_db = settings.data_dir / "trivy-db"
 
     def factory(profile: str) -> list[ScannerAdapter]:
-        return list(scan_worker.scanners_for_profile(profile, trivy_db_dir=trivy_db))
+        return list(
+            scan_worker.scanners_for_profile(
+                profile, trivy_db_dir=trivy_db, enable_bandit=settings.enable_bandit
+            )
+        )
 
     engine = make_engine(settings.db_path)
     try:

@@ -19,7 +19,7 @@ def _raw(repo_root: Path) -> dict:  # type: ignore[type-arg]
 
 
 def test_lock_file_is_valid_and_covers_all_candidates(lock: ScannerLock) -> None:
-    assert {s.name for s in lock.scanners} == {"semgrep", "trivy", "gitleaks", "zap"}
+    assert {s.name for s in lock.scanners} == {"semgrep", "trivy", "gitleaks", "bandit", "zap"}
 
 
 def test_pinned_ref_uses_digest(lock: ScannerLock) -> None:

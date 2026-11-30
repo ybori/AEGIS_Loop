@@ -21,7 +21,7 @@ include（パス接頭辞。空なら全体）と、全対象共通の exclude_d
 
 使い方:
     uv run python scripts/benchmark_oss.py --out /tmp/bench.json [--set dev|heldout]
-        [--workdir DIR] [--clone-only]
+        [--workdir DIR] [--clone-only] [--with-bandit]
 """
 
 from __future__ import annotations
@@ -112,9 +112,38 @@ RULE_CLASS: dict[str, str] = {
 }
 
 
+# Bandit（ADR-017）の採用 id → 正解のクラス。アダプターが採用しない id はここに無くてよい（other）。
+BANDIT_CLASS: dict[str, str] = {
+    "bandit.B102": "code-eval",
+    "bandit.B307": "code-eval",
+    "bandit.B105": "hardcoded-secret",
+    "bandit.B106": "hardcoded-secret",
+    "bandit.B107": "hardcoded-secret",
+    "bandit.B201": "debug-enabled",
+    "bandit.B202": "path-traversal",
+    "bandit.B301": "deserialization",
+    "bandit.B302": "deserialization",
+    "bandit.B614": "deserialization",
+    "bandit.B506": "yaml-load",
+    "bandit.B324": "weak-password-hash",
+    "bandit.B602": "command-injection",
+    "bandit.B605": "command-injection",
+    "bandit.B609": "command-injection",
+    "bandit.B608": "sql-injection",
+    "bandit.B610": "sql-injection",
+    "bandit.B611": "sql-injection",
+    "bandit.B701": "xss",
+    "bandit.B703": "xss",
+    "bandit.B704": "xss",
+    **{f"bandit.B{n}": "xxe" for n in range(313, 320)},
+}
+
+
 def rule_class(scanner: str, rule_id: str) -> str:
     if scanner == "gitleaks":
         return "hardcoded-secret"
+    if scanner == "bandit":
+        return BANDIT_CLASS.get(rule_id, "other")
     return RULE_CLASS.get(rule_id, "other")
 
 
@@ -350,9 +379,12 @@ def fetch_target(t: Target, workdir: Path) -> Path:
     return dest
 
 
-def scan_target(t: Target, repo: Path, snap_root: Path) -> tuple[list[Finding], dict[str, Any]]:
+def scan_target(
+    t: Target, repo: Path, snap_root: Path, *, with_bandit: bool = False
+) -> tuple[list[Finding], dict[str, Any]]:
     sys.path.insert(0, str(ROOT / "apps" / "api" / "src"))
-    from aegis_adapters.base import ScanRequest
+    from aegis_adapters.bandit import BanditScanner
+    from aegis_adapters.base import ScannerAdapter, ScanRequest
     from aegis_adapters.gitleaks import GitleaksScanner
     from aegis_adapters.semgrep import SemgrepScanner
     from aegis_api.snapshot import export_snapshot
@@ -374,13 +406,17 @@ def scan_target(t: Target, repo: Path, snap_root: Path) -> tuple[list[Finding], 
         "scanners": {},
     }
     out_of_scope = 0
-    for scanner in (SemgrepScanner(), GitleaksScanner()):
+    scanners: list[ScannerAdapter] = [SemgrepScanner(), GitleaksScanner()]
+    if with_bandit:
+        scanners.append(BanditScanner())
+    for scanner in scanners:
         result = scanner.scan(req)
         meta["scanners"][scanner.name] = {
             "status": result.status.value,
             "version": result.version,
             "observations": len(result.observations),
             "error_code": result.error_code,
+            "notes": list(result.notes),
         }
         if result.status.value not in ("success", "partial"):
             raise SystemExit(f"{t.name}/{scanner.name}: scan failed ({result.error_code})")
@@ -442,6 +478,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         default="dev",
         help="dev: ルール設計に使った 4 本（既定）、heldout: 保留データ",
     )
+    ap.add_argument(
+        "--with-bandit",
+        action="store_true",
+        help="Semgrep + Gitleaks に Bandit（ADR-017、ローカルで作った固定イメージ）を加える",
+    )
     args = ap.parse_args(argv)
     if args.set == "heldout":
         targets, truth_path = load_targets(), HELDOUT_TRUTH
@@ -469,13 +510,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         findings: list[Finding] = []
         target_meta: dict[str, Any] = {}
         for t in targets:
-            f, meta = scan_target(t, repos[t.name], snap_root)
+            f, meta = scan_target(t, repos[t.name], snap_root, with_bandit=args.with_bandit)
             findings += f
             target_meta[t.name] = meta | {"commit": t.commit}
         truths = load_truth(truth_path)
         res = match(findings, truths)
         summary = summarize(res, [t.name for t in targets])
         summary["set"] = args.set
+        summary["scanners"] = ["semgrep", "gitleaks", *(["bandit"] if args.with_bandit else [])]
         summary["line_tolerance"] = LINE_TOLERANCE
         summary["targets"] = target_meta
         summary["ground_truth_items"] = len(truths)

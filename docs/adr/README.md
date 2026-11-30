@@ -20,5 +20,6 @@ ADR-001〜006 は [04-references.md](../04-references.md) に記載の初期決�
 | [ADR-014](ADR-014-test-dependencies.md) | 固定テスト用の依存パッケージ導入 | 提案（レビュー待ち・実装済み） | AL-042 |
 | [ADR-015](ADR-015-model-providers.md) | AI モデルの接続先（ローカル/クラウドの任意モデル） | 提案（レビュー待ち・実装済み） | AL-043 |
 | [ADR-016](ADR-016-remove-manual-verify.md) | 手入力の検証 API の廃止（verify-run に一本化） | 提案（レビュー待ち・実装済み） | AL-021 AL-038 |
+| [ADR-017](ADR-017-additional-sast-and-rule-licenses.md) | 2 つ目の静的解析器（Bandit）と公開ルール集の利用可否 | 提案（レビュー待ち・実装済み・既定無効） | — |
 
 状態「提案」は人間レビュー前。採用への変更はレビュー記録とともに行う。

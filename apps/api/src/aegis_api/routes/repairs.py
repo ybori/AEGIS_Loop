@@ -387,11 +387,22 @@ def verify_repair(
     )
 
 
-def _default_verify_scanners() -> list[ScannerAdapter]:
+def _default_verify_scanners(*, enable_bandit: bool = False) -> list[ScannerAdapter]:
+    """再検証の既定の静的検査器。検査で Bandit を有効にしているなら再検証にも含める。
+
+    含めないと、Bandit の指摘を対象とする修正で「対象が候補に残っているか」を確かめられず、
+    差分で増えた Bandit の指摘も見えない（ADR-017）。
+    """
+
     from aegis_adapters.gitleaks import GitleaksScanner
     from aegis_adapters.semgrep import SemgrepScanner
 
-    return [SemgrepScanner(), GitleaksScanner()]
+    scanners: list[ScannerAdapter] = [SemgrepScanner(), GitleaksScanner()]
+    if enable_bandit:
+        from aegis_adapters.bandit import BanditScanner
+
+        scanners.append(BanditScanner())
+    return scanners
 
 
 @router.post("/repairs/{repair_id}/verify-run", status_code=200, response_model=VerifyOut)
@@ -406,7 +417,9 @@ def run_verify_repair(
 
     state = request.app.state
     settings = state.settings
-    scanners = state.verify_scanners or _default_verify_scanners()
+    scanners = state.verify_scanners or _default_verify_scanners(
+        enable_bandit=settings.enable_bandit
+    )
     runner = select_test_runner(
         static_boundary=state.static_boundary,
         accepted=settings.accept_container_test_boundary,

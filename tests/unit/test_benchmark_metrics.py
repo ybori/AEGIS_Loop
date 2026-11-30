@@ -33,6 +33,17 @@ def _t(path: str, line: int, cls: str, detectable: bool = True, target: str = "t
     return B.Truth(target=target, path=path, line=line, cls=cls, detectable=detectable)
 
 
+def test_bandit_ids_map_to_classes() -> None:
+    from aegis_adapters.bandit import KEPT_TESTS
+
+    assert B.rule_class("bandit", "bandit.B602") == "command-injection"
+    assert B.rule_class("bandit", "bandit.B105") == "hardcoded-secret"
+    assert B.rule_class("bandit", "bandit.B101") == "other"  # 採用外
+    # 通信（B323/B501）以外の採用 id はすべて正解のクラスへ写像する
+    unmapped = {t for t in KEPT_TESTS if "bandit." + t not in B.BANDIT_CLASS}
+    assert unmapped == {"B323", "B501"}
+
+
 def test_match_tolerance_class_and_path() -> None:
     truths = [
         _t("a.py", 10, "sql-injection"),
