@@ -1,0 +1,107 @@
+"""検査結果の正規化・取り込み（AL-016 / FR08, T08）。
+
+アダプターの ScannerResult を DB に取り込む。方針:
+- 指紋（project + ルール名前空間 + ルール + 正規化相対パス + 安定位置）で Finding を一意化。
+- 同じ観測が再登場したら Finding を統合し出現履歴(Observation)を追加保持する。
+  検出されなくなっても Finding を消さない（02-design §8）。
+- ツール間の同一性は自動統合しない（別ツールの指摘は別 Finding）。
+- 取り込みは観測の安全性を再検証（AL-010/011）してから行う。
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from aegis_adapters.base import assert_observation_safe
+from aegis_core.scanning import Observation, ScannerResult
+from aegis_core.states import FindingStatus
+
+from .db.models import Finding, ScannerRun
+
+
+def _upsert_finding(
+    db: Session, project_id: uuid.UUID, rule_namespace: str, obs: Observation, now: datetime
+) -> tuple[Finding, bool]:
+    fp = obs.fingerprint(str(project_id), rule_namespace)
+    existing = db.scalar(
+        select(Finding).where(Finding.project_id == project_id, Finding.fingerprint == fp)
+    )
+    if existing is not None:
+        existing.last_seen = now
+        # 重大度/確度は「最も高い」を保持（弱める方向に自動更新しない）
+        existing.severity = _max_severity(existing.severity, obs.severity.value)
+        # 解決済みが再観測されたら reopened に戻す
+        if existing.status == FindingStatus.RESOLVED.value:
+            existing.status = FindingStatus.REOPENED.value
+        return existing, False
+    finding = Finding(
+        project_id=project_id,
+        fingerprint=fp,
+        category=obs.category.value,
+        severity=obs.severity.value,
+        confidence=obs.confidence.value,
+        status=FindingStatus.NEW.value,
+        first_seen=now,
+        last_seen=now,
+    )
+    db.add(finding)
+    db.flush()
+    return finding, True
+
+
+_SEV_ORDER = {"unknown": 0, "info": 1, "low": 2, "medium": 3, "high": 4, "critical": 5}
+
+
+def _max_severity(a: str, b: str) -> str:
+    return a if _SEV_ORDER.get(a, 0) >= _SEV_ORDER.get(b, 0) else b
+
+
+def ingest_result(
+    db: Session, *, run_id: uuid.UUID, project_id: uuid.UUID, result: ScannerResult, now: datetime
+) -> ScannerRun:
+    """1 つのスキャナー結果を取り込み、ScannerRun と Finding/Observation を記録する。"""
+
+    scanner_run = ScannerRun(
+        run_id=run_id,
+        scanner=result.scanner,
+        version=result.version,
+        rules_digest=result.rules_digest,
+        status=result.status.value,
+        duration_ms=result.duration_ms,
+    )
+    if result.db_updated_at is not None:
+        scanner_run.db_updated_at = _parse_iso(result.db_updated_at)
+    db.add(scanner_run)
+    db.flush()
+
+    from .db.models import Observation as ObsRow
+
+    for obs in result.observations:
+        assert_observation_safe(obs)  # 多重防御（AL-010/011）
+        finding, _ = _upsert_finding(db, project_id, result.rule_namespace, obs, now)
+        # 出現履歴として常に 1 行追加（統合しても履歴は残す）
+        db.add(
+            ObsRow(
+                finding_id=finding.id,
+                scanner_run_id=scanner_run.id,
+                rule_id=obs.rule_id,
+                relative_path=obs.relative_path,
+                line=obs.line,
+                safe_summary=obs.safe_summary,
+                evidence_digest=obs.evidence_digest,
+                observed_at=now,
+            )
+        )
+    return scanner_run
+
+
+def _parse_iso(value: str) -> datetime:
+    from datetime import UTC
+
+    v = value.replace("Z", "+00:00")
+    dt = datetime.fromisoformat(v)
+    return dt.astimezone(UTC)
