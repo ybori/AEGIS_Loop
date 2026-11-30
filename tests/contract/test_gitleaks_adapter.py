@@ -53,9 +53,11 @@ def _make_synthetic_secret() -> str:
     return "gh" + "p_" + body
 
 
-def _leak_json(secret: str, *, file: str = "/input/app/settings.py") -> str:
+def _leak_json(
+    secret: str, *, file: str = "/input/app/settings.py", rule_id: str = "github-pat"
+) -> str:
     leak = {
-        "RuleID": "github-pat",
+        "RuleID": rule_id,
         "Description": "GitHub Personal Access Token",
         "StartLine": 3,
         "EndLine": 3,
@@ -105,7 +107,8 @@ def test_mapping_fields(tmp_path: Path) -> None:
     assert obs.severity is Severity.HIGH
     assert obs.category is Category.SECRETS
     assert obs.confidence is Confidence.HIGH  # Entropy 4.8
-    assert obs.safe_summary == "possible github-pat secret"
+    # 要約は固定文（ルール名は rule_id にだけ残す。長いルール名が再マスクに掛かるため）
+    assert obs.safe_summary == "possible secret committed in source"
     assert len(obs.evidence_digest) == 64
 
 
@@ -184,3 +187,22 @@ def test_bad_json_is_error(tmp_path: Path) -> None:
     result = GitleaksScanner(runner=FakeRunner("{not json")).scan(_request(tmp_path))
     assert result.status is ScannerRunStatus.ERROR
     assert result.error_code == "parse_error"
+
+
+@pytest.mark.parametrize(
+    "rule_id",
+    [
+        "huggingface-access-token",
+        "huggingface-organization-api-token",
+        "kubernetes-secret-yaml",
+        "sendgrid-api-token",
+        "generic-api-key",
+    ],
+)
+def test_long_rule_ids_do_not_discard_results(tmp_path: Path, rule_id: str) -> None:
+    """実世界検証で判明: 長いルール名が高エントロピー扱いで再マスクされ、
+    結果全体が例外で失われた。"""
+    runner = FakeRunner(_leak_json(_make_synthetic_secret(), rule_id=rule_id))
+    result = GitleaksScanner(runner=runner).scan(_request(tmp_path))
+    assert result.status is ScannerRunStatus.SUCCESS
+    assert [o.rule_id for o in result.observations] == [rule_id]

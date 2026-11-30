@@ -340,6 +340,19 @@ rules:
           metavariable: $V
           # 4 文字以上。16 進 32 桁以上だけの値（パスワードのハッシュ値など）は除外
           regex: ^(?![0-9a-fA-F]{32,}$).{4,}$
+      # 列挙型の値（SECRETS = "secrets" など）は秘密ではない（実コード検証の誤検出 5 件の原因）
+      - pattern-not-inside: |
+          class $C(..., Enum, ...):
+            ...
+      - pattern-not-inside: |
+          class $C(..., enum.Enum, ...):
+            ...
+      - pattern-not-inside: |
+          class $C(..., StrEnum, ...):
+            ...
+      - pattern-not-inside: |
+          class $C(..., enum.StrEnum, ...):
+            ...
     paths:
       exclude:
         - "tests/"

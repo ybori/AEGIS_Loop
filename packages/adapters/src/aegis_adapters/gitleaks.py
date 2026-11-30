@@ -158,8 +158,10 @@ def _to_observation(leak: dict[str, object]) -> Observation:
     rel_path = _relative_path(str(leak.get("File", "")))
     start_line = leak.get("StartLine")
     line = int(start_line) if isinstance(start_line, int) else None
-    # safe_summary は RuleID のみを使う短い 1 行。Secret/Match/値は決して含めない。
-    safe_summary = f"possible {rule_id} secret"
+    # safe_summary は固定の 1 行。Secret/Match/値は決して含めない。ルール名も入れない
+    # （実世界検証で判明: `huggingface-access-token` 等の長いルール名が高エントロピー文字列として
+    # 再マスクに引っかかり、検査結果全体が UnsafeObservation で失われた）。ルールは rule_id に残る。
+    safe_summary = "possible secret committed in source"
     return Observation(
         rule_id=rule_id,
         relative_path=rel_path,

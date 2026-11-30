@@ -53,8 +53,8 @@ def _scan(root: Path) -> tuple[ScannerRunStatus, set[tuple[str, str, int | None]
 EXPECTED_SEMGREP_CASES = {
     ("bandit.B307", "app/negative.py", 15),
     ("bandit.B324", "app/negative_al040.py", 21),
-    ("bandit.B105", "app/negative_bench.py", 21),
-    ("bandit.B105", "app/negative_bench.py", 23),
+    ("bandit.B105", "app/negative_bench.py", 22),
+    ("bandit.B105", "app/negative_bench.py", 24),
     ("bandit.B602", "app/positive.py", 11),
     ("bandit.B602", "app/positive.py", 12),
     ("bandit.B605", "app/positive.py", 13),
