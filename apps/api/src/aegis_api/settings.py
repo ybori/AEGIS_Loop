@@ -1,0 +1,82 @@
+"""設定。環境変数 AEGIS_DATA_DIR とデータディレクトリ内の config.toml から読む。
+
+管理面は localhost 限定（02-design §10）。ループバック以外へのバインドは設定できない。
+"""
+
+from __future__ import annotations
+
+import os
+import tomllib
+from dataclasses import dataclass, field
+from datetime import timedelta
+from pathlib import Path
+
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "[::1]")
+DEFAULT_API_PORT = 8765
+DEFAULT_UI_PORT = 3000
+
+
+def default_data_dir() -> Path:
+    env = os.environ.get("AEGIS_DATA_DIR")
+    if env:
+        return Path(env)
+    return Path.home() / ".local" / "share" / "aegis-loop"
+
+
+@dataclass(frozen=True)
+class Settings:
+    data_dir: Path
+    allowed_roots: tuple[Path, ...] = ()
+    api_port: int = DEFAULT_API_PORT
+    ui_port: int = DEFAULT_UI_PORT
+    session_ttl: timedelta = timedelta(hours=12)
+    login_max_failures: int = 10
+    login_failure_window: timedelta = timedelta(minutes=5)
+    # 人間が明示的に受け入れた場合のみ有効になる境界（ADR-011）。既定は無効
+    accept_container_test_boundary: bool = False
+    extra: dict[str, object] = field(default_factory=dict)
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "aegis.sqlite"
+
+    @property
+    def artifacts_dir(self) -> Path:
+        return self.data_dir / "artifacts"
+
+    @property
+    def work_dir(self) -> Path:
+        return self.data_dir / "work"
+
+    @property
+    def allowed_hosts(self) -> frozenset[str]:
+        return frozenset(f"{h}:{p}" for h in LOOPBACK_HOSTS for p in (self.api_port, self.ui_port))
+
+    @property
+    def allowed_origins(self) -> frozenset[str]:
+        return frozenset(f"http://{h}" for h in self.allowed_hosts)
+
+
+def load_settings(data_dir: Path | None = None) -> Settings:
+    data_dir = (data_dir or default_data_dir()).expanduser()
+    cfg_path = data_dir / "config.toml"
+    raw: dict[str, object] = {}
+    if cfg_path.exists():
+        raw = tomllib.loads(cfg_path.read_text(encoding="utf-8"))
+    roots_raw = raw.get("allowed_roots", [])
+    if not isinstance(roots_raw, list) or not all(isinstance(r, str) for r in roots_raw):
+        raise ValueError("allowed_roots must be a list of strings")
+    api_port = raw.get("api_port", DEFAULT_API_PORT)
+    ui_port = raw.get("ui_port", DEFAULT_UI_PORT)
+    if not isinstance(api_port, int) or not isinstance(ui_port, int):
+        raise ValueError("ports must be integers")
+    accept = raw.get("accept_container_test_boundary", False)
+    if not isinstance(accept, bool):
+        raise ValueError("accept_container_test_boundary must be boolean")
+    return Settings(
+        data_dir=data_dir,
+        allowed_roots=tuple(Path(r).expanduser() for r in roots_raw),
+        api_port=api_port,
+        ui_port=ui_port,
+        accept_container_test_boundary=accept,
+    )

@@ -382,3 +382,39 @@ class ControlCheck(Base):
     control_id: Mapped[str] = mapped_column(String(50))
     status: Mapped[str] = mapped_column(String(16), default=ControlStatus.NOT_VERIFIED.value)
     evidence_artifact_id: Mapped[uuid.UUID | None] = _fk("artifacts.id", nullable=True)
+
+
+class LocalCredential(Base):
+    """単一利用者のログイン秘密（scrypt ハッシュのみ保存）。AL-005。"""
+
+    __tablename__ = "local_credentials"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="single_row"),
+        CheckConstraint(_hex("salt", 32), name="salt_hex"),
+        CheckConstraint(_hex("secret_hash", 64), name="hash_hex"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    salt: Mapped[str] = mapped_column(String(32))
+    secret_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime())
+
+
+class AuthSession(Base):
+    """ログインセッション。トークンと CSRF トークンは SHA-256 ハッシュのみ保存。AL-005。"""
+
+    __tablename__ = "auth_sessions"
+    __table_args__ = (
+        UniqueConstraint("token_hash"),
+        CheckConstraint(_sha("token_hash"), name="token_sha256"),
+        CheckConstraint(_sha("csrf_hash"), name="csrf_sha256"),
+        CheckConstraint("expires_at > created_at", name="expiry_order"),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    actor: Mapped[str] = mapped_column(String(100))
+    token_hash: Mapped[str] = mapped_column(String(64))
+    csrf_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime())
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
