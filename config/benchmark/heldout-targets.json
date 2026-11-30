@@ -1,0 +1,52 @@
+{
+ "description": "Held-out targets for scripts/benchmark_oss.py --set heldout. Not used to design the AEGIS rules. Pinned commits; third-party code is fetched into a temp dir only.",
+ "selected_at": "2026-11-30",
+ "excluded_candidates": {
+  "we45/Vulnerable-Flask-App": "no license file in the repository (license unclear)",
+  "pygoat, DVGA, vulpy, dvpwa": "development set (config/benchmark/ground-truth.json)"
+ },
+ "skf_lab_selection": "LC_ALL=C sorted directory names under python/ excluding Attack-Server, skf-venv, Threat-modeling (84 labs); take the 1st, 9th, 17th, ... (every 8th) => 11 labs. Rule fixed before reading any lab code.",
+ "exclude_dir_names": ["static"],
+ "targets": [
+  {
+   "name": "dsvw",
+   "url": "https://github.com/stamparm/DSVW",
+   "commit": "9ca3c9acf3defa0a6148d40e5f5cebeb5dcbb908",
+   "license": "Unlicense (public domain)",
+   "include": []
+  },
+  {
+   "name": "tiredful",
+   "url": "https://github.com/payatu/Tiredful-API",
+   "commit": "0134124496b3c4f1b969e51a24fd8a059104fb98",
+   "license": "GPL-3.0",
+   "include": []
+  },
+  {
+   "name": "badguys",
+   "url": "https://github.com/mpirnat/lets-be-bad-guys",
+   "commit": "7cbf11014bfc6dc9e199dc0b8a64e4597bc2338f",
+   "license": "MIT",
+   "include": []
+  },
+  {
+   "name": "skf",
+   "url": "https://github.com/blabla1337/skf-labs",
+   "commit": "35199b6f49658b75f860530c0f09b91e985198aa",
+   "license": "Apache-2.0 (repository LICENSE; some lab headers mention a modified AGPL)",
+   "include": [
+    "python/Auth-bypass/",
+    "python/CMD3/",
+    "python/CSTI/",
+    "python/Formula-injection/",
+    "python/LFI/",
+    "python/RaceCondition/",
+    "python/Session-Management-1/",
+    "python/Url-redirection-harder2/",
+    "python/XSS-url/",
+    "python/graphql-dos-resource-exhaustion/",
+    "python/session-hijacking-xss/"
+   ]
+  }
+ ]
+}
