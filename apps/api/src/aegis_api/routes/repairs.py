@@ -25,6 +25,7 @@ from ..repairs import (
     approve_patch,
     build_model_input,
     create_draft,
+    record_publish,
     record_verification,
     send_to_model,
 )
@@ -262,3 +263,39 @@ def verify_repair(
         result=verdict.result.value,
         reasons=[r.value for r in verdict.reasons],
     )
+
+
+class PublishRequestBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    target_branch: str = Field(min_length=1, max_length=100)
+    head_sha: str = Field(pattern=r"^[0-9a-f]{40}$")
+    publish_approved: bool
+
+
+@router.post("/repairs/{repair_id}/publish", status_code=202, response_model=RepairOut)
+def publish_repair(
+    repair_id: uuid.UUID,
+    body: PublishRequestBody,
+    session: CurrentSession,
+    db: DB,
+    now: Now,
+) -> RepairOut:
+    repair = db.get(Repair, repair_id)
+    if repair is None:
+        raise ApiError(404, "not_found", "repair not found")
+    try:
+        record_publish(
+            db,
+            repair,
+            target_branch=body.target_branch,
+            head_sha=body.head_sha,
+            publish_approved=body.publish_approved,
+            actor=session.actor,
+            now=now,
+        )
+    except RepairError as e:
+        db.rollback()
+        code = 422 if e.code in ("publish_denied", "not_verified") else 409
+        raise ApiError(code, e.code, e.message) from e
+    db.commit()
+    return RepairOut(id=repair.id, status=repair.status, rationale=repair.rationale)

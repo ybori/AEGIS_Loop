@@ -265,3 +265,71 @@ def record_verification(
         metadata={"result": verdict.result.value, "reasons": [r.value for r in verdict.reasons]},
     )
     return repair, verdict
+
+
+def record_publish(
+    db: Session,
+    repair: Repair,
+    *,
+    target_branch: str,
+    head_sha: str,
+    publish_approved: bool,
+    actor: str,
+    now: datetime,
+) -> Repair:
+    """公開（ブランチ/PR）の判定と記録（AL-022）。main 禁止・検証済み・SHA一致のみ。
+
+    実際の push/PR 作成は公開アダプター（権限分離）が行う。ここは判定・状態遷移・監査。
+    """
+
+    from aegis_core.publishing import PublishRequest, evaluate_publish
+
+    from .db.models import Approval
+
+    if repair.status not in (RepairStatus.VERIFIED.value, RepairStatus.AWAITING_PUBLISH.value):
+        raise RepairError("not_verified", "repair must be verified before publishing")
+    decision = evaluate_publish(
+        PublishRequest(
+            repair_verified=repair.status
+            in (RepairStatus.VERIFIED.value, RepairStatus.AWAITING_PUBLISH.value),
+            target_branch=target_branch,
+            base_sha=repair.base_sha,
+            head_sha=head_sha,
+            publish_approved=publish_approved,
+        )
+    )
+    if not decision.allowed:
+        record_audit(
+            db,
+            actor=actor,
+            action="repair.publish",
+            entity_type="repair",
+            entity_id=str(repair.id),
+            outcome=AuditOutcome.DENIED,
+            at=now,
+            metadata={"reasons": [r.value for r in decision.reasons], "branch": target_branch},
+        )
+        db.commit()
+        raise RepairError("publish_denied", ", ".join(r.value for r in decision.reasons))
+    db.add(
+        Approval(
+            repair_id=repair.id,
+            kind="publish",
+            actor=actor,
+            subject_digest=repair.patch_digest or ("0" * 64),
+            policy_digest="0" * 64,
+            created_at=now,
+        )
+    )
+    repair.status = RepairStatus.PUBLISHED.value
+    record_audit(
+        db,
+        actor=actor,
+        action="repair.publish",
+        entity_type="repair",
+        entity_id=str(repair.id),
+        outcome=AuditOutcome.SUCCESS,
+        at=now,
+        metadata={"branch": target_branch},
+    )
+    return repair
