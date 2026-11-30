@@ -79,7 +79,7 @@ class ModelProposal:
     def redacted(self) -> ModelProposal:
         return ModelProposal(
             rationale=redact_text(self.rationale),
-            candidate_diff=redact_text(self.candidate_diff, aggressive=False),
+            candidate_diff=redact_text(self.candidate_diff),
             tests_suggested=self.tests_suggested,
             usage=self.usage,
         )

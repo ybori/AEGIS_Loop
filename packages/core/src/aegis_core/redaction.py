@@ -42,6 +42,7 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 _HI_ENTROPY = re.compile(r"\b[A-Za-z0-9+/=_-]{24,}\b")
+_HEX_ID = re.compile(r"^[0-9a-f]{40}$|^[0-9a-f]{64}$")
 _ENTROPY_THRESHOLD = 3.5
 _MAX_STR = 20000
 
@@ -56,7 +57,19 @@ def _shannon(s: str) -> float:
     return -sum((c / n) * math.log2(c / n) for c in counts.values())
 
 
-def redact_text(value: str, *, aggressive: bool = True) -> str:
+def _maybe_redact_blob(m: re.Match[str]) -> str:
+    """高エントロピーの塊をマスクする。ただし git SHA / sha256 ダイジェスト等の
+    16 進識別子（長さ 40/64）は機能上必要なので残す。"""
+
+    token = m.group(0)
+    if _HEX_ID.match(token):
+        return token
+    if _shannon(token) >= _ENTROPY_THRESHOLD:
+        return PLACEHOLDER.format("high_entropy")
+    return token
+
+
+def redact_text(value: str) -> str:
     """文字列中の秘密らしき部分をプレースホルダに置換する。"""
 
     if len(value) > _MAX_STR:
@@ -67,17 +80,8 @@ def redact_text(value: str, *, aggressive: bool = True) -> str:
         else:
             value = pat.sub(PLACEHOLDER.format(kind), value)
     # 残った高エントロピーの塊（未知のトークン等）を伏せる。
-    # aggressive=False（構造データの素の値）では、コミットSHAやダイジェスト等の
-    # 機能上必要な識別子を壊さないよう、この catch-all を適用しない。
-    if aggressive:
-        value = _HI_ENTROPY.sub(
-            lambda m: (
-                PLACEHOLDER.format("high_entropy")
-                if _shannon(m.group(0)) >= _ENTROPY_THRESHOLD
-                else m.group(0)
-            ),
-            value,
-        )
+    # git SHA / sha256 ダイジェスト等の 16 進識別子は _maybe_redact_blob が残す。
+    value = _HI_ENTROPY.sub(_maybe_redact_blob, value)
     return value
 
 
@@ -89,8 +93,7 @@ def redact(value: object, _key: str | None = None, _depth: int = 0) -> object:
     if _key is not None and _SENSITIVE_KEYS.search(_key):
         return PLACEHOLDER.format("sensitive_key")
     if isinstance(value, str):
-        # 構造データの値は既知パターンのみ（機微な鍵名は上で値ごと伏せ済み）
-        return redact_text(value, aggressive=False)
+        return redact_text(value)
     if isinstance(value, Mapping):
         return {k: redact(v, str(k), _depth + 1) for k, v in value.items()}
     if isinstance(value, (list, tuple)) and not isinstance(value, str):

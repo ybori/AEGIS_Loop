@@ -63,36 +63,48 @@ class DockerRunner:
         )
 
 
-def _probe(runner: DockerRunner, name: ProbeName, shell: str, expect_fail: bool) -> ProbeResult:
-    """busybox 内で shell を実行。expect_fail=True なら「失敗(到達不可)」を success とみなす。"""
+# コンテナ内で境界が守られている時だけ出すマーカー。守られていない時は別マーカー。
+# どちらも出ない（OOM kill・コマンド不在・DNS エラー等でコンテナが途中終了）場合は、
+# 「到達不可を確認できた」とはみなさず不合格にする（AL-030 F2）。
+_OK = "AEGIS_OK_BOUNDARY_HELD"
+_BAD = "AEGIS_FAIL_BOUNDARY_BREACHED"
 
+
+def _probe(runner: DockerRunner, name: ProbeName, test_cmd: str) -> ProbeResult:
+    """busybox 内で test_cmd を実行。
+
+    test_cmd は「境界違反（到達/書込/root）が成功したら真」を返すコマンド。
+    真なら _BAD、偽なら _OK を echo する。_OK が出力にあり _BAD が無いときだけ合格。
+    出力が得られない（途中終了）場合は不合格（境界を確認できていない）。
+    """
+
+    shell = f"if {test_cmd}; then echo {_BAD}; else echo {_OK}; fi"
     try:
         proc = runner.run([PROBE_IMAGE, "sh", "-c", shell])
     except subprocess.TimeoutExpired:
-        # タイムアウト＝到達できない、と断定できないので未達（失敗）扱い
         return ProbeResult(name, passed=False, detail="probe timed out")
-    reached = proc.returncode == 0
-    passed = (not reached) if expect_fail else reached
-    return ProbeResult(name, passed=passed, detail=f"rc={proc.returncode}")
+    out = proc.stdout
+    passed = _OK in out and _BAD not in out
+    detail = f"rc={proc.returncode}"
+    if not passed and _BAD not in out:
+        detail += " (no marker; container may have exited before completing)"
+    return ProbeResult(name, passed=passed, detail=detail)
 
 
 def check_static_container_boundary(runner: DockerRunner) -> BoundaryReport:
     results = [
-        _probe(runner, ProbeName.NO_EXTERNAL_NETWORK, "wget -T3 -q -O- http://example.com", True),
-        _probe(
-            runner, ProbeName.NO_HOST_LOOPBACK, "wget -T3 -q -O- http://host.docker.internal", True
-        ),
+        # 各 test_cmd は「境界違反が成功したら真」。真＝違反なので不合格。
+        _probe(runner, ProbeName.NO_EXTERNAL_NETWORK, "wget -T3 -q -O- http://example.com"),
+        _probe(runner, ProbeName.NO_HOST_LOOPBACK, "wget -T3 -q -O- http://host.docker.internal"),
         _probe(
             runner,
             ProbeName.NO_CLOUD_METADATA,
             "wget -T3 -q -O- http://169.254.169.254/latest/meta-data/",
-            True,
         ),
-        # 読み取り専用 FS: ルートへ書けないこと
-        _probe(runner, ProbeName.READONLY_INPUT, "touch /probe_write 2>/dev/null", True),
-        # 権限昇格不可: id が非 root であること
-        # 権限昇格不可: 非 root で動くこと（root なら id -u が 0 → expect_fail で success）
-        _probe(runner, ProbeName.DROPPED_PRIVILEGES, 'test "$(id -u)" = 0', True),
+        # 読み取り専用 FS: ルートへ書けてしまうなら違反
+        _probe(runner, ProbeName.READONLY_INPUT, "touch /probe_write 2>/dev/null"),
+        # 権限昇格: root（id -u == 0）なら違反
+        _probe(runner, ProbeName.DROPPED_PRIVILEGES, 'test "$(id -u)" = 0'),
         # 破棄: --rm 指定で痕跡が残らない（コンテナが残っていないこと）はランナ側で担保
         ProbeResult(ProbeName.EPHEMERAL_CLEANUP, passed=True, detail="--rm enforced by runner"),
     ]

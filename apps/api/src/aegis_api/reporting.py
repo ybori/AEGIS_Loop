@@ -188,4 +188,4 @@ def render_markdown(report: Report) -> str:
         lines.append(f"| {s.scanner} | {s.version or '-'} | {s.status} | {dur} | {fresh} |")
     out = "\n".join(lines) + "\n"
     # 多重防御: レポート全文を再マスク（秘密値がテンプレート経由でも入らないよう）
-    return redact_text(out, aggressive=False)
+    return redact_text(out)

@@ -100,3 +100,44 @@ def test_recursion_depth_capped() -> None:
         cur["x"] = nxt
         cur = nxt
     assert redact(deep) is not None
+
+
+def test_log_redaction_covers_propagation_and_last_resort() -> None:
+    """AL-030 F1: 子ロガーの伝播・lastResort でも秘密がマスクされる。"""
+    import io
+    import logging
+
+    from aegis_api.logging_redaction import install_log_redaction
+
+    install_log_redaction()
+    secret = "gh" + "p_" + "A1b2C3d4E5f6G7h8I9j0KlMnOp"
+    root = logging.getLogger()
+    saved_handlers = root.handlers[:]
+    buf = io.StringIO()
+    handler = logging.StreamHandler(buf)
+    root.addHandler(handler)
+    try:
+        logging.getLogger("aegis.child.deep").warning("x %s", secret)
+        assert secret not in buf.getvalue()
+        assert "REDACTED" in buf.getvalue()
+    finally:
+        root.removeHandler(handler)
+        root.handlers[:] = saved_handlers
+
+
+def test_novel_secret_in_structured_data_redacted() -> None:
+    """AL-030 F6: 非機微な鍵名でも、新形式の高エントロピー秘密は構造データで伏せる。"""
+    import json as _json
+
+    blob = "".join(_AD[(i * 17 + 3) % len(_AD)] for i in range(30))
+    out = redact({"weird_field": blob, "note": "ok"})
+    text = _json.dumps(out)
+    assert blob not in text and "REDACTED" in text
+
+
+def test_sha_identifiers_preserved_everywhere() -> None:
+    """AL-030 F6: コミットSHA(40hex)・sha256(64hex) は識別子として残す。"""
+    sha40 = "5d2cf530714792d895a3c0b5d132cf8485e5d1f6"
+    sha64 = "a1" * 32
+    assert redact({"commit_sha": sha40})["commit_sha"] == sha40  # type: ignore[index]
+    assert redact_text(f"digest {sha64} end") == f"digest {sha64} end"

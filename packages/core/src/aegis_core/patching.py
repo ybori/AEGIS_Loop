@@ -28,6 +28,11 @@ FORBIDDEN_PREFIXES: tuple[str, ...] = (
     "fixtures/",
     "migrations/",
     ".git/",
+    ".circleci/",
+    ".gitlab/",
+    ".buildkite/",
+    ".azure-pipelines/",
+    "deploy/",
 )
 FORBIDDEN_SUFFIXES: tuple[str, ...] = (
     ".lock",
@@ -55,18 +60,24 @@ FORBIDDEN_NAMES: frozenset[str] = frozenset(
         "tox.ini",
         ".gitignore",
         "scanners.lock.json",
+        ".gitlab-ci.yml",
+        "jenkinsfile",
+        ".pre-commit-config.yaml",
+        "azure-pipelines.yml",
     }
 )
 # テストを弱める変更の検出（ざっくり）。該当行の追加を疑う。
 _WEAKEN_TERMS = (
     r"\bxfail\b",
     r"\bskip\b",
+    r"\bskipif\b",
     r"pytest\.mark\.skip",
+    r"\.mark\.skipif",
     r"\bassert True\b",
     r"# ?noqa",
     r"\bdisable\b",
 )
-_TEST_WEAKENING = re.compile("|".join(_WEAKEN_TERMS))
+_TEST_WEAKENING = re.compile("|".join(_WEAKEN_TERMS), re.IGNORECASE)
 
 DEFAULT_MAX_CHANGED_LINES = 300
 DEFAULT_MAX_FILES = 10
@@ -75,6 +86,8 @@ _DIFF_GIT = re.compile(r"^diff --git a/(.+?) b/(.+)$")
 _HUNK = re.compile(r"^@@ ")
 _RENAME = re.compile(r"^(rename|copy) (from|to) ")
 _NEWFILE = re.compile(r"^(new file|deleted file) mode ")
+_MINUS_HDR = re.compile(r"^--- (?:a/)?(.+)$")
+_PLUS_HDR = re.compile(r"^\+\+\+ (?:b/)?(.+)$")
 
 
 class PatchRejected(Exception):
@@ -89,7 +102,7 @@ def _is_forbidden(path: str) -> bool:
     name = norm.rsplit("/", 1)[-1]
     if norm.startswith("/") or ".." in norm.split("/"):
         return True
-    if name in FORBIDDEN_NAMES:
+    if name.lower() in FORBIDDEN_NAMES:
         return True
     if any(norm.startswith(p) for p in FORBIDDEN_PREFIXES):
         return True
@@ -136,6 +149,13 @@ def validate_patch(
             raise PatchRejected("rename_not_allowed", "file rename/copy is not allowed")
         if _NEWFILE.match(raw):
             raise PatchRejected("add_delete_not_allowed", "file add/delete is not allowed")
+        # F3: ハンクヘッダー(--- a/..., +++ b/...)のパスも検証する。
+        # diff --git 名と食い違う差分で禁止パスを狙う攻撃を防ぐ。
+        hdr = _MINUS_HDR.match(raw) or _PLUS_HDR.match(raw)
+        if hdr:
+            hpath = hdr.group(1).strip()
+            if hpath not in ("/dev/null",) and _is_forbidden(hpath):
+                raise PatchRejected("forbidden_path", f"patch modifies forbidden path: {hpath}")
         if _HUNK.match(raw):
             in_hunk = True
             continue
