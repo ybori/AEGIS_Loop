@@ -71,4 +71,11 @@ uv run aegis init
 uv run aegis serve
 ```
 
+作成した検査 run（queued）は別プロセスの実行器が処理する（AL-039）。`--once` は 1 回処理して終了。
+実行時にポリシーと静的コンテナ境界を再判定し、許可されなければ blocked にする。
+
+```bash
+uv run aegis worker --once
+```
+
 `scripts/check-python.sh` は `@pytest.mark.safety` の試験が SKIP された場合に失敗する（安全関連の SKIP はリリース不可）。
