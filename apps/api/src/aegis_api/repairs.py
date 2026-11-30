@@ -4,6 +4,8 @@
 - AI へ送る前に送信内容プレビューを人間が承認（内容ダイジェストに紐付く）。
 - 承認・予算・AI 有効を check_send_approval で判定してから model.propose を呼ぶ。
 - モデル出力は未信頼データとして再マスクし、差分テキストのみを保存（実行しない）。
+- 実モデル（AL-043 / ADR-015）では、承認ダイジェストに送信先を含め、送信時に送る内容を再構築して
+  draft 時の承認と一致することを確かめる。予算は同一プロジェクトの累計使用額を差し引いて判定する。
 """
 
 from __future__ import annotations
@@ -24,12 +26,14 @@ from aegis_adapters.model import (
     assert_proposal_safe,
     check_send_approval,
 )
+from aegis_adapters.model_factory import send_digest
+from aegis_adapters.model_remote import ModelCallFailed, ModelDestination
 from aegis_core.patching import PatchRejected, validate_patch
 from aegis_core.states import AuditOutcome, FindingStatus, ModelRunStatus, RepairStatus
 from aegis_core.verification import Verdict, VerificationInput, verify
 
-from .db.audit import record_audit
-from .db.models import Artifact, Finding, ModelRun, Repair
+from .db.audit import Scalar, record_audit
+from .db.models import Artifact, Finding, ModelRun, Observation, Repair
 
 
 class RepairError(Exception):
@@ -39,13 +43,44 @@ class RepairError(Exception):
         self.message = message
 
 
-def build_model_input(finding: Finding, code_excerpt: str, summary: str) -> ModelInput:
+def build_model_input(
+    finding: Finding, code_excerpt: str, summary: str, relative_path: str | None = None
+) -> ModelInput:
+    """送信入力を組み立てる。relative_path は観測（Observation）の相対パス。無ければ従来どおり。"""
+
     return ModelInput(
         finding_summary=summary,
         code_excerpt=code_excerpt,
-        relative_path=finding.explanation_rule_id or "",
+        relative_path=relative_path or finding.explanation_rule_id or "",
         rule_id=finding.explanation_rule_id or "",
     )
+
+
+def finding_path(db: Session, finding: Finding) -> str | None:
+    """指摘の最初の観測の相対パス（DB 制約で相対パスのみ）。"""
+
+    from sqlalchemy import select
+
+    return db.scalar(
+        select(Observation.relative_path)
+        .where(Observation.finding_id == finding.id)
+        .order_by(Observation.observed_at, Observation.relative_path)
+        .limit(1)
+    )
+
+
+def ai_spent_micros(db: Session, project_id: uuid.UUID) -> int:
+    """同一プロジェクトでこれまでに計上したモデル使用額（micros）。予算判定で差し引く（NFR05）。"""
+
+    from sqlalchemy import func, select
+
+    total = db.scalar(
+        select(func.coalesce(func.sum(ModelRun.cost_estimate_micros), 0))
+        .join(Repair, Repair.id == ModelRun.repair_id)
+        .join(Finding, Finding.id == Repair.finding_id)
+        .where(Finding.project_id == project_id)
+    )
+    return int(total or 0)
 
 
 def create_draft(
@@ -56,15 +91,19 @@ def create_draft(
     model_input: ModelInput,
     actor: str,
     now: datetime,
+    destination: ModelDestination | None = None,
 ) -> Repair:
     if finding.status != FindingStatus.CONFIRMED.value:
         raise RepairError("not_confirmed", "repair can only be requested for confirmed findings")
+    digest = (
+        send_digest(model_input, destination) if destination is not None else model_input.digest()
+    )
     repair = Repair(
         finding_id=finding.id,
         base_sha=base_sha,
         status=RepairStatus.DRAFT.value,
         model_ref=None,
-        send_digest=model_input.digest(),
+        send_digest=digest,
         created_at=now,
     )
     db.add(repair)
@@ -77,9 +116,30 @@ def create_draft(
         entity_id=str(repair.id),
         outcome=AuditOutcome.SUCCESS,
         at=now,
-        metadata={"send_digest": model_input.digest()},
+        metadata=_draft_metadata(digest, destination),
     )
     return repair
+
+
+def _draft_metadata(
+    digest: str, destination: ModelDestination | None
+) -> dict[str, Scalar | list[Scalar]]:
+    meta: dict[str, Scalar | list[Scalar]] = {"send_digest": digest}
+    meta.update(_destination_metadata(destination))
+    return meta
+
+
+def _destination_metadata(destination: ModelDestination | None) -> dict[str, Scalar]:
+    """監査に残す送信先（秘密は含まない）。mock は従来どおり何も足さない。"""
+
+    if destination is None or destination.provider == "mock":
+        return {}
+    return {
+        "provider": destination.provider,
+        "host": destination.host,
+        "model": destination.model,
+        "data_location": destination.data_location,
+    }
 
 
 def send_to_model(
@@ -93,14 +153,32 @@ def send_to_model(
     budget_remaining: Decimal | None,
     actor: str,
     now: datetime,
+    destination: ModelDestination | None = None,
+    verify_content: bool = False,
 ) -> tuple[Repair, ModelProposal]:
-    """送信承認を検証してから model.propose を呼び、提案を保存する。差分は戻り値で返す。"""
+    """送信承認を検証してから model.propose を呼び、提案を保存する。差分は戻り値で返す。
+
+    verify_content=True のとき、送る内容（model_input）と送信先から再計算したダイジェストが
+    draft 時の send_digest と一致しなければ送らない（実モデルでは必須。AL-043）。
+    呼び出しが失敗したら提案なしで ModelRun(failed) を記録し、RepairError("model_call_failed")。
+    """
 
     budget_micros = int(budget_remaining * 1_000_000) if budget_remaining is not None else None
     estimate = model.estimate_cost_micros(model_input)
+    expected = repair.send_digest or ""
+    content_ok = True
+    if verify_content:
+        current = (
+            send_digest(model_input, destination)
+            if destination is not None
+            else model_input.digest()
+        )
+        content_ok = current == expected
     try:
+        if not content_ok:
+            raise BudgetExceeded("send_approval_mismatch")
         check_send_approval(
-            repair.send_digest or "",
+            expected,
             approved_digest,
             ai_enabled=ai_enabled,
             budget_remaining_micros=budget_micros,
@@ -115,12 +193,17 @@ def send_to_model(
             entity_id=str(repair.id),
             outcome=AuditOutcome.DENIED,
             at=now,
-            metadata={"reason": str(e)},
+            metadata={"reason": str(e), **_destination_metadata(destination)},
         )
         db.commit()
         raise RepairError("send_not_allowed", f"external send not allowed: {e}") from e
 
-    proposal = assert_proposal_safe(model.propose(model_input))
+    try:
+        proposal = assert_proposal_safe(model.propose(model_input))
+    except ModelCallFailed as e:
+        _record_failed_call(db, repair, e, estimate, destination, actor=actor, now=now)
+        db.commit()
+        raise RepairError("model_call_failed", f"model call failed: {e.code}") from e
     repair.rationale = proposal.rationale
     repair.model_ref = proposal.usage.model
     repair.status = RepairStatus.AWAITING_APPROVAL.value
@@ -144,10 +227,64 @@ def send_to_model(
         entity_id=str(repair.id),
         outcome=AuditOutcome.SUCCESS,
         at=now,
-        metadata={"model": proposal.usage.model, "cost_micros": proposal.usage.cost_micros},
+        metadata={
+            "model": proposal.usage.model,
+            "cost_micros": proposal.usage.cost_micros,
+            **_destination_metadata(destination),
+        },
     )
     # 差分の永続化（artifacts への保存と patch_digest）は AL-020。ここでは提案を戻り値で返す。
     return repair, proposal
+
+
+def _record_failed_call(
+    db: Session,
+    repair: Repair,
+    err: ModelCallFailed,
+    estimate: int,
+    destination: ModelDestination | None,
+    *,
+    actor: str,
+    now: datetime,
+) -> None:
+    """失敗した呼び出しを記録する。repair は draft のまま（提案なし）。
+
+    使用額: 応答に使用量があればその値。要求を送出した可能性があれば見積もり（上限側）を計上し、
+    送出していなければ 0。予算を実際より少なく数えない方向に倒す（NFR05）。
+    """
+
+    if err.usage is not None:
+        tokens_in, tokens_out, cost = (
+            err.usage.input_tokens,
+            err.usage.output_tokens,
+            err.usage.cost_micros,
+        )
+    else:
+        tokens_in, tokens_out, cost = 0, 0, (estimate if err.sent else 0)
+    provider = destination.provider if destination is not None else "unknown"
+    model_name = destination.model if destination is not None else "unknown"
+    db.add(
+        ModelRun(
+            repair_id=repair.id,
+            provider=provider,
+            model=model_name,
+            input_tokens=tokens_in,
+            output_tokens=tokens_out,
+            cost_estimate_micros=cost,
+            status=ModelRunStatus.FAILED.value,
+            created_at=now,
+        )
+    )
+    record_audit(
+        db,
+        actor=actor,
+        action="repair.send",
+        entity_type="repair",
+        entity_id=str(repair.id),
+        outcome=AuditOutcome.ERROR,
+        at=now,
+        metadata={"reason": err.code, "cost_micros": cost, **_destination_metadata(destination)},
+    )
 
 
 def approve_patch(

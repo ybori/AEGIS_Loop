@@ -18,5 +18,6 @@ ADR-001〜006 は [04-references.md](../04-references.md) に記載の初期決�
 | [ADR-012](ADR-012-active-testing.md) | 能動検査・ファジング・AI攻撃計画（自己所有限定） | 採用 | AL-034〜037 |
 | [ADR-013](ADR-013-apply-and-test-execution.md) | 差分の隔離適用と固定テストの実行境界 | 提案（レビュー待ち・実装済み） | AL-038 |
 | [ADR-014](ADR-014-test-dependencies.md) | 固定テスト用の依存パッケージ導入 | 提案（レビュー待ち・実装済み） | AL-042 |
+| [ADR-015](ADR-015-model-providers.md) | AI モデルの接続先（ローカル/クラウドの任意モデル） | 提案（レビュー待ち・実装済み） | AL-043 |
 
 状態「提案」は人間レビュー前。採用への変更はレビュー記録とともに行う。

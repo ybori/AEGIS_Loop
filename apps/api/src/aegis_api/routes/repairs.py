@@ -3,18 +3,21 @@
 POST /findings/{id}/repairs       下書き作成。送信プレビューと承認ダイジェストを返す（AI無効は403）
 POST /repairs/{id}/send           送信承認を付けて AI へ送信（承認不一致・予算なしは拒否）
 GET  /repairs/{id}                マスク済みの提案・状態
+
+モデルの接続先は運用者設定（Settings.model / ADR-015）だけで決まり、要求本文からは選べない。
 """
 
 from __future__ import annotations
 
 import uuid
+from decimal import Decimal
 from typing import Literal
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from aegis_adapters.base import ScannerAdapter
-from aegis_adapters.model import MockModel
+from aegis_adapters.model_factory import build_model_adapter, send_digest, send_preview
 from aegis_core.verification import SideResult, TestOutcome, VerificationInput
 
 from ..db.models import Finding, Policy, Repair
@@ -23,9 +26,11 @@ from ..errors import ApiError
 from ..policy import latest_policy, to_snapshot
 from ..repairs import (
     RepairError,
+    ai_spent_micros,
     approve_patch,
     build_model_input,
     create_draft,
+    finding_path,
     record_publish,
     record_verification,
     send_to_model,
@@ -43,11 +48,21 @@ class RepairRequest(BaseModel):
     summary: str = Field(max_length=1000)
 
 
+class DestinationOut(BaseModel):
+    """送信先（AL-043）。data_location: none=送らない / local=この端末内 / external=端末外。"""
+
+    provider: str
+    host: str
+    model: str
+    data_location: str
+
+
 class DraftOut(BaseModel):
     repair_id: uuid.UUID
     status: str
     send_preview: str
     send_digest: str
+    destination: DestinationOut | None = None
 
 
 class ApproveRequest(BaseModel):
@@ -59,6 +74,10 @@ class ApproveRequest(BaseModel):
 class SendRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     approved_digest: str = Field(min_length=64, max_length=64)
+    # 実モデル（AL-043）では、承認したときと同じ送信内容を再提示する（サーバーは保存しない）。
+    # 再計算したダイジェストが draft 時の承認と一致しなければ送らない。mock では省略可。
+    code_excerpt: str | None = Field(default=None, max_length=4000)
+    summary: str | None = Field(default=None, max_length=1000)
 
 
 class RepairOut(BaseModel):
@@ -77,6 +96,7 @@ def _policy_snapshot(db: DB, project_id: uuid.UUID):  # type: ignore[no-untyped-
 def request_repair(
     finding_id: uuid.UUID,
     body: RepairRequest,
+    request: Request,
     session: CurrentSession,
     db: DB,
     now: Now,
@@ -87,7 +107,10 @@ def request_repair(
     _, snap = _policy_snapshot(db, finding.project_id)
     if snap is None or not snap.ai_enabled:
         raise ApiError(403, "ai_disabled", "AI is not enabled by policy")
-    model_input = build_model_input(finding, body.code_excerpt, body.summary)
+    destination = request.app.state.settings.model.destination()
+    model_input = build_model_input(
+        finding, body.code_excerpt, body.summary, finding_path(db, finding)
+    )
     try:
         repair = create_draft(
             db,
@@ -96,6 +119,7 @@ def request_repair(
             model_input=model_input,
             actor=session.actor,
             now=now,
+            destination=destination,
         )
     except RepairError as e:
         db.rollback()
@@ -104,8 +128,14 @@ def request_repair(
     return DraftOut(
         repair_id=repair.id,
         status=repair.status,
-        send_preview=model_input.preview(),
-        send_digest=model_input.digest(),
+        send_preview=send_preview(model_input, destination),
+        send_digest=send_digest(model_input, destination),
+        destination=DestinationOut(
+            provider=destination.provider,
+            host=destination.host,
+            model=destination.model,
+            data_location=destination.data_location,
+        ),
     )
 
 
@@ -113,6 +143,7 @@ def request_repair(
 def send_repair(
     repair_id: uuid.UUID,
     body: SendRequest,
+    request: Request,
     session: CurrentSession,
     db: DB,
     now: Now,
@@ -126,24 +157,41 @@ def send_repair(
     _pol, snap = _policy_snapshot(db, finding.project_id)
     if snap is None:
         raise ApiError(403, "no_policy", "no policy")
-    # 承認は draft 時に保存した send_digest と照合する（内容が変われば承認失効）。
-    # mock モデルは rule_id/path のみ使うため、送信入力は finding から再構築する。
-    model_input = build_model_input(finding, "", "")
+    config = request.app.state.settings.model
+    destination = config.destination()
+    path = finding_path(db, finding)
+    # 承認は draft 時に保存した send_digest と照合する（内容・送信先が変われば承認失効）。
+    if body.code_excerpt is None and body.summary is None:
+        if destination.provider != "mock":
+            raise ApiError(422, "send_content_required", "resend the approved excerpt and summary")
+        # mock モデルは rule_id/path のみ使うため、送信入力は finding から再構築する（従来どおり）。
+        model_input = build_model_input(finding, "", "", path)
+        verify_content = False
+    else:
+        model_input = build_model_input(finding, body.code_excerpt or "", body.summary or "", path)
+        verify_content = True
+    budget = snap.ai_budget_remaining
+    if budget is not None:
+        # 同一プロジェクトの累計使用額を差し引く（NFR05: 超過時停止）
+        budget = max(budget - Decimal(ai_spent_micros(db, finding.project_id)) / 1_000_000, 0)
     try:
         repair, proposal = send_to_model(
             db,
             repair,
-            model=MockModel(),
+            model=build_model_adapter(config),
             model_input=model_input,
             approved_digest=body.approved_digest,
             ai_enabled=snap.ai_enabled,
-            budget_remaining=snap.ai_budget_remaining,
+            budget_remaining=budget,
             actor=session.actor,
             now=now,
+            destination=destination,
+            verify_content=verify_content,
         )
     except RepairError as e:
         db.rollback()
-        raise ApiError(403, e.code, e.message) from e
+        code = 502 if e.code == "model_call_failed" else 403
+        raise ApiError(code, e.code, e.message) from e
     db.commit()
     return RepairOut(
         id=repair.id,

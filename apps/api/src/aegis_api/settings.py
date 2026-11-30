@@ -11,6 +11,8 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
 
+from aegis_adapters.model_remote import ModelConfig
+
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "[::1]")
 DEFAULT_API_PORT = 8765
 DEFAULT_UI_PORT = 3000
@@ -36,6 +38,8 @@ class Settings:
     accept_container_test_boundary: bool = False
     # AL-042 / ADR-014: 固定テスト用に PyPI から wheel のみ導入。上記の受け入れも必要。既定は無効
     accept_test_dependency_install: bool = False
+    # AL-043 / ADR-015: AI モデルの接続先（運用者設定のみ）。既定は mock（外部送信なし）
+    model: ModelConfig = field(default_factory=ModelConfig)
     extra: dict[str, object] = field(default_factory=dict)
 
     @property
@@ -78,6 +82,7 @@ def load_settings(data_dir: Path | None = None) -> Settings:
     accept_deps = raw.get("accept_test_dependency_install", False)
     if not isinstance(accept_deps, bool):
         raise ValueError("accept_test_dependency_install must be boolean")
+    model = ModelConfig.from_mapping(raw.get("model"))
     return Settings(
         data_dir=data_dir,
         allowed_roots=tuple(Path(r).expanduser() for r in roots_raw),
@@ -85,4 +90,5 @@ def load_settings(data_dir: Path | None = None) -> Settings:
         ui_port=ui_port,
         accept_container_test_boundary=accept,
         accept_test_dependency_install=accept_deps,
+        model=model,
     )
