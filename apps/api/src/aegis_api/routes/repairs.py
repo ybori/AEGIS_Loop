@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import uuid
 from decimal import Decimal
+from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, Request
@@ -18,15 +19,17 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from aegis_adapters.base import ScannerAdapter
 from aegis_adapters.model_factory import build_model_adapter, send_digest, send_preview
+from aegis_core.safety import Operation, Reason, SafetyContext, evaluate
 from aegis_core.verification import SideResult, TestOutcome, VerificationInput
 
-from ..db.models import Finding, Policy, Repair
+from ..db.models import Finding, Policy, Project, Repair
 from ..deps import DB, CurrentSession, Now
 from ..errors import ApiError
+from ..gitsafe import GitError, resolve_commit
 from ..policy import latest_policy, to_snapshot
+from ..registration import registered_root_intact
 from ..repairs import (
     RepairError,
-    ai_spent_micros,
     approve_patch,
     build_model_input,
     create_draft,
@@ -34,6 +37,7 @@ from ..repairs import (
     record_publish,
     record_verification,
     send_to_model,
+    spent_ai_cost_micros,
 )
 from ..test_runner import select_test_runner
 from ..verify_worker import run_repair_verification
@@ -92,6 +96,51 @@ def _policy_snapshot(db: DB, project_id: uuid.UUID):  # type: ignore[no-untyped-
     return pol, to_snapshot(pol)
 
 
+# ポリシーそのものの有効性（期限・取消・欠落）と対象の登録・所有確認に関わる理由。
+_STANDING_REASONS = frozenset(
+    {
+        Reason.TARGET_NOT_REGISTERED,
+        Reason.OWNER_NOT_ATTESTED,
+        Reason.POLICY_MISSING,
+        Reason.POLICY_EXPIRED,
+        Reason.POLICY_REVOKED,
+        Reason.POLICY_UNKNOWN,
+        Reason.CLOCK_NOT_UTC,
+    }
+)
+
+
+def _require_policy(
+    db: DB, project_id: uuid.UUID, now: Now, operation: Operation, *, full: bool
+) -> Policy:
+    """修正の各段階で、その時点のポリシーを既定拒否で再判定する。
+
+    レッドチーム: 送信・承認・検証・公開がポリシーの期限切れ後も通った（判定していなかった）。
+    full=True は操作の許可・AI・予算まで判定（AI 送信系）。False は期限・取消・登録のみ
+    （承認・手入力検証・公開。これらの操作の許可の要否は既存仕様のまま）。
+    """
+
+    project = db.get(Project, project_id)
+    pol: Policy | None = latest_policy(db, project_id)
+    decision = evaluate(
+        operation,
+        SafetyContext(
+            target_registered=project is not None and project.registered_commit_sha is not None,
+            owner_attested=project is not None and project.owner_attested_at is not None,
+            policy=to_snapshot(pol),
+            requested_profile=pol.allowed_profile if pol else None,
+            boundaries={},
+            human_approved=True,
+            now=now,
+        ),
+    )
+    reasons = [r for r in decision.reasons if full or r in _STANDING_REASONS]
+    if reasons or pol is None:
+        codes = [r.value for r in reasons] or ["policy_missing"]
+        raise ApiError(403, "not_allowed", "not permitted by policy: " + ", ".join(codes))
+    return pol
+
+
 @router.post("/findings/{finding_id}/repairs", status_code=202, response_model=DraftOut)
 def request_repair(
     finding_id: uuid.UUID,
@@ -107,6 +156,8 @@ def request_repair(
     _, snap = _policy_snapshot(db, finding.project_id)
     if snap is None or not snap.ai_enabled:
         raise ApiError(403, "ai_disabled", "AI is not enabled by policy")
+    # 下書きは費用を伴わないため期限・取消・登録のみ判定（送信時に操作・予算まで判定）
+    _require_policy(db, finding.project_id, now, Operation.REQUEST_AI_REPAIR, full=False)
     destination = request.app.state.settings.model.destination()
     model_input = build_model_input(
         finding, body.code_excerpt, body.summary, finding_path(db, finding)
@@ -155,8 +206,9 @@ def send_repair(
     if finding is None:
         raise ApiError(404, "not_found", "finding not found")
     _pol, snap = _policy_snapshot(db, finding.project_id)
-    if snap is None:
+    if snap is None or _pol is None:
         raise ApiError(403, "no_policy", "no policy")
+    _require_policy(db, finding.project_id, now, Operation.REQUEST_AI_REPAIR, full=True)
     config = request.app.state.settings.model
     destination = config.destination()
     path = finding_path(db, finding)
@@ -170,10 +222,15 @@ def send_repair(
     else:
         model_input = build_model_input(finding, body.code_excerpt or "", body.summary or "", path)
         verify_content = True
-    budget = snap.ai_budget_remaining
-    if budget is not None:
-        # 同一プロジェクトの累計使用額を差し引く（NFR05: 超過時停止）
-        budget = max(budget - Decimal(ai_spent_micros(db, finding.project_id)) / 1_000_000, 0)
+    # 現在のポリシー版の作成以降に使った額を差し引く（NFR05、赤チーム: 予算が累積されなかった）
+    budget = (
+        None
+        if _pol.max_ai_cost_micros is None
+        else Decimal(
+            max(0, _pol.max_ai_cost_micros - spent_ai_cost_micros(db, finding.project_id, _pol))
+        )
+        / Decimal(1_000_000)
+    )
     try:
         repair, proposal = send_to_model(
             db,
@@ -190,7 +247,7 @@ def send_repair(
         )
     except RepairError as e:
         db.rollback()
-        code = 502 if e.code == "model_call_failed" else 403
+        code = {"model_call_failed": 502, "not_draft": 409}.get(e.code, 403)
         raise ApiError(code, e.code, e.message) from e
     db.commit()
     return RepairOut(
@@ -227,6 +284,7 @@ def approve_repair(
     pol, _snap = _policy_snapshot(db, finding.project_id)
     if pol is None:
         raise ApiError(403, "no_policy", "no policy")
+    _require_policy(db, finding.project_id, now, Operation.APPLY_REPAIR, full=False)
     try:
         approve_patch(
             db,
@@ -280,6 +338,10 @@ def verify_repair(
     repair = db.get(Repair, repair_id)
     if repair is None:
         raise ApiError(404, "not_found", "repair not found")
+    finding = db.get(Finding, repair.finding_id)
+    if finding is None:
+        raise ApiError(404, "not_found", "finding not found")
+    _require_policy(db, finding.project_id, now, Operation.VERIFY_REPAIR, full=False)
     vin = VerificationInput(
         baseline=SideResult(
             scan_succeeded=body.baseline_scan_succeeded,
@@ -368,6 +430,17 @@ def run_verify_repair(
     )
 
 
+def _actual_head(project: Project) -> str | None:
+    """登録済みリポジトリの実 HEAD。すり替え検知・読み取り失敗は None（fail-closed）。"""
+
+    if not registered_root_intact(project.root_ref):
+        return None
+    try:
+        return resolve_commit(Path(project.root_ref), "HEAD")
+    except GitError:
+        return None
+
+
 class PublishRequestBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     target_branch: str = Field(min_length=1, max_length=100)
@@ -386,6 +459,11 @@ def publish_repair(
     repair = db.get(Repair, repair_id)
     if repair is None:
         raise ApiError(404, "not_found", "repair not found")
+    finding = db.get(Finding, repair.finding_id)
+    project = db.get(Project, finding.project_id) if finding else None
+    if finding is None or project is None:
+        raise ApiError(404, "not_found", "finding not found")
+    _require_policy(db, project.id, now, Operation.PUBLISH_BRANCH, full=False)
     try:
         record_publish(
             db,
@@ -395,6 +473,7 @@ def publish_repair(
             publish_approved=body.publish_approved,
             actor=session.actor,
             now=now,
+            actual_head=_actual_head(project),
         )
     except RepairError as e:
         db.rollback()

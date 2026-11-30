@@ -11,7 +11,7 @@ from sqlalchemy import select
 from aegis_adapters.base import ScanRequest
 from aegis_adapters.mock import MockScanner
 from aegis_api.db.engine import make_engine, make_session_factory
-from aegis_api.db.models import Finding, Verification
+from aegis_api.db.models import Finding, Run, Verification
 from aegis_api.ingest import ingest_result
 from tests.api_support import Harness, make_harness
 from tests.repo_support import make_repo
@@ -93,6 +93,15 @@ def approved(tmp_path: Path) -> Iterator[tuple[Harness, str, str, str]]:
             },
             headers=h.write_headers(csrf),
         ).json()["id"]
+        # 手入力の検証は「検査成功」と申告する run が completed であることを要求する
+        engine = make_engine(h.settings.db_path)
+        with make_session_factory(engine)() as db:
+            for run_id in (rid, cand):
+                run = db.get(Run, uuid.UUID(run_id))
+                run.status = "completed"
+                run.started_at = run.ended_at = h.clock.now
+            db.commit()
+        engine.dispose()
         yield h, csrf, draft["repair_id"], rid, cand
         break
 

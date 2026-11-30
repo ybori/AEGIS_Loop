@@ -45,6 +45,14 @@ class PublishDecision:
     reasons: tuple[PublishReason, ...]
 
 
+def _valid_ref_name(branch: str) -> bool:
+    return (
+        _BRANCH_RE.fullmatch(branch) is not None
+        and ".." not in branch
+        and not branch.endswith((".", ".lock"))
+    )
+
+
 def evaluate_publish(req: PublishRequest) -> PublishDecision:
     reasons: list[PublishReason] = []
     branch = req.target_branch.strip()
@@ -54,7 +62,9 @@ def evaluate_publish(req: PublishRequest) -> PublishDecision:
         reasons.append(PublishReason.NOT_VERIFIED)
     if low in PROTECTED_BRANCHES or not low.startswith(PUBLISH_PREFIX):
         reasons.append(PublishReason.PROTECTED_BRANCH)
-    elif not _BRANCH_RE.match(branch):
+    elif branch != req.target_branch or not _valid_ref_name(branch):
+        # 前後の空白付き（記録値と実際の ref が食い違う）や、git の ref として不正な名前
+        # （"..", ".lock" 終わり, "." 終わり）を拒否する（レッドチーム）
         reasons.append(PublishReason.INVALID_BRANCH_NAME)
     if not _SHA.match(req.base_sha) or not _SHA.match(req.head_sha):
         reasons.append(PublishReason.INVALID_SHA)

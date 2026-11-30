@@ -42,6 +42,7 @@ from .db.audit import record_audit
 from .db.models import Finding, Project, Repair, Run, ScannerRun
 from .gitsafe import GitError
 from .policy import latest_policy, to_snapshot
+from .registration import registered_root_intact
 from .repairs import RepairError, load_patch_text, record_verification
 from .runs import create_run, transition
 from .snapshot import SnapshotError, export_snapshot
@@ -192,8 +193,13 @@ def run_repair_verification(
             now=now,
         ),
     )
-    if not decision.allowed or policy is None:
-        reasons = [r.value for r in decision.reasons] or ["policy_missing"]
+    path_ok = registered_root_intact(project.root_ref)
+    if not decision.allowed or policy is None or not path_ok:
+        reasons = [r.value for r in decision.reasons]
+        if policy is None:
+            reasons.append("policy_missing")
+        if not path_ok:
+            reasons.append("target_path_changed")  # 登録後のすり替え（TOCTOU）
         record_audit(
             db,
             actor=actor,

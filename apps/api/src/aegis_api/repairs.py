@@ -16,7 +16,9 @@ from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import set_committed_value
 
 from aegis_adapters.model import (
     BudgetExceeded,
@@ -33,7 +35,7 @@ from aegis_core.states import AuditOutcome, FindingStatus, ModelRunStatus, Repai
 from aegis_core.verification import Verdict, VerificationInput, verify
 
 from .db.audit import Scalar, record_audit
-from .db.models import Artifact, Finding, ModelRun, Observation, Repair
+from .db.models import Artifact, Finding, ModelRun, Observation, Policy, Repair, Run
 
 
 class RepairError(Exception):
@@ -41,6 +43,42 @@ class RepairError(Exception):
         super().__init__(message)
         self.code = code
         self.message = message
+
+
+def claim_status(
+    db: Session, repair: Repair, src: tuple[str, ...], dst: str, *, code: str, message: str
+) -> None:
+    """repair の状態を src → dst へ原子的に進める（比較して交換）。
+
+    同じ承認・検証・公開を並行して二重に送られても、遷移できるのは 1 件だけにする
+    （レッドチーム: 並行二重承認で承認行が複数作られた）。
+    """
+
+    res = db.execute(
+        update(Repair)
+        .where(Repair.id == repair.id, Repair.status.in_(src))
+        .values(status=dst)
+        .execution_options(synchronize_session=False)
+    )
+    if res.rowcount != 1:  # type: ignore[attr-defined]
+        raise RepairError(code, message)
+    set_committed_value(repair, "status", dst)
+
+
+def spent_ai_cost_micros(db: Session, project_id: uuid.UUID, policy: Policy) -> int:
+    """現在のポリシー版の作成以降に、このプロジェクトで使った AI 費用（見積もり）の合計。
+
+    予算は「ポリシー版ごとの上限」とし、送信のたびに使用済み分を差し引く
+    （レッドチーム: 予算が累積されず、上限内の送信を無制限に繰り返せた）。
+    """
+
+    total = db.scalar(
+        select(func.coalesce(func.sum(ModelRun.cost_estimate_micros), 0))
+        .join(Repair, Repair.id == ModelRun.repair_id)
+        .join(Finding, Finding.id == Repair.finding_id)
+        .where(Finding.project_id == project_id, ModelRun.created_at >= policy.created_at)
+    )
+    return int(total or 0)
 
 
 def build_model_input(
@@ -67,20 +105,6 @@ def finding_path(db: Session, finding: Finding) -> str | None:
         .order_by(Observation.observed_at, Observation.relative_path)
         .limit(1)
     )
-
-
-def ai_spent_micros(db: Session, project_id: uuid.UUID) -> int:
-    """同一プロジェクトでこれまでに計上したモデル使用額（micros）。予算判定で差し引く（NFR05）。"""
-
-    from sqlalchemy import func, select
-
-    total = db.scalar(
-        select(func.coalesce(func.sum(ModelRun.cost_estimate_micros), 0))
-        .join(Repair, Repair.id == ModelRun.repair_id)
-        .join(Finding, Finding.id == Repair.finding_id)
-        .where(Finding.project_id == project_id)
-    )
-    return int(total or 0)
 
 
 def create_draft(
@@ -163,6 +187,8 @@ def send_to_model(
     呼び出しが失敗したら提案なしで ModelRun(failed) を記録し、RepairError("model_call_failed")。
     """
 
+    if repair.status != RepairStatus.DRAFT.value:
+        raise RepairError("not_draft", "repair has already been sent")
     budget_micros = int(budget_remaining * 1_000_000) if budget_remaining is not None else None
     estimate = model.estimate_cost_micros(model_input)
     expected = repair.send_digest or ""
@@ -198,15 +224,25 @@ def send_to_model(
         db.commit()
         raise RepairError("send_not_allowed", f"external send not allowed: {e}") from e
 
+    # 送信は下書きからの 1 回だけ（承認済み・検証済み・公開済みの repair を送り直して
+    # awaiting_approval へ巻き戻せないようにする）
+    claim_status(
+        db,
+        repair,
+        (RepairStatus.DRAFT.value,),
+        RepairStatus.AWAITING_APPROVAL.value,
+        code="not_draft",
+        message="repair has already been sent",
+    )
     try:
         proposal = assert_proposal_safe(model.propose(model_input))
     except ModelCallFailed as e:
+        repair.status = RepairStatus.DRAFT.value  # 失敗したら下書きに戻す（AL-043）
         _record_failed_call(db, repair, e, estimate, destination, actor=actor, now=now)
         db.commit()
         raise RepairError("model_call_failed", f"model call failed: {e.code}") from e
     repair.rationale = proposal.rationale
     repair.model_ref = proposal.usage.model
-    repair.status = RepairStatus.AWAITING_APPROVAL.value
     db.add(
         ModelRun(
             repair_id=repair.id,
@@ -329,10 +365,17 @@ def approve_patch(
         )
         db.commit()
         raise RepairError(e.code, e.message) from e
+    claim_status(
+        db,
+        repair,
+        (RepairStatus.AWAITING_APPROVAL.value,),
+        RepairStatus.APPROVED.value,
+        code="not_awaiting_approval",
+        message="repair is not awaiting approval",
+    )
     repair.patch_digest = summary.digest
     if artifacts_dir is not None:
         repair.patch_artifact_id = store_patch_artifact(db, artifacts_dir, diff_text, now).id
-    repair.status = RepairStatus.APPROVED.value
     db.add(
         Approval(
             repair_id=repair.id,
@@ -381,7 +424,21 @@ def record_verification(
 
     if repair.status != RepairStatus.APPROVED.value:
         raise RepairError("not_approved", "repair must be approved before verification")
+    _check_verification_runs(db, repair, baseline_run_id, candidate_run_id, vin)
     verdict = verify(vin)
+    dst = (
+        RepairStatus.VERIFIED.value
+        if verdict.result is VerificationResult.PASS
+        else RepairStatus.REJECTED.value
+    )
+    claim_status(
+        db,
+        repair,
+        (RepairStatus.APPROVED.value,),
+        dst,
+        code="not_approved",
+        message="repair must be approved before verification",
+    )
     db.add(
         Verification(
             repair_id=repair.id,
@@ -393,12 +450,9 @@ def record_verification(
             created_at=now,
         )
     )
-    if verdict.result is VerificationResult.PASS:
-        repair.status = RepairStatus.VERIFIED.value
-        outcome = AuditOutcome.SUCCESS
-    else:
-        repair.status = RepairStatus.REJECTED.value
-        outcome = AuditOutcome.ERROR
+    outcome = (
+        AuditOutcome.SUCCESS if verdict.result is VerificationResult.PASS else AuditOutcome.ERROR
+    )
     record_audit(
         db,
         actor=actor,
@@ -412,6 +466,39 @@ def record_verification(
     return repair, verdict
 
 
+_COMPLETED_RUN = "completed"
+
+
+def _check_verification_runs(
+    db: Session,
+    repair: Repair,
+    baseline_run_id: uuid.UUID,
+    candidate_run_id: uuid.UUID,
+    vin: VerificationInput,
+) -> None:
+    """手入力の検証結果（AL-021 の旧エンドポイント）を、実在する run と突き合わせる。
+
+    レッドチーム: 存在しない run・別プロジェクトの run・未実行（queued）の run を
+    「検査成功」と申告するだけで verified にできた。
+    - 両 run は実在し、repair の指摘と同じプロジェクトであること
+    - 元 run は承認時のコミット（repair.base_sha）を検査したものであること
+    - 「検査成功」と申告する側の run は completed であること（失敗の申告は安全側なので受け付ける）
+    """
+
+    finding = db.get(Finding, repair.finding_id)
+    base = db.get(Run, baseline_run_id)
+    cand = db.get(Run, candidate_run_id)
+    if finding is None or base is None or cand is None:
+        raise RepairError("run_not_found", "baseline or candidate run not found")
+    if base.project_id != finding.project_id or cand.project_id != finding.project_id:
+        raise RepairError("run_mismatch", "runs must belong to the repair's project")
+    if base.commit_sha != repair.base_sha:
+        raise RepairError("run_mismatch", "baseline run must scan the approved commit")
+    for run, claimed in ((base, vin.baseline.scan_succeeded), (cand, vin.candidate.scan_succeeded)):
+        if claimed and run.status != _COMPLETED_RUN:
+            raise RepairError("run_not_completed", "a run reported as succeeded is not completed")
+
+
 def record_publish(
     db: Session,
     repair: Repair,
@@ -421,28 +508,39 @@ def record_publish(
     publish_approved: bool,
     actor: str,
     now: datetime,
+    actual_head: str | None,
 ) -> Repair:
     """公開（ブランチ/PR）の判定と記録（AL-022）。main 禁止・検証済み・SHA一致のみ。
 
     実際の push/PR 作成は公開アダプター（権限分離）が行う。ここは判定・状態遷移・監査。
     """
 
-    from aegis_core.publishing import PublishRequest, evaluate_publish
+    from aegis_core.publishing import (
+        PublishDecision,
+        PublishReason,
+        PublishRequest,
+        evaluate_publish,
+    )
 
     from .db.models import Approval
 
     if repair.status not in (RepairStatus.VERIFIED.value, RepairStatus.AWAITING_PUBLISH.value):
         raise RepairError("not_verified", "repair must be verified before publishing")
+    # 申告された head_sha だけでなく、対象リポジトリの実際の HEAD とも照合する
+    # （レッドチーム: 申告値を承認時 SHA にするだけで「HEAD 一致」を通過できた）。
+    # 実 HEAD が読めなければ空として扱い、不正 SHA で拒否する（fail-closed）。
     decision = evaluate_publish(
         PublishRequest(
             repair_verified=repair.status
             in (RepairStatus.VERIFIED.value, RepairStatus.AWAITING_PUBLISH.value),
             target_branch=target_branch,
             base_sha=repair.base_sha,
-            head_sha=head_sha,
+            head_sha=actual_head or "",
             publish_approved=publish_approved,
         )
     )
+    if decision.allowed and head_sha != actual_head:
+        decision = PublishDecision(False, (PublishReason.SHA_MISMATCH,))
     if not decision.allowed:
         record_audit(
             db,
@@ -452,10 +550,21 @@ def record_publish(
             entity_id=str(repair.id),
             outcome=AuditOutcome.DENIED,
             at=now,
-            metadata={"reasons": [r.value for r in decision.reasons], "branch": target_branch},
+            metadata={
+                "reasons": [r.value for r in decision.reasons],
+                "branch": _printable(target_branch),
+            },
         )
         db.commit()
         raise RepairError("publish_denied", ", ".join(r.value for r in decision.reasons))
+    claim_status(
+        db,
+        repair,
+        (RepairStatus.VERIFIED.value, RepairStatus.AWAITING_PUBLISH.value),
+        RepairStatus.PUBLISHED.value,
+        code="not_verified",
+        message="repair must be verified before publishing",
+    )
     db.add(
         Approval(
             repair_id=repair.id,
@@ -466,7 +575,6 @@ def record_publish(
             created_at=now,
         )
     )
-    repair.status = RepairStatus.PUBLISHED.value
     record_audit(
         db,
         actor=actor,
@@ -478,6 +586,12 @@ def record_publish(
         metadata={"branch": target_branch},
     )
     return repair
+
+
+def _printable(value: str) -> str:
+    """監査に残す利用者入力から制御文字を除く（ログ・画面での行偽装を防ぐ）。"""
+
+    return "".join(c if c.isprintable() else "?" for c in value)[:200]
 
 
 PATCH_CONTENT_TYPE = "patch/unified-diff"

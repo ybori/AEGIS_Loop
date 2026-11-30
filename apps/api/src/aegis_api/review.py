@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -52,7 +52,7 @@ def decide(
             raise ReviewError("expiry_required", "accepted risk requires a UTC expiry")
         if expiry <= now:
             raise ReviewError("expiry_in_past", "expiry must be in the future")
-        finding.risk_expires_at = expiry
+        finding.risk_expires_at = expiry.astimezone(UTC)  # DB は UTC のみ（以前は 500）
     else:
         finding.risk_expires_at = None
     finding.status = decision.value

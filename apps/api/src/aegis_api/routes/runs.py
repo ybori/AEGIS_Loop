@@ -21,7 +21,7 @@ from ..db.models import Project, Run
 from ..deps import DB, CurrentSession, Now
 from ..errors import ApiError
 from ..policy import latest_policy, to_snapshot
-from ..runs import RunConflict, cancel, create_run
+from ..runs import IdempotencyConflict, RunConflict, cancel, create_run
 
 router = APIRouter(prefix="/api/v1", tags=["runs"])
 
@@ -103,16 +103,20 @@ def start_run(
         )
         db.commit()
         raise ApiError(403, "not_allowed", "run not permitted: " + ", ".join(reasons))
-    run, _created = create_run(
-        db,
-        project_id=project_id,
-        policy_id=policy.id,
-        commit_sha=body.commit_sha,
-        trigger=RunTrigger.MANUAL,
-        idempotency_key=body.idempotency_key,
-        actor=session.actor,
-        now=now,
-    )
+    try:
+        run, _created = create_run(
+            db,
+            project_id=project_id,
+            policy_id=policy.id,
+            commit_sha=body.commit_sha,
+            trigger=RunTrigger.MANUAL,
+            idempotency_key=body.idempotency_key,
+            actor=session.actor,
+            now=now,
+        )
+    except IdempotencyConflict as e:
+        db.rollback()
+        raise ApiError(409, "idempotency_conflict", "idempotency key reused") from e
     db.commit()
     return RunOut.of(run)
 

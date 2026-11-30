@@ -46,6 +46,7 @@ from .db.models import Policy, Project, Run
 from .gitsafe import GitError
 from .ingest import ingest_result
 from .policy import latest_policy, to_snapshot
+from .registration import registered_root_intact
 from .snapshot import SnapshotError, export_snapshot
 
 log = logging.getLogger("aegis.scan_worker")
@@ -207,6 +208,9 @@ def _authorize(
         reasons.append("policy_revoked")  # run に紐付いた版が取り消された
     if project.status != ProjectStatus.ACTIVE.value:
         reasons.append("project_not_active")
+    if not registered_root_intact(project.root_ref):
+        # 登録後に対象パスがシンボリックリンク等へすり替えられた（TOCTOU）
+        reasons.append("target_path_changed")
     return project, list(dict.fromkeys(reasons))
 
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import threading
 from collections import deque
 from datetime import datetime
 
@@ -42,6 +44,9 @@ class LoginResult(BaseModel):
     csrf_token: str
 
 
+_LOGIN_LOCK = threading.Lock()
+
+
 def _failures(request: Request) -> deque[datetime]:
     q: deque[datetime] = request.app.state.login_failures
     return q
@@ -61,9 +66,15 @@ def login(
 ) -> LoginResult:
     settings: Settings = request.app.state.settings
     failures = _failures(request)
-    while failures and now - failures[0] > settings.login_failure_window:
-        failures.popleft()
-    if len(failures) >= settings.login_max_failures:
+    # 失敗枠の確認と予約を排他で行う。照合（scrypt）は時間がかかるため、確認と記録の間に
+    # 並列で照合が走ると上限を超えて試行できた（レッドチーム: 60 並列で 13 回照合）。
+    with _LOGIN_LOCK:
+        while failures and now - failures[0] > settings.login_failure_window:
+            failures.popleft()
+        limited = len(failures) >= settings.login_max_failures
+        if not limited:
+            failures.append(now)  # 照合前に 1 枠予約し、成功したら返す
+    if limited:
         record_audit(
             db,
             actor="anonymous",
@@ -77,7 +88,6 @@ def login(
         db.commit()
         raise ApiError(429, "rate_limited", "too many failed attempts; try again later")
     if not verify_login_secret(db, body.secret):
-        failures.append(now)
         record_audit(
             db,
             actor="anonymous",
@@ -90,6 +100,8 @@ def login(
         )
         db.commit()
         raise ApiError(401, "invalid_credentials", "invalid login secret")
+    with _LOGIN_LOCK, contextlib.suppress(ValueError):  # 窓から外れて除かれていれば無視
+        failures.remove(now)
     issued = create_session(db, now, now + settings.session_ttl)
     record_audit(
         db,

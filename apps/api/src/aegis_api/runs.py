@@ -26,6 +26,18 @@ class RunConflict(Exception):
     pass
 
 
+class IdempotencyConflict(Exception):
+    """同じ idempotency_key が別のプロジェクト・コミットの run に使われている。"""
+
+
+def _same_request(run: Run, project_id: uuid.UUID, commit_sha: str) -> Run:
+    # 別の対象の run を「既存の結果」として返さない（レッドチーム: 他プロジェクトの
+    # 完了済み run を、キーの再利用で自プロジェクトの run に見せかけられた）
+    if run.project_id != project_id or run.commit_sha != commit_sha:
+        raise IdempotencyConflict("idempotency key already used for a different run")
+    return run
+
+
 def create_run(
     db: Session,
     *,
@@ -41,7 +53,7 @@ def create_run(
 
     existing = db.scalar(select(Run).where(Run.idempotency_key == idempotency_key))
     if existing is not None:
-        return existing, False
+        return _same_request(existing, project_id, commit_sha), False
     run = Run(
         project_id=project_id,
         policy_id=policy_id,
@@ -59,7 +71,7 @@ def create_run(
         again = db.scalar(select(Run).where(Run.idempotency_key == idempotency_key))
         if again is None:
             raise
-        return again, False
+        return _same_request(again, project_id, commit_sha), False
     record_audit(
         db,
         actor=actor,

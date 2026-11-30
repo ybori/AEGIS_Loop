@@ -141,6 +141,13 @@ _SEV_LABEL = {
 }
 
 
+def _inline(value: object) -> str:
+    """1 行・表セル用に無害化する。改行・制御文字で見出しや行を偽装させない。"""
+
+    text = "" if value is None else str(value)
+    return "".join(c if c.isprintable() else " " for c in text).replace("|", "\\|")
+
+
 def render_markdown(report: Report) -> str:
     open_findings = [
         f
@@ -154,11 +161,11 @@ def render_markdown(report: Report) -> str:
         )
     ]
     lines: list[str] = []
-    lines.append(f"# 検査レポート: {report.project}")
+    lines.append(f"# 検査レポート: {_inline(report.project)}")
     lines.append("")
-    lines.append(f"- 対象コミット: `{report.commit_sha}`")
-    lines.append(f"- 実行状態: {report.run_status}")
-    lines.append(f"- 生成: {report.generated_at}")
+    lines.append(f"- 対象コミット: `{_inline(report.commit_sha)}`")
+    lines.append(f"- 実行状態: {_inline(report.run_status)}")
+    lines.append(f"- 生成: {_inline(report.generated_at)}")
     lines.append("")
     lines.append("## 要対応・確認が必要なこと")
     if open_findings:
@@ -184,8 +191,11 @@ def render_markdown(report: Report) -> str:
     lines.append("|---|---|---|---|---|")
     for s in report.scanners:
         dur = s.duration_ms if s.duration_ms is not None else "-"
-        fresh = s.db_updated_at or "-"
-        lines.append(f"| {s.scanner} | {s.version or '-'} | {s.status} | {dur} | {fresh} |")
+        fresh = _inline(s.db_updated_at or "-")
+        lines.append(
+            f"| {_inline(s.scanner)} | {_inline(s.version or '-')} | {_inline(s.status)} "
+            f"| {dur} | {fresh} |"
+        )
     out = "\n".join(lines) + "\n"
     # 多重防御: レポート全文を再マスク（秘密値がテンプレート経由でも入らないよう）
     return redact_text(out)

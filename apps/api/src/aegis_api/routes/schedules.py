@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import re
 import uuid
+import zoneinfo
 from datetime import datetime
+from functools import lru_cache
 
 from fastapi import APIRouter
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from aegis_core.states import Cadence
 
@@ -21,8 +24,24 @@ router = APIRouter(prefix="/api/v1/projects/{project_id}", tags=["schedules"])
 class ScheduleIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     cadence: Cadence
-    timezone: str = "UTC"
+    timezone: str = Field(default="UTC", min_length=1, max_length=64)
     enabled: bool
+
+    @field_validator("timezone")
+    @classmethod
+    def _known_zone(cls, v: str) -> str:
+        # 任意文字列（制御文字・パス風の値・巨大文字列）を保存しない。IANA 名のみ
+        if not _TZ_NAME.fullmatch(v) or v not in _available_zones():
+            raise ValueError("unknown timezone")
+        return v
+
+
+_TZ_NAME = re.compile(r"[A-Za-z0-9_+\-]+(/[A-Za-z0-9_+\-]+)*")
+
+
+@lru_cache(maxsize=1)
+def _available_zones() -> frozenset[str]:
+    return frozenset(zoneinfo.available_timezones()) | {"UTC"}
 
 
 class ScheduleOut(BaseModel):

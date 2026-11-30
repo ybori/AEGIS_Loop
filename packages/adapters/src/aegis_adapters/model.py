@@ -146,7 +146,8 @@ def check_send_approval(
         raise BudgetExceeded("send_approval_mismatch")
     if budget_remaining_micros is None:
         raise BudgetExceeded(Reason.BUDGET_UNKNOWN.value)
-    if estimated_cost_micros > budget_remaining_micros:
+    # 残予算 0 以下は見積もり 0 でも送らない（evaluate の BUDGET_EXHAUSTED と同じ基準）
+    if budget_remaining_micros <= 0 or estimated_cost_micros > budget_remaining_micros:
         raise BudgetExceeded(Reason.BUDGET_EXHAUSTED.value)
 
 

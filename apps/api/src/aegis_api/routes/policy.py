@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -92,6 +92,8 @@ def put_policy(
     _project(db, project_id)
     if body.expires_at.utcoffset() is None:
         raise ApiError(422, "naive_datetime", "expires_at must be timezone-aware")
+    # DB は UTC のみ保存する。+09:00 等は同じ時刻の UTC に正規化（以前は保存時に 500）
+    body = body.model_copy(update={"expires_at": body.expires_at.astimezone(UTC)})
     current = latest_policy(db, project_id)
     version = (current.version + 1) if current else 1
     ops = [o.value for o in body.allowed_operations]

@@ -83,3 +83,19 @@ def verify_target(raw: str, allowed_roots: tuple[Path, ...]) -> VerifiedTarget:
     except GitError as e:
         raise RegistrationRejected(RegistrationError.NO_COMMITS) from e
     return VerifiedTarget(Path(real), Path(root), sha)
+
+
+def registered_root_intact(root_ref: str) -> bool:
+    """登録時に検証した実パスが、今もそのまま実ディレクトリの Git ルートか。
+
+    登録後に対象（またはその親）をシンボリックリンクへすり替えて、許可ルート外・
+    所有確認外のリポジトリを読ませる攻撃（TOCTOU）を、使用直前の再確認で拒否する。
+    保存値は登録時の realpath なので、どこかにリンクが入れば realpath が変わる。
+    """
+
+    if not root_ref or not os.path.isabs(root_ref):
+        return False
+    if os.path.realpath(root_ref) != root_ref or not os.path.isdir(root_ref):
+        return False
+    dotgit = os.path.join(root_ref, ".git")
+    return not os.path.islink(dotgit) and os.path.isdir(dotgit)

@@ -26,6 +26,8 @@ def decode_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
     try:
         raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4))
         ts, hid = json.loads(raw)
+        if not isinstance(ts, str) or not isinstance(hid, str):
+            raise TypeError("cursor fields must be strings")
         return datetime.strptime(ts, _FMT).replace(tzinfo=UTC), uuid.UUID(hex=hid)
     except (ValueError, TypeError) as e:
         raise ApiError(422, "invalid_cursor", "invalid cursor") from e

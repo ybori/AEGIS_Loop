@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import unicodedata
 import uuid
 from datetime import datetime
 
 from fastapi import APIRouter, Request
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
 
@@ -23,11 +24,23 @@ from ..settings import Settings
 router = APIRouter(prefix="/api/v1/projects", tags=["projects"])
 
 
+# 名前に入れさせない文字種: 制御・書式（双方向上書き等）・サロゲート・私用・未割当・行/段落区切り
+_FORBIDDEN_NAME_CATEGORIES = frozenset({"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"})
+
+
 class ProjectCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=200)
     local_root_ref: str = Field(min_length=1, max_length=4096)
     owner_attestation: bool
+
+    @field_validator("name")
+    @classmethod
+    def _single_line_name(cls, v: str) -> str:
+        # レポート（Markdown）・監査画面で見出しや行を偽装できないよう、1 行の表示用文字のみ
+        if any(unicodedata.category(c) in _FORBIDDEN_NAME_CATEGORIES for c in v):
+            raise ValueError("name must not contain control or formatting characters")
+        return v
 
 
 class ProjectOut(BaseModel):
