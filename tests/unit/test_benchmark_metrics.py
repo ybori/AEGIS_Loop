@@ -166,3 +166,119 @@ def test_heldout_files_are_well_formed_and_disjoint_from_dev() -> None:
         assert isinstance(item["detectable"], bool) and item["line"] > 0
         assert B.target_in_scope(t, item["path"])
     assert len(B.load_truth(B.HELDOUT_TRUTH)) == len(data["items"])
+
+
+def _ta(path: str, line: int, cls: str, adv: str, detectable: bool = True) -> object:
+    return B.Truth(target="t", path=path, line=line, cls=cls, detectable=detectable, advisory=adv)
+
+
+def test_advisory_recall_counts_advisory_once_if_any_item_hit() -> None:
+    truths = [
+        _ta("a.py", 10, "open-redirect", "GHSA-1"),
+        _ta("a.py", 50, "open-redirect", "GHSA-1"),
+        _ta("b.py", 5, "sql-injection", "GHSA-2", detectable=False),
+        _ta("c.py", 7, "xss", "GHSA-3"),
+    ]
+    res = B.match([_f("a.py", 51, "open-redirect")], truths)
+    ar = B.advisory_recall(res)
+    assert (ar["advisories"], ar["detected"], ar["recall"]) == (3, 1, 0.3333)
+    # GHSA-2 は検出可能な正解を含まない → 検出可能アドバイザリは 2 件
+    assert (ar["detectable_advisories"], ar["detectable_recall"]) == (2, 0.5)
+    assert ar["per_advisory"]["GHSA-1"]["detected"] is True
+    assert ar["per_advisory"]["GHSA-1"]["items"] == 2
+    assert ar["per_class"]["xss"] == {"advisories": 1, "detected": 0}
+
+
+def _fr(path: str, line: int, rule: str, target: str = "t") -> object:
+    return B.Finding(target=target, path=path, line=line, cls="c", rule_id=rule, scanner="s")
+
+
+def test_fix_detection_compares_counts_per_path_and_rule() -> None:
+    t1 = _ta("a.py", 10, "c", "GHSA-1")
+    t2 = _ta("b.py", 3, "c", "GHSA-2")
+    v1, v1b, v2 = _fr("a.py", 10, "r1"), _fr("a.py", 40, "r1"), _fr("b.py", 3, "r2")
+    tp = [(v1, t1), (v2, t2)]
+    vuln = [v1, v1b, v2, _fr("z.py", 1, "r1")]
+    fix = [_fr("a.py", 44, "r1"), _fr("b.py", 9, "r2")]  # a.py は 2→1、b.py は 1→1
+    rows = {r["advisory"]: r for r in B.fix_detection(tp, vuln, fix)}
+    assert (rows["GHSA-1"]["vulnerable_count"], rows["GHSA-1"]["fix_count"]) == (2, 1)
+    assert rows["GHSA-1"]["disappeared"] is True
+    assert rows["GHSA-2"]["disappeared"] is False
+
+
+def test_apply_triage_exact_match_untriaged_and_stale() -> None:
+    items = [
+        B.TriageItem("t", "a.py", 1, "r", "true-issue"),
+        B.TriageItem("t", "a.py", 9, "r", "acceptable"),
+        B.TriageItem("t", "b.py", 2, "r", "false-positive"),
+        B.TriageItem("t", "gone.py", 1, "r", "false-positive"),
+    ]
+    found = [_fr("a.py", 1, "r"), _fr("a.py", 9, "r"), _fr("b.py", 2, "r")]
+    out = B.apply_triage(found, items)
+    assert out["counts"] == {"true-issue": 1, "acceptable": 1, "false-positive": 1}
+    assert (out["precision_strict"], out["precision_lenient"]) == (0.3333, 0.6667)
+    assert [s["path"] for s in out["stale"]] == ["gone.py"]
+    # 行がずれた指摘は未判定。未判定があれば適合率は出さない（検査不能を合格にしない）
+    out2 = B.apply_triage([*found, _fr("b.py", 3, "r")], items)
+    assert len(out2["untriaged"]) == 1
+    assert out2["precision_strict"] is None and out2["precision_lenient"] is None
+
+
+def test_load_triage_rejects_unknown_verdict(tmp_path: Path) -> None:
+    p = tmp_path / "t.json"
+    item = {"target": "t", "path": "a.py", "line": 1, "rule_id": "r", "verdict": "maybe"}
+    p.write_text(json.dumps({"targets": [], "items": [item]}), encoding="utf-8")
+    try:
+        B.load_triage(p)
+    except ValueError:
+        return
+    raise AssertionError("unknown verdict accepted")
+
+
+def test_count_lines_only_in_scope_py_and_html(tmp_path: Path) -> None:
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "a.py").write_text("x = 1\n\n  \ny = 2\n", encoding="utf-8")
+    (tmp_path / "pkg" / "t.html").write_text("<p>\n</p>\n", encoding="utf-8")
+    (tmp_path / "pkg" / "tests").mkdir()
+    (tmp_path / "pkg" / "tests" / "b.py").write_text("z = 3\n", encoding="utf-8")
+    (tmp_path / "other").mkdir()
+    (tmp_path / "other" / "c.py").write_text("w = 4\n", encoding="utf-8")
+    (tmp_path / "pkg" / "s.js").write_text("var a;\n", encoding="utf-8")
+    t = B.Target("t", "u", "c", include=("pkg/",))
+    assert B.count_lines(tmp_path, t) == {"py": 2, "html": 2}
+
+
+def test_cve_files_are_well_formed() -> None:
+    targets = B.load_targets(B.CVE_TARGETS)
+    by_name = {t.name: t for t in targets}
+    assert len(by_name) == len(targets)
+    assert len({t.url.lower() for t in targets}) == len(targets)  # 1 リポジトリ 1 対象
+    raw = json.loads(B.CVE_TARGETS.read_text(encoding="utf-8"))["targets"]
+    advisories = {e["advisory"]: e for e in raw}
+    for t in targets:
+        assert t.include and len(t.commit) == 40 and len(t.fix_commit) == 40
+        assert t.commit != t.fix_commit
+    data = json.loads(B.CVE_TRUTH.read_text(encoding="utf-8"))
+    for item in data["items"]:
+        t = by_name[item["target"]]
+        assert item["commit"] == t.commit
+        assert advisories[item["advisory"]]["name"] == t.name
+        assert advisories[item["advisory"]]["class"] == item["class"]
+        assert isinstance(item["detectable"], bool) and item["line"] > 0
+        assert B.target_in_scope(t, item["path"])
+    truths = B.load_truth(B.CVE_TRUTH)
+    assert len(truths) == len(data["items"]) and all(t.advisory for t in truths)
+    assert {t.advisory for t in truths} == set(advisories)  # 全アドバイザリに正解がある
+
+
+def test_realcode_triage_file_is_well_formed() -> None:
+    targets = B.load_targets(B.REALCODE_TRIAGE)
+    by_name = {t.name: t for t in targets}
+    assert all(len(t.commit) == 40 for t in targets)
+    assert by_name["aegis"].url == str(ROOT)  # "self" は本リポジトリ
+    items = B.load_triage()
+    keys = [(i.target, i.path, i.line, i.rule_id) for i in items]
+    assert len(keys) == len(set(keys))  # 1 指摘 1 判定
+    for i in items:
+        assert B.target_in_scope(by_name[i.target], i.path)
+        assert i.reason

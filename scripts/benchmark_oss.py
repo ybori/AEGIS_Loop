@@ -19,9 +19,20 @@
 include（パス接頭辞。空なら全体）と、全対象共通の exclude_dir_names（同梱の静的資産）を
 採点範囲に加える。
 
+実 CVE（--set cve）: 公開アドバイザリの修正コミットの親（脆弱なコミット）を対象とし、
+config/benchmark/cve-targets.json・ground-truth-cve.json を使う。他の指摘は未ラベルであり FP とは
+限らないため、件数だけを報告する。アドバイザリ単位の再現率（そのアドバイザリの正解のどれかに
+当たれば検出）も出す。--fix-check で、当たった指摘が修正コミットで消えるか（同じパス・ルールの
+指摘件数が減るか）も測る。
+
+実コード（--set realcode）: 意図的に脆弱でないコードを検査し、全指摘を
+config/benchmark/triage-realcode.json の人手判定（true-issue / acceptable / false-positive）と
+(target, path, line, rule_id) の完全一致で突き合わせる。未判定の指摘があれば失敗として報告する。
+
 使い方:
-    uv run python scripts/benchmark_oss.py --out /tmp/bench.json [--set dev|heldout]
-        [--workdir DIR] [--clone-only] [--with-bandit]
+    uv run python scripts/benchmark_oss.py --out /tmp/bench.json
+        [--set dev|heldout|cve|realcode] [--fix-check] [--workdir DIR] [--clone-only]
+        [--with-bandit] [--wrapper-sinks default|on|off]
 """
 
 from __future__ import annotations
@@ -34,7 +45,7 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Iterable, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +53,10 @@ ROOT = Path(__file__).resolve().parents[1]
 GROUND_TRUTH = ROOT / "config" / "benchmark" / "ground-truth.json"
 HELDOUT_TARGETS = ROOT / "config" / "benchmark" / "heldout-targets.json"
 HELDOUT_TRUTH = ROOT / "config" / "benchmark" / "ground-truth-heldout.json"
+CVE_TARGETS = ROOT / "config" / "benchmark" / "cve-targets.json"
+CVE_TRUTH = ROOT / "config" / "benchmark" / "ground-truth-cve.json"
+REALCODE_TRIAGE = ROOT / "config" / "benchmark" / "triage-realcode.json"
+VERDICTS = ("true-issue", "acceptable", "false-positive")
 LINE_TOLERANCE = 3
 
 
@@ -52,6 +67,7 @@ class Target:
     commit: str
     include: tuple[str, ...] = ()
     exclude_dirs: tuple[str, ...] = ()
+    fix_commit: str = ""
 
 
 TARGETS: tuple[Target, ...] = (
@@ -176,10 +192,12 @@ def load_targets(path: Path = HELDOUT_TARGETS) -> tuple[Target, ...]:
     return tuple(
         Target(
             name=e["name"],
-            url=e["url"],
+            # "self" は本リポジトリ自身（実コードの誤検出測定用）。
+            url=str(ROOT) if e["url"] == "self" else e["url"],
             commit=e["commit"],
             include=tuple(str(x) for x in e.get("include", [])),
             exclude_dirs=exclude,
+            fix_commit=str(e.get("fix_commit", "")),
         )
         for e in data["targets"]
     )
@@ -203,6 +221,7 @@ class Truth:
     cls: str
     detectable: bool
     note: str = ""
+    advisory: str = ""
 
 
 @dataclass
@@ -315,9 +334,162 @@ def load_truth(path: Path = GROUND_TRUTH) -> list[Truth]:
             cls=e["class"],
             detectable=bool(e["detectable"]),
             note=e.get("note", ""),
+            advisory=e.get("advisory", ""),
         )
         for e in data["items"]
     ]
+
+
+def advisory_recall(res: MatchResult) -> dict[str, Any]:
+    """アドバイザリ単位の再現率。正解のどれか 1 件に当たればそのアドバイザリは検出とする。
+
+    「静的に検出可能」なアドバイザリは、検出可能な正解を 1 件以上含むもの。
+    """
+
+    hit = {t.advisory for _, t in res.tp}
+    groups: dict[str, list[Truth]] = {}
+    for t in [t for _, t in res.tp] + res.fn:
+        groups.setdefault(t.advisory, []).append(t)
+    per: dict[str, dict[str, Any]] = {
+        adv: {
+            "detected": adv in hit,
+            "class": ts[0].cls,
+            "target": ts[0].target,
+            "items": len(ts),
+            "detectable": any(t.detectable for t in ts),
+        }
+        for adv, ts in sorted(groups.items())
+    }
+    det = [a for a, v in per.items() if v["detectable"]]
+    classes = sorted({str(v["class"]) for v in per.values()})
+    return {
+        "advisories": len(per),
+        "detected": len(hit & set(per)),
+        "recall": _ratio(len(hit & set(per)), len(per)),
+        "detectable_advisories": len(det),
+        "detectable_recall": _ratio(len(hit & set(det)), len(det)),
+        "per_class": {
+            c: {
+                "advisories": sum(1 for v in per.values() if v["class"] == c),
+                "detected": sum(1 for v in per.values() if v["class"] == c and v["detected"]),
+            }
+            for c in classes
+        },
+        "per_advisory": per,
+    }
+
+
+def fix_detection(
+    tp: Sequence[tuple[Finding, Truth]],
+    vuln_findings: Sequence[Finding],
+    fix_findings: Sequence[Finding],
+) -> list[dict[str, Any]]:
+    """当たった指摘が修正コミットで消えたかを、同じ (対象, パス, ルール) の件数の減少で判定する。
+
+    行番号は修正で動くため行では比べない。件数が減らなければ「残存」（修正を認識できていない）。
+    """
+
+    def count(fs: Sequence[Finding], f: Finding) -> int:
+        return sum(1 for x in fs if (x.target, x.path, x.rule_id) == (f.target, f.path, f.rule_id))
+
+    out: list[dict[str, Any]] = []
+    seen: set[tuple[str, str, str]] = set()
+    for f, t in sorted(tp, key=lambda p: (p[0].target, p[0].path, p[0].rule_id, p[0].line)):
+        key = (f.target, f.path, f.rule_id)
+        if key in seen:
+            continue
+        seen.add(key)
+        before, after = count(vuln_findings, f), count(fix_findings, f)
+        out.append(
+            {
+                "target": f.target,
+                "advisory": t.advisory,
+                "path": f.path,
+                "rule_id": f.rule_id,
+                "vulnerable_count": before,
+                "fix_count": after,
+                "disappeared": after < before,
+            }
+        )
+    return out
+
+
+@dataclass(frozen=True)
+class TriageItem:
+    target: str
+    path: str
+    line: int
+    rule_id: str
+    verdict: str
+    reason: str = ""
+
+
+def load_triage(path: Path = REALCODE_TRIAGE) -> list[TriageItem]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    items = [
+        TriageItem(
+            target=e["target"],
+            path=e["path"],
+            line=int(e["line"]),
+            rule_id=e["rule_id"],
+            verdict=e["verdict"],
+            reason=e.get("reason", ""),
+        )
+        for e in data.get("items", [])
+    ]
+    bad = [i for i in items if i.verdict not in VERDICTS]
+    if bad:
+        raise ValueError(f"unknown verdict: {bad[0]}")
+    return items
+
+
+def apply_triage(findings: Sequence[Finding], items: Sequence[TriageItem]) -> dict[str, Any]:
+    """全指摘を人手判定と (target, path, line, rule_id) の完全一致で突き合わせる。
+
+    未判定の指摘（untriaged）と、指摘が無くなった判定（stale）は別に返す。未判定が残る場合、
+    適合率は計算しない（検査不能を合格にしない）。適合率は true-issue のみを正とする厳格値と、
+    acceptable（設計上許容）も正とする緩和値を出す。
+    """
+
+    index = {(i.target, i.path, i.line, i.rule_id): i for i in items}
+    keys = {(f.target, f.path, f.line, f.rule_id) for f in findings}
+    counts = {v: 0 for v in VERDICTS}
+    untriaged: list[Finding] = []
+    for f in findings:
+        item = index.get((f.target, f.path, f.line, f.rule_id))
+        if item is None:
+            untriaged.append(f)
+        else:
+            counts[item.verdict] += 1
+    stale = [i for k, i in index.items() if k not in keys]
+    total = len(findings)
+    complete = not untriaged
+    return {
+        "findings": total,
+        "counts": counts,
+        "untriaged": [asdict(f) for f in untriaged],
+        "stale": [asdict(i) for i in stale],
+        "precision_strict": _ratio(counts["true-issue"], total) if complete else None,
+        "precision_lenient": (
+            _ratio(counts["true-issue"] + counts["acceptable"], total) if complete else None
+        ),
+    }
+
+
+def count_lines(snap: Path, t: Target) -> dict[str, int]:
+    """書き出し内の採点範囲にある .py / .html の非空行数（指摘/KLOC の分母）。"""
+
+    out = {"py": 0, "html": 0}
+    for p in sorted(snap.rglob("*")):
+        if not p.is_file() or p.is_symlink():
+            continue
+        rel = p.relative_to(snap).as_posix()
+        ext = p.suffix.lstrip(".")
+        if ext not in out or not target_in_scope(t, rel):
+            continue
+        text = p.read_text(encoding="utf-8", errors="replace")
+        out[ext] += sum(1 for ln in text.splitlines() if ln.strip())
+    return out
 
 
 # --- 実行（ネットワーク・docker が必要） -------------------------------------------
@@ -382,6 +554,15 @@ def fetch_target(t: Target, workdir: Path) -> Path:
     return dest
 
 
+def ensure_commit(repo: Path, sha: str) -> None:
+    """修正コミット等を浅く取得する（書き出しは rev 指定なので checkout は不要）。"""
+
+    try:
+        _git(repo, "cat-file", "-e", f"{sha}^{{commit}}")
+    except subprocess.CalledProcessError:
+        _git(repo, "fetch", "--quiet", "--depth", "1", "origin", sha)
+
+
 def scan_target(
     t: Target,
     repo: Path,
@@ -392,7 +573,7 @@ def scan_target(
 ) -> tuple[list[Finding], dict[str, Any]]:
     sys.path.insert(0, str(ROOT / "apps" / "api" / "src"))
     from aegis_adapters.bandit import BanditScanner
-    from aegis_adapters.base import ScannerAdapter, ScanRequest
+    from aegis_adapters.base import ScannerAdapter, ScanRequest, UnsafeObservation
     from aegis_adapters.gitleaks import GitleaksScanner
     from aegis_adapters.semgrep import SemgrepScanner
     from aegis_api.snapshot import export_snapshot
@@ -402,7 +583,8 @@ def scan_target(
     info = export_snapshot(repo, rev, snap)
     # 採点範囲のファイルが書き出されなかった（上限超過等）まま採点すると、見逃しが
     # 「検出なし」に化ける。検査不能を合格にしないため、その場合は中止する。
-    dropped = [p for p, why in info.skipped if target_in_scope(t, p)]
+    # 設計上の除外（シンボリックリンク・検査器設定ファイル）は製品と同じく欠けに数えない。
+    dropped = [p for p, why in info.coverage_gaps if target_in_scope(t, p)]
     if dropped:
         raise SystemExit(f"{t.name}: {len(dropped)} in-scope files not exported: {dropped[:5]}")
     req = ScanRequest(snapshot_dir=snap, profile="python-static-v1", project_id=t.name)
@@ -410,6 +592,7 @@ def scan_target(
     meta: dict[str, Any] = {
         "files": len(info.files),
         "skipped": len(info.skipped),
+        "skipped_reasons": sorted({why for _, why in info.skipped}),
         "exported_rev": rev,
         "scanners": {},
     }
@@ -421,7 +604,14 @@ def scan_target(
     if with_bandit:
         scanners.append(BanditScanner())
     for scanner in scanners:
-        result = scanner.scan(req)
+        try:
+            result = scanner.scan(req)
+        except UnsafeObservation as exc:
+            # 製品のアダプターが契約検証で例外を投げた（製品では実行が失敗する）。指摘 0 件として
+            # 採点を続け、meta に記録して報告で明示する（その対象の正解は見逃しとして数える）。
+            meta["scanners"][scanner.name] = {"status": "crashed", "error": str(exc)}
+            print(f"!! {t.name}/{scanner.name}: adapter raised {type(exc).__name__}: {exc}")
+            continue
         meta["scanners"][scanner.name] = {
             "status": result.status.value,
             "version": result.version,
@@ -446,6 +636,7 @@ def scan_target(
                 )
             )
     meta["out_of_scope_findings"] = out_of_scope
+    meta["lines_in_scope"] = count_lines(snap, t)
     return findings, meta
 
 
@@ -453,7 +644,7 @@ def _fmt(v: object) -> str:
     return "-" if v is None else f"{v:.3f}" if isinstance(v, float) else str(v)
 
 
-def print_report(summary: dict[str, Any]) -> None:
+def print_report(summary: dict[str, Any], show_fp: bool = True) -> None:
     def row(name: str, m: dict[str, Any]) -> str:
         d = m["detectable"]
         return (
@@ -469,13 +660,24 @@ def print_report(summary: dict[str, Any]) -> None:
     print("\n-- per class")
     for name, m in summary["per_class"].items():
         print(row(name, m))
-    print("\n-- false positives")
-    for f in summary["false_positives"]:
-        print(f"  {f['target']}:{f['path']}:{f['line']} {f['cls']} ({f['rule_id']})")
+    if show_fp:
+        print("\n-- false positives")
+        for f in summary["false_positives"]:
+            print(f"  {f['target']}:{f['path']}:{f['line']} {f['cls']} ({f['rule_id']})")
     print("\n-- false negatives")
     for t in summary["false_negatives"]:
         flag = "D" if t["detectable"] else "L"
         print(f"  [{flag}] {t['target']}:{t['path']}:{t['line']} {t['cls']}")
+
+
+def _select(name: str) -> tuple[tuple[Target, ...], Path | None]:
+    if name == "heldout":
+        return load_targets(), HELDOUT_TRUTH
+    if name == "cve":
+        return load_targets(CVE_TARGETS), CVE_TRUTH
+    if name == "realcode":
+        return load_targets(REALCODE_TRIAGE), None
+    return TARGETS, GROUND_TRUTH
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -485,9 +687,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--clone-only", action="store_true", help="取得のみ（正解作成用）")
     ap.add_argument(
         "--set",
-        choices=("dev", "heldout"),
+        choices=("dev", "heldout", "cve", "realcode"),
         default="dev",
-        help="dev: ルール設計に使った 4 本（既定）、heldout: 保留データ",
+        help="dev: ルール設計に使った 4 本（既定）、heldout: 保留データ、cve: 実 CVE、"
+        "realcode: 意図的に脆弱でない実コード（誤検出の人手判定）",
+    )
+    ap.add_argument(
+        "--fix-check", action="store_true", help="cve のみ: 当たった指摘が修正コミットで消えるか"
     )
     ap.add_argument(
         "--with-bandit",
@@ -502,10 +708,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     args = ap.parse_args(argv)
     wrapper_flag = {"default": None, "on": True, "off": False}[args.wrapper_sinks]
-    if args.set == "heldout":
-        targets, truth_path = load_targets(), HELDOUT_TRUTH
-    else:
-        targets, truth_path = TARGETS, GROUND_TRUTH
+    targets, truth_path = _select(args.set)
+    if args.fix_check and args.set != "cve":
+        raise SystemExit("--fix-check requires --set cve")
 
     tmp: tempfile.TemporaryDirectory[str] | None = None
     if args.workdir is None:
@@ -536,8 +741,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 wrapper_sinks=wrapper_flag,
             )
             findings += f
-            target_meta[t.name] = meta | {"commit": t.commit}
-        truths = load_truth(truth_path)
+            target_meta[t.name] = meta | {"commit": t.commit, "findings_in_scope": len(f)}
+        truths = load_truth(truth_path) if truth_path is not None else []
         res = match(findings, truths)
         summary = summarize(res, [t.name for t in targets])
         summary["set"] = args.set
@@ -547,7 +752,48 @@ def main(argv: Sequence[str] | None = None) -> int:
         summary["targets"] = target_meta
         summary["ground_truth_items"] = len(truths)
         summary["findings_in_scope"] = len(findings)
-        print_report(summary)
+        if args.set == "realcode":
+            summary["triage"] = apply_triage(findings, load_triage())
+            summary["findings"] = [asdict(f) for f in findings]
+            print(json.dumps({k: v for k, v in summary["triage"].items()}, indent=1))
+        else:
+            print_report(summary, show_fp=args.set != "cve")
+        if args.set == "cve":
+            # 他の指摘は未ラベル（誤検出とは限らない）。FP としてではなく件数として出す。
+            summary["unlabeled_findings"] = summary.pop("false_positives")
+            summary["advisory_recall"] = advisory_recall(res)
+            ar = summary["advisory_recall"]
+            print(
+                f"\nadvisories detected {ar['detected']}/{ar['advisories']}"
+                f" (detectable {ar['detectable_recall']}); unlabeled findings"
+                f" {len(summary['unlabeled_findings'])}"
+            )
+        if args.fix_check:
+            fix_root = workdir / "snap-fix"
+            if fix_root.exists():
+                shutil.rmtree(fix_root)
+            fix_root.mkdir()
+            hit = {f.target for f, _ in res.tp}
+            fix_findings: list[Finding] = []
+            for t in targets:
+                if t.name not in hit or not t.fix_commit:
+                    continue
+                ensure_commit(repos[t.name], t.fix_commit)
+                ft = replace(t, commit=t.fix_commit)
+                f, _ = scan_target(
+                    ft,
+                    repos[t.name],
+                    fix_root,
+                    with_bandit=args.with_bandit,
+                    wrapper_sinks=wrapper_flag,
+                )
+                fix_findings += f
+            summary["fix_detection"] = fix_detection(res.tp, findings, fix_findings)
+            for row in summary["fix_detection"]:
+                print(
+                    f"  fix {row['target']}:{row['path']} {row['rule_id']}"
+                    f" {row['vulnerable_count']}->{row['fix_count']}"
+                )
         args.out.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     finally:
         if tmp is not None:
