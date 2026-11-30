@@ -26,7 +26,8 @@ class ScanRequest:
 
 @runtime_checkable
 class ScannerAdapter(Protocol):
-    name: str
+    @property
+    def name(self) -> str: ...
 
     def capabilities(self) -> frozenset[str]: ...
 

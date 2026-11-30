@@ -1,0 +1,262 @@
+"""差分の隔離適用と独立再検証ワーカー（AL-038 / ADR-013, FR11, T11）。
+
+流れ:
+1. 既定拒否の安全判定（VERIFY_REPAIR: ポリシー許可・静的コンテナ境界 VERIFIED・承認済み）。
+2. 承認済み差分本文を読み、承認時の patch_digest と照合（改ざん検出）。
+3. 承認時のコミットを「元」「候補」の 2 つの作業ディレクトリへ書き出す（対象は不変）。
+4. 候補にだけ差分を厳密適用（validate_patch → 文脈完全一致）。失敗なら repair=failed。
+5. 元・候補を別 run として同じ検査で検査。候補の結果は実リポジトリの指摘一覧に取り込まない。
+6. 固定テストは境界実測 VERIFIED かつ利用者受け入れ時だけ実行（それ以外 unknown）。
+7. AL-021 の verify() で判定し Verification を記録。作業ディレクトリは必ず削除。
+"""
+
+from __future__ import annotations
+
+import shutil
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+from sqlalchemy.orm import Session
+
+from aegis_adapters.base import ScannerAdapter, ScanRequest
+from aegis_core.applier import ApplyError, apply_patch
+from aegis_core.patching import PatchRejected
+from aegis_core.safety import BoundaryKind, BoundaryStatus, Operation, SafetyContext, evaluate
+from aegis_core.scanning import ScannerKind, ScannerResult
+from aegis_core.states import (
+    AuditOutcome,
+    RepairStatus,
+    RunStatus,
+    RunTrigger,
+    ScannerRunStatus,
+    Severity,
+)
+from aegis_core.verification import SideResult, TestOutcome, Verdict, VerificationInput
+
+from .db.audit import record_audit
+from .db.models import Finding, Project, Repair, Run, ScannerRun
+from .gitsafe import GitError
+from .policy import latest_policy, to_snapshot
+from .repairs import RepairError, load_patch_text, record_verification
+from .runs import create_run, transition
+from .snapshot import SnapshotError, export_snapshot
+from .test_runner import TestRunner, test_manifest_digest
+
+SEVERE = frozenset({Severity.HIGH, Severity.CRITICAL})
+
+
+@dataclass(frozen=True)
+class SideScan:
+    scan_succeeded: bool
+    severe_fingerprints: frozenset[str]
+
+
+def _scan_side(
+    db: Session,
+    *,
+    run: Run,
+    project_id: uuid.UUID,
+    root: Path,
+    scanners: Sequence[ScannerAdapter],
+    actor: str,
+    now: datetime,
+) -> SideScan:
+    """片側を検査する。結果は ScannerRun に記録するが、指摘一覧には取り込まない。"""
+
+    for dst in (RunStatus.POLICY_CHECK, RunStatus.RUNNING):
+        transition(db, run, dst, actor=actor, now=now)
+    results: list[ScannerResult] = []
+    for scanner in scanners:
+        try:
+            res = scanner.scan(
+                ScanRequest(snapshot_dir=root, profile="verify", project_id=str(project_id))
+            )
+        except Exception:  # 検査器の異常は「検査不能」として扱う（合格にしない）
+            res = ScannerResult(
+                scanner=getattr(scanner, "name", "unknown"),
+                kind=ScannerKind.STATIC,
+                version="unknown",
+                rule_namespace="aegis",
+                status=ScannerRunStatus.ERROR,
+                error_code="scanner_exception",
+            )
+        results.append(res)
+        db.add(
+            ScannerRun(
+                run_id=run.id,
+                scanner=res.scanner,
+                version=res.version,
+                rules_digest=res.rules_digest,
+                status=res.status.value,
+                duration_ms=res.duration_ms,
+            )
+        )
+    transition(db, run, RunStatus.NORMALIZING, actor=actor, now=now)
+    ok = bool(results) and all(r.status is ScannerRunStatus.SUCCESS for r in results)
+    transition(db, run, RunStatus.COMPLETED if ok else RunStatus.PARTIAL, actor=actor, now=now)
+    severe = frozenset(
+        o.fingerprint(str(project_id), r.rule_namespace)
+        for r in results
+        for o in r.observations
+        if o.severity in SEVERE
+    )
+    return SideScan(scan_succeeded=ok, severe_fingerprints=severe)
+
+
+def _fail_repair(db: Session, repair: Repair, *, code: str, actor: str, now: datetime) -> None:
+    repair.status = RepairStatus.FAILED.value
+    record_audit(
+        db,
+        actor=actor,
+        action="repair.apply",
+        entity_type="repair",
+        entity_id=str(repair.id),
+        outcome=AuditOutcome.ERROR,
+        at=now,
+        metadata={"reason": code},
+    )
+    db.commit()
+
+
+def run_repair_verification(
+    db: Session,
+    *,
+    repair_id: uuid.UUID,
+    artifacts_dir: Path,
+    work_dir: Path,
+    static_boundary: BoundaryStatus,
+    scanners: Sequence[ScannerAdapter],
+    test_runner: TestRunner,
+    actor: str,
+    now: datetime,
+) -> tuple[Repair, Verdict]:
+    repair = db.get(Repair, repair_id)
+    if repair is None:
+        raise RepairError("not_found", "repair not found")
+    if repair.status != RepairStatus.APPROVED.value:
+        raise RepairError("not_approved", "repair must be approved before verification")
+    finding = db.get(Finding, repair.finding_id)
+    project = db.get(Project, finding.project_id) if finding else None
+    if finding is None or project is None:
+        raise RepairError("not_found", "finding or project not found")
+    policy = latest_policy(db, project.id)
+
+    # 1. 既定拒否の安全判定
+    decision = evaluate(
+        Operation.VERIFY_REPAIR,
+        SafetyContext(
+            target_registered=project.registered_commit_sha is not None,
+            owner_attested=project.owner_attested_at is not None,
+            policy=to_snapshot(policy),
+            requested_profile=policy.allowed_profile if policy else None,
+            boundaries={BoundaryKind.STATIC_CONTAINER: static_boundary},
+            human_approved=True,
+            now=now,
+        ),
+    )
+    if not decision.allowed or policy is None:
+        reasons = [r.value for r in decision.reasons] or ["policy_missing"]
+        record_audit(
+            db,
+            actor=actor,
+            action="repair.verify",
+            entity_type="repair",
+            entity_id=str(repair.id),
+            outcome=AuditOutcome.DENIED,
+            at=now,
+            metadata={"reasons": list(reasons)},
+        )
+        db.commit()
+        raise RepairError("verify_not_allowed", ", ".join(reasons))
+
+    # 2. 承認済み差分（改ざん検出つき）
+    patch_text = load_patch_text(db, artifacts_dir, repair)
+
+    token = uuid.uuid4().hex[:12]
+    workspace = work_dir / f"verify-{repair.id}-{token}"  # 同時実行でも衝突しない
+    base_dir, cand_dir = workspace / "base", workspace / "candidate"
+    try:
+        # 3. 承認時のコミットを 2 つ書き出す（対象リポジトリは変更しない）
+        try:
+            export_snapshot(Path(project.root_ref), repair.base_sha, base_dir)
+            export_snapshot(Path(project.root_ref), repair.base_sha, cand_dir)
+        except (SnapshotError, GitError) as e:
+            _fail_repair(db, repair, code="snapshot_failed", actor=actor, now=now)
+            raise RepairError("snapshot_failed", "cannot export approved commit") from e
+        # 4. 候補にだけ差分を厳密適用
+        try:
+            apply_patch(cand_dir, patch_text)
+        except (ApplyError, PatchRejected) as e:
+            _fail_repair(db, repair, code=f"apply_failed:{e.code}", actor=actor, now=now)
+            raise RepairError("apply_failed", e.message) from e
+
+        # 5. 元・候補を別 run として検査
+        runs: dict[str, Run] = {}
+        for side in ("base", "cand"):
+            run, _ = create_run(
+                db,
+                project_id=project.id,
+                policy_id=policy.id,
+                commit_sha=repair.base_sha,
+                trigger=RunTrigger.MANUAL,
+                idempotency_key=f"verify-{repair.id}-{side}-{token}",
+                actor=actor,
+                now=now,
+            )
+            runs[side] = run
+        base_scan = _scan_side(
+            db,
+            run=runs["base"],
+            project_id=project.id,
+            root=base_dir,
+            scanners=scanners,
+            actor=actor,
+            now=now,
+        )
+        cand_scan = _scan_side(
+            db,
+            run=runs["cand"],
+            project_id=project.id,
+            root=cand_dir,
+            scanners=scanners,
+            actor=actor,
+            now=now,
+        )
+
+        # 6. 固定テスト（受け入れ時のみ実行。既定 unknown）
+        base_tests: TestOutcome = test_runner.run(base_dir)
+        cand_tests: TestOutcome = test_runner.run(cand_dir)
+
+        vin = VerificationInput(
+            baseline=SideResult(
+                base_scan.scan_succeeded,
+                base_tests,
+                test_manifest_digest(base_dir),
+                base_scan.severe_fingerprints,
+            ),
+            candidate=SideResult(
+                cand_scan.scan_succeeded,
+                cand_tests,
+                test_manifest_digest(cand_dir),
+                cand_scan.severe_fingerprints,
+            ),
+            target_fingerprint=finding.fingerprint,
+            patch_approved=True,
+        )
+        # 7. 判定と記録
+        repair, verdict = record_verification(
+            db,
+            repair,
+            baseline_run_id=runs["base"].id,
+            candidate_run_id=runs["cand"].id,
+            vin=vin,
+            actor=actor,
+            now=now,
+        )
+        db.commit()
+        return repair, verdict
+    finally:
+        shutil.rmtree(workspace, ignore_errors=True)

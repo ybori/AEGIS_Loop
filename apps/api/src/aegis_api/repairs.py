@@ -8,9 +8,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from datetime import datetime
 from decimal import Decimal
+from pathlib import Path
 
 from sqlalchemy.orm import Session
 
@@ -27,7 +29,7 @@ from aegis_core.states import AuditOutcome, FindingStatus, ModelRunStatus, Repai
 from aegis_core.verification import Verdict, VerificationInput, verify
 
 from .db.audit import record_audit
-from .db.models import Finding, ModelRun, Repair
+from .db.models import Artifact, Finding, ModelRun, Repair
 
 
 class RepairError(Exception):
@@ -157,8 +159,12 @@ def approve_patch(
     policy_digest: str,
     actor: str,
     now: datetime,
+    artifacts_dir: Path | None = None,
 ) -> Repair:
     """差分を検証し、承認を対象コミット・差分ハッシュ・ポリシー版に紐付ける（AL-020）。
+
+    artifacts_dir が与えられたら、承認した差分本文を成果物として保存し（AL-038）、
+    適用ワーカーが patch_digest と照合して使えるようにする。
 
     - 禁止パス・サイズ上限・テスト弱体化・リネーム/追加削除を拒否（validate_patch）。
     - 対象コミットが repair.base_sha と一致しなければ拒否（SHA 変更で失効）。
@@ -187,6 +193,8 @@ def approve_patch(
         db.commit()
         raise RepairError(e.code, e.message) from e
     repair.patch_digest = summary.digest
+    if artifacts_dir is not None:
+        repair.patch_artifact_id = store_patch_artifact(db, artifacts_dir, diff_text, now).id
     repair.status = RepairStatus.APPROVED.value
     db.add(
         Approval(
@@ -333,3 +341,52 @@ def record_publish(
         metadata={"branch": target_branch},
     )
     return repair
+
+
+PATCH_CONTENT_TYPE = "patch/unified-diff"
+
+
+def store_patch_artifact(
+    db: Session, artifacts_dir: Path, diff_text: str, now: datetime
+) -> Artifact:
+    """承認済み差分の本文を artifacts/patches/<sha256>.diff に保存し、Artifact 行を返す（AL-038）。
+
+    同一内容は同じファイル・同じ行を再利用する（sha256 一意）。
+    """
+
+    from sqlalchemy import select
+
+    data = diff_text.encode("utf-8")
+    sha = hashlib.sha256(data).hexdigest()
+    existing = db.scalar(select(Artifact).where(Artifact.sha256 == sha))
+    if existing is not None:
+        return existing
+    rel = f"patches/{sha}.diff"
+    target = artifacts_dir / rel
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(data)
+    art = Artifact(
+        sha256=sha, content_type=PATCH_CONTENT_TYPE, bytes=len(data), safe_path=rel, created_at=now
+    )
+    db.add(art)
+    db.flush()
+    return art
+
+
+def load_patch_text(db: Session, artifacts_dir: Path, repair: Repair) -> str:
+    """保存済みの承認差分を読み、承認時の patch_digest と一致することを確認して返す。"""
+
+    from aegis_core.patching import patch_digest
+
+    if repair.patch_artifact_id is None or repair.patch_digest is None:
+        raise RepairError("no_patch", "approved patch text is not stored")
+    art = db.get(Artifact, repair.patch_artifact_id)
+    if art is None:
+        raise RepairError("no_patch", "patch artifact missing")
+    data = (artifacts_dir / art.safe_path).read_bytes()
+    if hashlib.sha256(data).hexdigest() != art.sha256:
+        raise RepairError("patch_tampered", "stored patch does not match its sha256")
+    text = data.decode("utf-8")
+    if patch_digest(text) != repair.patch_digest:
+        raise RepairError("patch_tampered", "stored patch does not match the approved digest")
+    return text

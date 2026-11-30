@@ -10,9 +10,10 @@ from __future__ import annotations
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from aegis_adapters.base import ScannerAdapter
 from aegis_adapters.model import MockModel
 from aegis_core.verification import SideResult, TestOutcome, VerificationInput
 
@@ -29,6 +30,8 @@ from ..repairs import (
     record_verification,
     send_to_model,
 )
+from ..test_runner import select_test_runner
+from ..verify_worker import run_repair_verification
 
 router = APIRouter(prefix="/api/v1", tags=["repairs"])
 
@@ -162,6 +165,7 @@ def get_repair(repair_id: uuid.UUID, session: CurrentSession, db: DB) -> RepairO
 def approve_repair(
     repair_id: uuid.UUID,
     body: ApproveRequest,
+    request: Request,
     session: CurrentSession,
     db: DB,
     now: Now,
@@ -184,6 +188,7 @@ def approve_repair(
             policy_digest=pol.digest,
             actor=session.actor,
             now=now,
+            artifacts_dir=request.app.state.settings.artifacts_dir,
         )
     except RepairError as e:
         db.rollback()
@@ -257,6 +262,55 @@ def verify_repair(
         db.rollback()
         raise ApiError(422, e.code, e.message) from e
     db.commit()
+    return VerifyOut(
+        id=repair.id,
+        status=repair.status,
+        result=verdict.result.value,
+        reasons=[r.value for r in verdict.reasons],
+    )
+
+
+def _default_verify_scanners() -> list[ScannerAdapter]:
+    from aegis_adapters.gitleaks import GitleaksScanner
+    from aegis_adapters.semgrep import SemgrepScanner
+
+    return [SemgrepScanner(), GitleaksScanner()]
+
+
+@router.post("/repairs/{repair_id}/verify-run", status_code=200, response_model=VerifyOut)
+def run_verify_repair(
+    repair_id: uuid.UUID,
+    request: Request,
+    session: CurrentSession,
+    db: DB,
+    now: Now,
+) -> VerifyOut:
+    """承認済み差分を隔離コピーへ適用し、元と候補を独立に再検査して判定する（AL-038）。"""
+
+    state = request.app.state
+    settings = state.settings
+    scanners = state.verify_scanners or _default_verify_scanners()
+    runner = select_test_runner(
+        static_boundary=state.static_boundary,
+        accepted=settings.accept_container_test_boundary,
+        runner=getattr(state, "verify_test_runner", None),
+    )
+    try:
+        repair, verdict = run_repair_verification(
+            db,
+            repair_id=repair_id,
+            artifacts_dir=settings.artifacts_dir,
+            work_dir=settings.work_dir,
+            static_boundary=state.static_boundary,
+            scanners=scanners,
+            test_runner=runner,
+            actor=session.actor,
+            now=now,
+        )
+    except RepairError as e:
+        db.rollback()
+        status = {"not_found": 404, "verify_not_allowed": 403, "not_approved": 409}.get(e.code, 422)
+        raise ApiError(status, e.code, e.message) from e
     return VerifyOut(
         id=repair.id,
         status=repair.status,

@@ -75,6 +75,8 @@ def create_app(
     app.state.static_boundary = (
         static_boundary if static_boundary is not None else measure_static_boundary(settings)
     )
+    # 再検証ワーカー（AL-038）で使う検査器。既定は静的の Semgrep + Gitleaks（隔離コンテナ）。
+    app.state.verify_scanners = None  # None のとき verify_worker 側で既定を組み立てる
     install_log_redaction()
     install_error_handlers(app)
     install_security_middleware(app, settings)
