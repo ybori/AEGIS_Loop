@@ -14,6 +14,7 @@ from aegis_api.db.engine import make_engine, make_session_factory
 from aegis_api.db.migrate import upgrade
 from aegis_api.main import create_app
 from aegis_api.settings import Settings
+from aegis_core.safety import BoundaryStatus
 
 BASE_URL = "http://127.0.0.1:8765"
 ORIGIN = "http://127.0.0.1:3000"
@@ -55,7 +56,11 @@ class Harness:
         return h
 
 
-def make_harness(tmp_path: Path, **settings_kw: object) -> Iterator[Harness]:
+def make_harness(
+    tmp_path: Path,
+    static_boundary: BoundaryStatus | None = None,
+    **settings_kw: object,
+) -> Iterator[Harness]:
     settings = Settings(data_dir=tmp_path / "data", **settings_kw)  # type: ignore[arg-type]
     settings.data_dir.mkdir(parents=True)
     upgrade(settings.db_path)
@@ -65,7 +70,9 @@ def make_harness(tmp_path: Path, **settings_kw: object) -> Iterator[Harness]:
         secret = set_login_secret(db, clock())
         db.commit()
     engine.dispose()
-    app = create_app(settings, clock=clock)
+    if static_boundary is None and settings.accept_container_test_boundary:
+        static_boundary = BoundaryStatus.VERIFIED
+    app = create_app(settings, clock=clock, static_boundary=static_boundary)
     with TestClient(app, base_url=BASE_URL, client=("127.0.0.1", 50000)) as client:
         yield Harness(settings, clock, secret, client)
     app.state.engine.dispose()

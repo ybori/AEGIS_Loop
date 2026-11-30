@@ -155,7 +155,9 @@ def preflight(
         owner_attested=project.owner_attested_at is not None,
         policy=to_snapshot(policy),
         requested_profile=body.profile,
-        boundaries=current_boundaries(request.app.state.settings),
+        boundaries=current_boundaries(
+            request.app.state.settings, request.app.state.static_boundary
+        ),
         human_approved=False,
         now=now,
     )

@@ -13,6 +13,7 @@ from aegis_api.db.models import Run
 from aegis_api.main import create_app
 from aegis_api.runs import reap_orphans, transition
 from aegis_core.runmachine import InvalidTransition
+from aegis_core.safety import BoundaryStatus
 from aegis_core.states import RunStatus
 from tests.api_support import FakeClock, Harness, make_harness
 from tests.repo_support import make_repo
@@ -144,7 +145,7 @@ def test_t24_reap_orphans_on_restart(h: Harness, allowed: Path) -> None:
     engine.dispose()
     # 再起動（新しい app 生成で reap される）
     clock2 = FakeClock(h.clock.now + timedelta(minutes=1))
-    app2 = create_app(h.settings, clock=clock2)
+    app2 = create_app(h.settings, clock=clock2, static_boundary=BoundaryStatus.VERIFIED)
     try:
         with sqlite3.connect(h.settings.db_path) as con:
             status, err = con.execute(

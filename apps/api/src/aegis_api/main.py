@@ -14,6 +14,9 @@ from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from fastapi import FastAPI
 
+from aegis_core.safety import BoundaryStatus
+
+from .boundaries import measure_static_boundary
 from .clock import Clock, utc_now
 from .db.engine import make_engine, make_session_factory
 from .db.migrate import alembic_config
@@ -42,7 +45,11 @@ def _ensure_migrated(settings: Settings) -> None:
         raise NotMigratedError(f"database revision {current} != {head}: run `aegis init`")
 
 
-def create_app(settings: Settings, clock: Clock = utc_now) -> FastAPI:
+def create_app(
+    settings: Settings,
+    clock: Clock = utc_now,
+    static_boundary: BoundaryStatus | None = None,
+) -> FastAPI:
     _ensure_migrated(settings)
     app = FastAPI(title="AEGIS Loop", docs_url=None, redoc_url=None, openapi_url=None)
     engine = make_engine(settings.db_path)
@@ -51,6 +58,9 @@ def create_app(settings: Settings, clock: Clock = utc_now) -> FastAPI:
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
     app.state.login_failures = deque[datetime]()
+    app.state.static_boundary = (
+        static_boundary if static_boundary is not None else measure_static_boundary(settings)
+    )
     install_error_handlers(app)
     install_security_middleware(app, settings)
     _reap_orphans_on_start(app)
