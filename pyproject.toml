@@ -30,6 +30,7 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]
+"scripts/**" = ["S603", "S607", "BLE001"]
 "apps/api/src/aegis_api/migrations/versions/**" = ["E501"]
 
 [tool.mypy]

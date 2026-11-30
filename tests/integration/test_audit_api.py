@@ -21,9 +21,15 @@ def h(tmp_path: Path) -> Iterator[Harness]:
 def test_audit_lists_events(h: Harness) -> None:
     csrf = h.login()
     make_repo(h.settings.allowed_roots[0] / "app")
-    h.client.post("/api/v1/projects",
-                  json={"name": "s", "local_root_ref": str(h.settings.allowed_roots[0] / "app"),
-                        "owner_attestation": True}, headers=h.write_headers(csrf))
+    h.client.post(
+        "/api/v1/projects",
+        json={
+            "name": "s",
+            "local_root_ref": str(h.settings.allowed_roots[0] / "app"),
+            "owner_attestation": True,
+        },
+        headers=h.write_headers(csrf),
+    )
     data = h.client.get("/api/v1/audit").json()
     actions = {e["action"] for e in data["items"]}
     assert "auth.login" in actions and "project.create" in actions
