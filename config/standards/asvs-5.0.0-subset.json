@@ -1,0 +1,15 @@
+{
+  "standard": "OWASP ASVS",
+  "version": "5.0.0",
+  "note": "代表的なサブセット。適合は主張しない（FR16）。未対応は未検査のまま表示する。",
+  "controls": [
+    {"id": "V5.1.3", "title": "全入力の検証", "maps_categories": ["input"]},
+    {"id": "V5.3.4", "title": "SQL/コマンドインジェクション対策", "maps_categories": ["input"]},
+    {"id": "V6.2.1", "title": "秘密情報をコードに置かない", "maps_categories": ["secrets"]},
+    {"id": "V1.14.2", "title": "既知脆弱性のある依存を使わない", "maps_categories": ["components"]},
+    {"id": "V14.1.1", "title": "安全な既定設定", "maps_categories": ["config"]},
+    {"id": "V7.4.1", "title": "エラーで内部情報を露出しない", "maps_categories": ["exposure"]},
+    {"id": "V9.1.1", "title": "通信の暗号化", "maps_categories": ["transport"]},
+    {"id": "V2.1.1", "title": "認証の強度", "maps_categories": ["access"]}
+  ]
+}
