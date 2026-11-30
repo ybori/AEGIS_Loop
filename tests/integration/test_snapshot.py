@@ -99,3 +99,19 @@ def test_snapshot_readable_by_scanner_user_under_strict_umask(tmp_path: Path) ->
             assert mode == 0o755, p
         else:
             assert mode & 0o444 == 0o444, p
+
+
+def test_coverage_gaps_exclude_only_by_design_skips(tmp_path: Path) -> None:
+    from aegis_api.snapshot import SnapshotInfo
+
+    info = SnapshotInfo(commit_sha="a" * 40, root=tmp_path)
+    info.skipped += [("l", "symlink"), (".semgrepignore", "scanner_control_file")]
+    assert info.coverage_gaps == []
+    info.skipped += [("big.bin", "file too large"), ("x", "snapshot size limit")]
+    info.skipped += [("vendor/sub", "submodule"), ("..", "unsafe path")]
+    assert [r for _, r in info.coverage_gaps] == [
+        "file too large",
+        "snapshot size limit",
+        "submodule",
+        "unsafe path",
+    ]

@@ -222,8 +222,8 @@ def run_repair_verification(
     try:
         # 3. 承認時のコミットを 2 つ書き出す（対象リポジトリは変更しない）
         try:
-            export_snapshot(Path(project.root_ref), repair.base_sha, base_dir)
-            export_snapshot(Path(project.root_ref), repair.base_sha, cand_dir)
+            base_info = export_snapshot(Path(project.root_ref), repair.base_sha, base_dir)
+            cand_info = export_snapshot(Path(project.root_ref), repair.base_sha, cand_dir)
         except (SnapshotError, GitError) as e:
             _fail_repair(db, repair, code="snapshot_failed", actor=actor, now=now)
             raise RepairError("snapshot_failed", "cannot export approved commit") from e
@@ -296,14 +296,14 @@ def run_repair_verification(
 
         vin = VerificationInput(
             baseline=SideResult(
-                base_scan.scan_succeeded,
+                base_scan.scan_succeeded and not base_info.coverage_gaps,
                 base_tests,
                 test_manifest_digest(base_dir),
                 base_scan.severe_fingerprints,
                 base_scan.all_fingerprints,
             ),
             candidate=SideResult(
-                cand_scan.scan_succeeded,
+                cand_scan.scan_succeeded and not cand_info.coverage_gaps,
                 cand_tests,
                 test_manifest_digest(cand_dir),
                 cand_scan.severe_fingerprints,

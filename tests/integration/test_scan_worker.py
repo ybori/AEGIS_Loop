@@ -503,3 +503,14 @@ def test_cli_worker_unverified_boundary_blocks(ctx: Ctx, monkeypatch: pytest.Mon
     assert cli.main(["--data-dir", str(ctx.h.settings.data_dir), "worker", "--once"]) == 0
     assert ctx.get(run_id).status == RunStatus.BLOCKED.value
     assert scanner.seen == []
+
+
+def test_truncated_snapshot_is_not_completed(ctx: Ctx, monkeypatch: pytest.MonkeyPatch) -> None:
+    """保留データのベンチマークで判明: 上限超過で書き出せないファイルがあるのに success だった。"""
+    from aegis_api import snapshot
+
+    monkeypatch.setattr(snapshot, "MAX_TOTAL_BYTES", 1)  # 1 バイト超で以降のファイルを除外
+    run_id = ctx.start()
+    run = ctx.execute(run_id, [ContentScanner()])
+    assert run.status == RunStatus.PARTIAL.value
+    assert run.error_code == "snapshot_incomplete"

@@ -296,7 +296,7 @@ def _run_claimed(
         # 3. 承認コミットの書き出し（対象リポジトリは変更しない）
         snap = workspace / "snapshot"
         try:
-            export_snapshot(Path(project.root_ref), run.commit_sha, snap)
+            snap_info = export_snapshot(Path(project.root_ref), run.commit_sha, snap)
         except (SnapshotError, GitError, OSError):
             _advance(db, run, RunStatus.FAILED, actor=actor, now=now, error_code="snapshot_failed")
             return
@@ -307,6 +307,9 @@ def _run_claimed(
         # 5. 取り込みと終端化（同一トランザクション。停止されていたら取り込みも破棄）
         ingested = _ingest_all(db, run, results, now=now)
         final, code = _final_status(ingested)
+        if snap_info.coverage_gaps and final is RunStatus.COMPLETED:
+            # 書き出せなかったファイルがある＝未検査の範囲がある。完了扱いにしない
+            final, code = RunStatus.PARTIAL, "snapshot_incomplete"
         _advance(db, run, final, actor=actor, now=now, error_code=code)
     finally:
         shutil.rmtree(workspace, ignore_errors=True)

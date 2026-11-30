@@ -42,6 +42,10 @@ class SnapshotError(RuntimeError):
     pass
 
 
+# 設計上意図して書き出さないもの（検査範囲の欠けではない）。それ以外の除外は「未検査」。
+BY_DESIGN_SKIPS = frozenset({"symlink", "scanner_control_file"})
+
+
 @dataclass
 class SnapshotInfo:
     commit_sha: str
@@ -49,6 +53,16 @@ class SnapshotInfo:
     files: list[str] = field(default_factory=list)
     skipped: list[tuple[str, str]] = field(default_factory=list)  # (path, reason)
     total_bytes: int = 0
+
+    @property
+    def coverage_gaps(self) -> list[tuple[str, str]]:
+        """検査対象から漏れたファイル（上限超過・不正パス・submodule 等）。空なら欠けなし。
+
+        保留データのベンチマークで、上限超過のファイルを黙って除外したまま検査が成功扱いに
+        なっていたことが判明した（11,403 件中 771 件だけ検査して指摘 0 件の success）。
+        """
+
+        return [(p, r) for p, r in self.skipped if r not in BY_DESIGN_SKIPS]
 
 
 def _parse_ls_tree(raw: bytes) -> list[tuple[str, str, str, str]]:

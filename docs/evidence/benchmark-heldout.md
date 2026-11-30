@@ -58,6 +58,8 @@ skf-labs では 11,403 ファイル中 771 件しか書き出されず（10,629 
 **製品への含意（本タスクでは未修正）**: `scan_worker.py` は `export_snapshot` の戻り値（`skipped`）を見ていないため、
 大きなリポジトリでは一部のファイルだけを検査したまま実行が成功扱いになりうる。「検査不能を合格にしない」に反する可能性があり、別 Issue として扱う必要がある。
 
+**その後の修正（同日）**: `SnapshotInfo.coverage_gaps`（シンボリックリンクと検査器設定ファイル以外の除外）を追加し、`scan_worker` は欠けがあれば completed にせず partial（`snapshot_incomplete`）、`verify_worker` は検査未完了として verified にしないよう修正した。回帰テスト（`test_truncated_snapshot_is_not_completed`、`test_truncated_snapshot_is_never_verified`、`test_coverage_gaps_exclude_only_by_design_skips`）は修正を外すと失敗することを確認。
+
 ## 3. 結果（凍結した正解に対する値）
 
 ### 全体

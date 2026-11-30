@@ -374,3 +374,17 @@ def test_line_shift_does_not_create_new_severe(tmp_path: Path) -> None:
         body = _verify(c).json()
         assert "new_severe_findings" not in body["reasons"], body
         assert body["result"] == "pass" and body["status"] == "verified"
+
+
+def test_truncated_snapshot_is_never_verified(ctx: Ctx, monkeypatch: pytest.MonkeyPatch) -> None:
+    """書き出せないファイルがある＝未検査の範囲がある。正しい修正でも verified にしない。"""
+    from aegis_api import snapshot
+
+    _approve(ctx, FIX)
+    # 修正対象（app/tasks.py）は書き出せるが、後続のファイル（tests/ 等）が漏れる上限
+    monkeypatch.setattr(snapshot, "MAX_TOTAL_BYTES", len(SOURCE.encode()))
+    r = _verify(ctx)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["status"] != "verified"
+    assert "scan_incomplete" in body["reasons"]
