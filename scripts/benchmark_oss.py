@@ -14,14 +14,21 @@
 範囲外の指摘は数えず件数だけ報告する。
 同じ正解に 2 件目以降が当たった指摘は「重複」として FP に数えない。
 
+保留データ（--set heldout）: ルール設計に使っていない対象を config/benchmark/heldout-targets.json、
+正解を config/benchmark/ground-truth-heldout.json から読む。照合・指標は同じ。対象ごとに
+include（パス接頭辞。空なら全体）と、全対象共通の exclude_dir_names（同梱の静的資産）を
+採点範囲に加える。
+
 使い方:
-    uv run python scripts/benchmark_oss.py --out /tmp/bench.json [--workdir DIR] [--clone-only]
+    uv run python scripts/benchmark_oss.py --out /tmp/bench.json [--set dev|heldout]
+        [--workdir DIR] [--clone-only]
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -33,6 +40,8 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 GROUND_TRUTH = ROOT / "config" / "benchmark" / "ground-truth.json"
+HELDOUT_TARGETS = ROOT / "config" / "benchmark" / "heldout-targets.json"
+HELDOUT_TRUTH = ROOT / "config" / "benchmark" / "ground-truth-heldout.json"
 LINE_TOLERANCE = 3
 
 
@@ -41,6 +50,8 @@ class Target:
     name: str
     url: str
     commit: str
+    include: tuple[str, ...] = ()
+    exclude_dirs: tuple[str, ...] = ()
 
 
 TARGETS: tuple[Target, ...] = (
@@ -103,6 +114,31 @@ def in_scope(path: str) -> bool:
         return False
     name = parts[-1]
     return not (name.endswith(".js") or name.startswith("test_") or name == "tests.py")
+
+
+def target_in_scope(t: Target, path: str) -> bool:
+    """in_scope に、対象ごとの include 接頭辞と除外ディレクトリ名を加えた採点範囲。"""
+
+    if not in_scope(path):
+        return False
+    if t.include and not any(path.startswith(prefix) for prefix in t.include):
+        return False
+    return not any(p in t.exclude_dirs for p in path.split("/")[:-1])
+
+
+def load_targets(path: Path = HELDOUT_TARGETS) -> tuple[Target, ...]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    exclude = tuple(str(x) for x in data.get("exclude_dir_names", []))
+    return tuple(
+        Target(
+            name=e["name"],
+            url=e["url"],
+            commit=e["commit"],
+            include=tuple(str(x) for x in e.get("include", [])),
+            exclude_dirs=exclude,
+        )
+        for e in data["targets"]
+    )
 
 
 @dataclass(frozen=True)
@@ -218,6 +254,7 @@ def summarize(res: MatchResult, targets: Iterable[str]) -> dict[str, Any]:
         "overall": metrics(res),
         "per_target": {name: metrics(_subset(res, "target", name)) for name in targets},
         "per_class": {c: metrics(_subset(res, "cls", c)) for c in classes},
+        "true_positives": [{"finding": asdict(f), "truth": asdict(t)} for f, t in res.tp],
         "false_positives": [asdict(f) for f in res.fp],
         "false_negatives": [asdict(t) for t in res.fn],
         "duplicates": [{"finding": asdict(f), "truth": asdict(t)} for f, t in res.duplicates],
@@ -242,11 +279,47 @@ def load_truth(path: Path = GROUND_TRUTH) -> list[Truth]:
 # --- 実行（ネットワーク・docker が必要） -------------------------------------------
 
 
-def _git(cwd: Path, *args: str) -> str:
+def _git(cwd: Path, *args: str, env: dict[str, str] | None = None, stdin: str = "") -> str:
     proc = subprocess.run(
-        ["git", *args], cwd=cwd, capture_output=True, text=True, check=True, timeout=600
+        ["git", *args],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=600,
+        env=None if env is None else os.environ | env,
+        input=stdin,
     )
     return proc.stdout.strip()
+
+
+# 部分集合コミットを決定的にするための固定の作者・日時（内容は固定コミットの blob そのもの）。
+_SUBSET_ENV = {
+    "GIT_AUTHOR_NAME": "aegis-benchmark",
+    "GIT_AUTHOR_EMAIL": "benchmark@invalid",
+    "GIT_AUTHOR_DATE": "2000-01-01T00:00:00Z",
+    "GIT_COMMITTER_NAME": "aegis-benchmark",
+    "GIT_COMMITTER_EMAIL": "benchmark@invalid",
+    "GIT_COMMITTER_DATE": "2000-01-01T00:00:00Z",
+}
+
+
+def subset_commit(t: Target, repo: Path) -> str:
+    """include 接頭辞のファイルだけを含むコミットを同じリポジトリ内に作り、その SHA を返す。
+
+    大きなモノレポ（skf-labs）は製品の書き出し上限（総バイト数）に達して採点対象のファイルが
+    書き出されないため、採点範囲だけを書き出せるようにする。blob は固定コミットのものを
+    そのまま使い（ls-tree → update-index）、作業ツリーは変更しない。
+    """
+
+    listing = _git(repo, "ls-tree", "-r", t.commit, "--", *t.include)
+    if not listing:
+        raise SystemExit(f"{t.name}: include paths not found at {t.commit}")
+    env = _SUBSET_ENV | {"GIT_INDEX_FILE": str(repo / ".git" / "aegis-bench-subset.index")}
+    _git(repo, "read-tree", "--empty", env=env)
+    _git(repo, "update-index", "--index-info", env=env, stdin=listing + "\n")
+    tree = _git(repo, "write-tree", env=env)
+    return _git(repo, "commit-tree", tree, "-m", f"subset of {t.commit}", env=env)
 
 
 def fetch_target(t: Target, workdir: Path) -> Path:
@@ -273,10 +346,21 @@ def scan_target(t: Target, repo: Path, snap_root: Path) -> tuple[list[Finding], 
     from aegis_api.snapshot import export_snapshot
 
     snap = snap_root / t.name
-    info = export_snapshot(repo, t.commit, snap)
+    rev = subset_commit(t, repo) if t.include else t.commit
+    info = export_snapshot(repo, rev, snap)
+    # 採点範囲のファイルが書き出されなかった（上限超過等）まま採点すると、見逃しが
+    # 「検出なし」に化ける。検査不能を合格にしないため、その場合は中止する。
+    dropped = [p for p, why in info.skipped if target_in_scope(t, p)]
+    if dropped:
+        raise SystemExit(f"{t.name}: {len(dropped)} in-scope files not exported: {dropped[:5]}")
     req = ScanRequest(snapshot_dir=snap, profile="python-static-v1", project_id=t.name)
     findings: list[Finding] = []
-    meta: dict[str, Any] = {"files": len(info.files), "scanners": {}}
+    meta: dict[str, Any] = {
+        "files": len(info.files),
+        "skipped": len(info.skipped),
+        "exported_rev": rev,
+        "scanners": {},
+    }
     out_of_scope = 0
     for scanner in (SemgrepScanner(), GitleaksScanner()):
         result = scanner.scan(req)
@@ -289,7 +373,7 @@ def scan_target(t: Target, repo: Path, snap_root: Path) -> tuple[list[Finding], 
         if result.status.value not in ("success", "partial"):
             raise SystemExit(f"{t.name}/{scanner.name}: scan failed ({result.error_code})")
         for o in result.observations:
-            if not in_scope(o.relative_path):
+            if not target_in_scope(t, o.relative_path):
                 out_of_scope += 1
                 continue
             findings.append(
@@ -340,7 +424,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--out", type=Path, required=True, help="結果 JSON の書き出し先")
     ap.add_argument("--workdir", type=Path, help="取得先（既定: 一時ディレクトリ、終了時に削除）")
     ap.add_argument("--clone-only", action="store_true", help="取得のみ（正解作成用）")
+    ap.add_argument(
+        "--set",
+        choices=("dev", "heldout"),
+        default="dev",
+        help="dev: ルール設計に使った 4 本（既定）、heldout: 保留データ",
+    )
     args = ap.parse_args(argv)
+    if args.set == "heldout":
+        targets, truth_path = load_targets(), HELDOUT_TRUTH
+    else:
+        targets, truth_path = TARGETS, GROUND_TRUTH
 
     tmp: tempfile.TemporaryDirectory[str] | None = None
     if args.workdir is None:
@@ -352,7 +446,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if ROOT in workdir.parents or workdir == ROOT:
         raise SystemExit("workdir must be outside the repository")
     try:
-        repos = {t.name: fetch_target(t, workdir / "src") for t in TARGETS}
+        repos = {t.name: fetch_target(t, workdir / "src") for t in targets}
         if args.clone_only:
             print(json.dumps({k: str(v) for k, v in repos.items()}, indent=2))
             return 0
@@ -362,13 +456,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         snap_root.mkdir()
         findings: list[Finding] = []
         target_meta: dict[str, Any] = {}
-        for t in TARGETS:
+        for t in targets:
             f, meta = scan_target(t, repos[t.name], snap_root)
             findings += f
             target_meta[t.name] = meta | {"commit": t.commit}
-        truths = load_truth()
+        truths = load_truth(truth_path)
         res = match(findings, truths)
-        summary = summarize(res, [t.name for t in TARGETS])
+        summary = summarize(res, [t.name for t in targets])
+        summary["set"] = args.set
         summary["line_tolerance"] = LINE_TOLERANCE
         summary["targets"] = target_meta
         summary["ground_truth_items"] = len(truths)

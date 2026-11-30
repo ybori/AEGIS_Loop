@@ -128,3 +128,26 @@ def test_ground_truth_file_is_well_formed() -> None:
         assert isinstance(item["detectable"], bool) and item["line"] > 0
         assert B.in_scope(item["path"])
     assert len(B.load_truth()) == len(data["items"])
+
+
+def test_target_scope_include_and_excluded_dirs() -> None:
+    t = B.Target("s", "u", "c", include=("python/LFI/",), exclude_dirs=("static",))
+    assert B.target_in_scope(t, "python/LFI/LFI.py")
+    assert not B.target_in_scope(t, "python/CMD/CMD.py")  # include 外
+    assert not B.target_in_scope(t, "python/LFI/static/css/x.css")  # 同梱の静的資産
+    assert not B.target_in_scope(t, "python/LFI/tests/test_a.py")  # 共通の除外は維持
+    assert B.target_in_scope(B.Target("a", "u", "c"), "any/file.py")  # include 空 = 全体
+
+
+def test_heldout_files_are_well_formed_and_disjoint_from_dev() -> None:
+    targets = B.load_targets()
+    by_name = {t.name: t for t in targets}
+    assert not set(by_name) & {t.name for t in B.TARGETS}
+    assert not {t.url for t in targets} & {t.url for t in B.TARGETS}
+    data = json.loads(B.HELDOUT_TRUTH.read_text(encoding="utf-8"))
+    for item in data["items"]:
+        t = by_name[item["target"]]
+        assert item["commit"] == t.commit
+        assert isinstance(item["detectable"], bool) and item["line"] > 0
+        assert B.target_in_scope(t, item["path"])
+    assert len(B.load_truth(B.HELDOUT_TRUTH)) == len(data["items"])
