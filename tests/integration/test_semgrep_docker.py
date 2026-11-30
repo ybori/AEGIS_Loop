@@ -71,3 +71,41 @@ def test_real_semgrep_reports_expected_findings(repo_root: Path) -> None:
     # extra.lines 由来のコード片が safe_summary に入っていないこと
     for obs in result.observations:
         assert "yaml.load" not in obs.safe_summary or obs.safe_summary.startswith("yaml.load used")
+
+
+# PyGoat 検証（2026-11-30）で判明した検出漏れの回帰。
+# 行番号は fixtures/semgrep-cases/app/positive.py。
+EXPECTED_CASES = {
+    ("aegis.python.subprocess-shell-true", 11),
+    ("aegis.python.subprocess-shell-true", 12),
+    ("aegis.python.subprocess-shell-true", 13),
+    ("aegis.python.yaml-unsafe-load", 14),
+    ("aegis.python.yaml-unsafe-load", 15),
+    ("aegis.python.yaml-unsafe-load", 16),
+    ("aegis.python.pickle-load", 17),
+    ("aegis.python.eval-dynamic", 18),
+    ("aegis.python.eval-dynamic", 19),
+    ("aegis.python.yaml-unsafe-load", 20),
+}
+
+
+@docker
+def test_rule_cases_detected_without_false_positives(repo_root: Path) -> None:
+    present = (
+        subprocess.run(  # noqa: S603
+            [str(DOCKER), "image", "inspect", IMAGE_PIN.image_ref],
+            capture_output=True,
+            timeout=30,
+            check=False,
+        ).returncode
+        == 0
+    )
+    if not present:
+        pytest.skip("semgrep image unavailable")
+    snapshot = repo_root / "fixtures" / "semgrep-cases"
+    request = ScanRequest(snapshot_dir=snapshot, profile="python-static-v1", project_id="p")
+    result = SemgrepScanner(DockerRunner()).scan(request)
+    assert result.status is ScannerRunStatus.SUCCESS
+    got = {(o.rule_id, o.line) for o in result.observations if o.relative_path == "app/positive.py"}
+    assert got == EXPECTED_CASES
+    assert not [o for o in result.observations if o.relative_path == "app/negative.py"]

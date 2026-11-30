@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import shutil
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -22,10 +22,10 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from aegis_adapters.base import ScannerAdapter, ScanRequest
-from aegis_core.applier import ApplyError, apply_patch
+from aegis_core.applier import ApplyError, LineMap, apply_patch, line_maps
 from aegis_core.patching import PatchRejected
 from aegis_core.safety import BoundaryKind, BoundaryStatus, Operation, SafetyContext, evaluate
-from aegis_core.scanning import ScannerKind, ScannerResult
+from aegis_core.scanning import Observation, ScannerKind, ScannerResult, fingerprint
 from aegis_core.states import (
     AuditOutcome,
     RepairStatus,
@@ -52,6 +52,27 @@ SEVERE = frozenset({Severity.HIGH, Severity.CRITICAL})
 class SideScan:
     scan_succeeded: bool
     severe_fingerprints: frozenset[str]
+    all_fingerprints: frozenset[str]
+
+
+def _side_fingerprint(
+    project_id: uuid.UUID, namespace: str, o: Observation, maps: Mapping[str, LineMap]
+) -> str:
+    """候補側は差分の行対応で元の行番号へ戻してから指紋を作る。
+
+    行が増減しただけで既存の指摘が「新規」に見える誤判定を防ぐ。差分で追加された行の
+    指摘は元に存在し得ないため、元の指紋と一致しない専用の名前空間で指紋を作る。
+    """
+
+    lm = maps.get(o.relative_path)
+    if lm is None or o.line is None:
+        return o.fingerprint(str(project_id), namespace)
+    old = lm.to_old(o.line)
+    if old is None:
+        return fingerprint(
+            str(project_id), namespace + "#added", o.rule_id, o.relative_path, o.line
+        )
+    return fingerprint(str(project_id), namespace, o.rule_id, o.relative_path, old)
 
 
 def _scan_side(
@@ -63,6 +84,7 @@ def _scan_side(
     scanners: Sequence[ScannerAdapter],
     actor: str,
     now: datetime,
+    line_map: Mapping[str, LineMap] | None = None,
 ) -> SideScan:
     """片側を検査する。結果は ScannerRun に記録するが、指摘一覧には取り込まない。"""
 
@@ -97,13 +119,17 @@ def _scan_side(
     transition(db, run, RunStatus.NORMALIZING, actor=actor, now=now)
     ok = bool(results) and all(r.status is ScannerRunStatus.SUCCESS for r in results)
     transition(db, run, RunStatus.COMPLETED if ok else RunStatus.PARTIAL, actor=actor, now=now)
-    severe = frozenset(
-        o.fingerprint(str(project_id), r.rule_namespace)
+    maps = line_map or {}
+    pairs = [
+        (_side_fingerprint(project_id, r.rule_namespace, o, maps), o.severity)
         for r in results
         for o in r.observations
-        if o.severity in SEVERE
+    ]
+    return SideScan(
+        scan_succeeded=ok,
+        severe_fingerprints=frozenset(fp for fp, sev in pairs if sev in SEVERE),
+        all_fingerprints=frozenset(fp for fp, _ in pairs),
     )
-    return SideScan(scan_succeeded=ok, severe_fingerprints=severe)
 
 
 def _fail_repair(db: Session, repair: Repair, *, code: str, actor: str, now: datetime) -> None:
@@ -224,6 +250,7 @@ def run_repair_verification(
             scanners=scanners,
             actor=actor,
             now=now,
+            line_map=line_maps(patch_text),
         )
 
         # 6. 固定テスト（受け入れ時のみ実行。既定 unknown）
@@ -236,12 +263,14 @@ def run_repair_verification(
                 base_tests,
                 test_manifest_digest(base_dir),
                 base_scan.severe_fingerprints,
+                base_scan.all_fingerprints,
             ),
             candidate=SideResult(
                 cand_scan.scan_succeeded,
                 cand_tests,
                 test_manifest_digest(cand_dir),
                 cand_scan.severe_fingerprints,
+                cand_scan.all_fingerprints,
             ),
             target_fingerprint=finding.fingerprint,
             patch_approved=True,

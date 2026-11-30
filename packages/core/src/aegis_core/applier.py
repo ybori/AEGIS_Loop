@@ -33,6 +33,7 @@ class ApplyError(Exception):
 class _Hunk:
     old_start: int
     old_len: int
+    new_start: int
     lines: tuple[str, ...]  # 先頭記号付き（' ', '-', '+'）
     old_no_newline: bool
     new_no_newline: bool
@@ -42,14 +43,14 @@ def _parse(diff_text: str) -> dict[str, list[_Hunk]]:
     files: dict[str, list[_Hunk]] = {}
     current: str | None = None
     hunk_lines: list[str] = []
-    header: tuple[int, int] | None = None
+    header: tuple[int, int, int] | None = None
     old_nonl = new_nonl = False
 
     def flush() -> None:
         nonlocal hunk_lines, header, old_nonl, new_nonl
         if current is not None and header is not None:
             files[current].append(
-                _Hunk(header[0], header[1], tuple(hunk_lines), old_nonl, new_nonl)
+                _Hunk(header[0], header[1], header[2], tuple(hunk_lines), old_nonl, new_nonl)
             )
         hunk_lines, header, old_nonl, new_nonl = [], None, False, False
 
@@ -63,7 +64,11 @@ def _parse(diff_text: str) -> dict[str, list[_Hunk]]:
         h = _HUNK.match(raw)
         if h:
             flush()
-            header = (int(h.group(1)), int(h.group(2)) if h.group(2) is not None else 1)
+            header = (
+                int(h.group(1)),
+                int(h.group(2)) if h.group(2) is not None else 1,
+                int(h.group(3)),
+            )
             continue
         if header is None:
             continue  # ---/+++ やメタ行
@@ -149,3 +154,42 @@ def apply_patch(root: Path, diff_text: str) -> list[str]:
     for path, content in staged.items():
         path.write_text(content, encoding="utf-8")
     return sorted(parsed)
+
+
+class LineMap:
+    """差分適用後の行番号 → 適用前の行番号（追加行は None）。"""
+
+    def __init__(self, hunks: list[_Hunk]) -> None:
+        self._hunks = sorted(hunks, key=lambda h: h.new_start)
+
+    def to_old(self, new_line: int) -> int | None:
+        delta = 0  # (old - new) の累積
+        for hk in self._hunks:
+            first_new = hk.new_start if any(ln[0] != "-" for ln in hk.lines) else hk.new_start + 1
+            if new_line < first_new:
+                break
+            old_pos = hk.old_start if hk.old_len > 0 else hk.old_start + 1
+            new_pos = first_new
+            for ln in hk.lines:
+                tag = ln[0]
+                if tag == " ":
+                    if new_pos == new_line:
+                        return old_pos
+                    old_pos += 1
+                    new_pos += 1
+                elif tag == "-":
+                    old_pos += 1
+                else:
+                    if new_pos == new_line:
+                        return None
+                    new_pos += 1
+            delta = old_pos - new_pos
+            if new_line < new_pos:
+                return None  # ハンク内（到達しない想定）
+        return new_line + delta
+
+
+def line_maps(diff_text: str) -> dict[str, LineMap]:
+    """差分の各ファイルについて、適用後→適用前の行対応を返す（指紋の比較用）。"""
+
+    return {path: LineMap(hunks) for path, hunks in _parse(diff_text).items()}

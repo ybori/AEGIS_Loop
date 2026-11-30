@@ -118,3 +118,38 @@ def test_missing_file_rejected(tmp_path: Path) -> None:
     with pytest.raises(ApplyError) as ei:
         apply_patch(tmp_path / "snap", diff)
     assert ei.value.code == "missing_file"
+
+
+@pytest.mark.parametrize("seed", range(25))
+def test_line_map_matches_git_diff(tmp_path: Path, seed: int) -> None:
+    """適用後→適用前の行対応: 対応行は同じ内容、単調増加、追加行だけが None。"""
+    import random
+
+    from aegis_core.applier import line_maps
+
+    rng = random.Random(seed)  # noqa: S311 - テスト用の決定的な乱数
+    before = [f"line{i}" for i in range(rng.randint(5, 60))]
+    after = list(before)
+    for _ in range(rng.randint(1, 6)):
+        op = rng.choice(["ins", "del", "mod"])
+        i = rng.randrange(len(after) + (op == "ins"))
+        if op == "ins":
+            after.insert(i, f"new{rng.random()}")
+        elif op == "del" and len(after) > 1 and i < len(after):
+            del after[i]
+        elif i < len(after):
+            after[i] = f"mod{rng.random()}"
+    if after == before:
+        after.append("tail")
+    diff = _git_diff(tmp_path, "app/m.py", "\n".join(before) + "\n", "\n".join(after) + "\n")
+    lm = line_maps(diff)["app/m.py"]
+    mapped = [lm.to_old(n) for n in range(1, len(after) + 1)]
+    olds = [o for o in mapped if o is not None]
+    assert olds == sorted(set(olds))
+    for n, o in enumerate(mapped, start=1):
+        if o is not None:
+            assert after[n - 1] == before[o - 1]
+    added = sum(1 for ln in diff.splitlines() if ln.startswith("+") and not ln.startswith("+++"))
+    assert mapped.count(None) == added
+    # ハンク外の行（ファイル末尾より後ろ）も差分の行数差で対応する
+    assert lm.to_old(len(after) + 10) == len(before) + 10

@@ -131,6 +131,7 @@ def _setup(
     ops: tuple[str, ...] = ("start_static_scan", "request_ai_repair", "verify_repair"),
     static_boundary: BoundaryStatus | None = None,
     accept: bool = True,
+    files: dict[str, str] | None = None,
 ) -> Iterator[Ctx]:
     allowed = tmp_path / "work"
     allowed.mkdir()
@@ -142,7 +143,7 @@ def _setup(
     ):
         csrf = h.login()
         repo = allowed / "app"
-        sha = make_repo(repo, FILES)
+        sha = make_repo(repo, files or FILES)
         pid = h.client.post(
             "/api/v1/projects",
             json={"name": "s", "local_root_ref": str(repo), "owner_attestation": True},
@@ -178,7 +179,9 @@ def _setup(
                 result=ContentScanner().scan(ScanRequest(repo, "python-static-v1", pid)),
                 now=h.clock.now,
             )
-            f = db.scalars(select(Finding)).one()
+            f = db.scalars(
+                select(Finding).where(Finding.explanation_rule_id == "aegis.test.bad")
+            ).one()
             f.status = "confirmed"
             fid = str(f.id)
             db.commit()
@@ -350,3 +353,24 @@ def test_scanner_crash_is_not_verified(ctx: Ctx) -> None:
     body = _verify(ctx).json()
     assert body["result"] != "pass" and "scan_incomplete" in body["reasons"]
     assert not any(ctx.h.settings.work_dir.glob("verify-*"))
+
+
+SHIFT_SOURCE = (
+    "import os\nrun(bad())\n" + "".join(f"x{i} = {i}\n" for i in range(12)) + "run(evil())\n"
+)
+SHIFT_FIX = (
+    "diff --git a/app/tasks.py b/app/tasks.py\n--- a/app/tasks.py\n+++ b/app/tasks.py\n"
+    "@@ -1,3 +1,14 @@\n import os\n-run(bad())\n"
+    + "".join(f"+# added {i}\n" for i in range(10))
+    + "+run(good())\n x0 = 0\n"
+)
+
+
+def test_line_shift_does_not_create_new_severe(tmp_path: Path) -> None:
+    """PyGoat 検証で判明: 修正で行がずれても、既存の別指摘（evil）を新規と誤判定しない。"""
+    files = {**FILES, "app/tasks.py": SHIFT_SOURCE}
+    for c in _setup(tmp_path, files=files):
+        _approve(c, SHIFT_FIX)
+        body = _verify(c).json()
+        assert "new_severe_findings" not in body["reasons"], body
+        assert body["result"] == "pass" and body["status"] == "verified"

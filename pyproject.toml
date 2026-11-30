@@ -21,7 +21,7 @@ aegis-api = { workspace = true }
 aegis-adapters = { workspace = true }
 
 [tool.ruff]
-extend-exclude = ["fixtures/synthetic-app"]
+extend-exclude = ["fixtures/synthetic-app", "fixtures/semgrep-cases"]
 line-length = 100
 target-version = "py313"
 

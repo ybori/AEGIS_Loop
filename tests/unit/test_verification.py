@@ -99,3 +99,21 @@ def test_preexisting_severe_not_counted_as_new() -> None:
         )
     )
     assert v.result is VerificationResult.PASS
+
+
+def test_medium_target_still_present_fails() -> None:
+    """PyGoat 検証で判明: 対象が medium でも、候補に残っていれば不合格。"""
+    target = "9" * 64
+    cand = SideResult(True, TestOutcome.PASSED, "2" * 64, frozenset(), frozenset({target}))
+    base = SideResult(True, TestOutcome.PASSED, "2" * 64, frozenset(), frozenset({target}))
+    v = verify(VerificationInput(base, cand, target, True))
+    assert v.result is VerificationResult.FAIL
+    assert VerificationReason.TARGET_FINDING_STILL_PRESENT in v.reasons
+
+
+def test_definite_failure_is_fail_even_if_tests_unknown() -> None:
+    target = "9" * 64
+    cand = SideResult(True, TestOutcome.UNKNOWN, "2" * 64, frozenset(), frozenset({target}))
+    base = SideResult(True, TestOutcome.UNKNOWN, "2" * 64, frozenset(), frozenset({target}))
+    v = verify(VerificationInput(base, cand, target, True))
+    assert v.result is VerificationResult.FAIL

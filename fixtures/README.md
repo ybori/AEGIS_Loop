@@ -5,3 +5,8 @@
 
 - `synthetic-app/`   検査対象の合成アプリ（Semgrep 等がルールに反応する最小コード）
 - `expected/`        各スキャナーの期待観測（正規化済み、固定）
+
+## semgrep-cases
+
+Semgrep 固定ルールの回帰用合成ケース（`app/positive.py` は全行検出、`app/negative.py` は検出 0 件）。実行しない。
+PyGoat 検証（docs/evidence/OSS-pygoat-validation.md）で判明した検出漏れの再発防止。

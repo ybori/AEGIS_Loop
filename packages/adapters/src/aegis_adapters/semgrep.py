@@ -98,12 +98,16 @@ _CONFIDENCE: dict[str, Confidence] = {
 _CATEGORIES: dict[str, Category] = {
     "aegis.python.subprocess-shell-true": Category.INPUT,
     "aegis.python.yaml-unsafe-load": Category.INPUT,
+    "aegis.python.pickle-load": Category.INPUT,
+    "aegis.python.eval-dynamic": Category.INPUT,
 }
 
 # 固定の安全要約。既知ルールはスキャナー出力文を使わず、この一文を使う。
 _SUMMARIES: dict[str, str] = {
     "aegis.python.subprocess-shell-true": "subprocess called with shell=True",
     "aegis.python.yaml-unsafe-load": "yaml.load used without SafeLoader",
+    "aegis.python.pickle-load": "pickle used to load data",
+    "aegis.python.eval-dynamic": "eval or exec called on a non-literal value",
 }
 
 

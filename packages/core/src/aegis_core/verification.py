@@ -44,6 +44,8 @@ class SideResult:
     tests: TestOutcome
     test_manifest_digest: str
     severe_fingerprints: frozenset[str] = field(default_factory=frozenset)
+    # 重大度を問わない全指紋。対象の残存確認に使う（対象が medium 以下でも見逃さない）
+    all_fingerprints: frozenset[str] = field(default_factory=frozenset)
 
 
 @dataclass(frozen=True)
@@ -80,8 +82,9 @@ def verify(vin: VerificationInput) -> Verdict:
     if vin.candidate.tests is not TestOutcome.PASSED:
         reasons.append(VerificationReason.CANDIDATE_TESTS_NOT_PASSED)
 
-    # 対象の指摘が候補にまだあるなら未解消
-    if vin.target_fingerprint in vin.candidate.severe_fingerprints:
+    # 対象の指摘が候補にまだあるなら未解消（重大度を問わず確認する）
+    candidate_all = vin.candidate.all_fingerprints | vin.candidate.severe_fingerprints
+    if vin.target_fingerprint in candidate_all:
         reasons.append(VerificationReason.TARGET_FINDING_STILL_PRESENT)
 
     # 候補に、元に無い重大な新規指摘があれば不可
@@ -91,10 +94,22 @@ def verify(vin: VerificationInput) -> Verdict:
         reasons.append(VerificationReason.NEW_SEVERE_FINDINGS)
 
     if reasons:
-        # テスト不明が含まれるなら unknown、それ以外は fail
-        unknown = (
-            vin.baseline.tests is TestOutcome.UNKNOWN or vin.candidate.tests is TestOutcome.UNKNOWN
-        )
-        result = VerificationResult.UNKNOWN if unknown else VerificationResult.FAIL
+        # 確定的な不合格理由が 1 つでもあれば fail。「分からない」理由だけなら unknown。
+        # どちらも verified にはしない（区別は利用者への説明のため）。
+        # 検査未完了は従来どおり fail（AL-021 の固定テスト）。テスト不明だけが unknown。
+        indeterminate = {
+            *(
+                [VerificationReason.BASELINE_TESTS_NOT_PASSED]
+                if vin.baseline.tests is TestOutcome.UNKNOWN
+                else []
+            ),
+            *(
+                [VerificationReason.CANDIDATE_TESTS_NOT_PASSED]
+                if vin.candidate.tests is TestOutcome.UNKNOWN
+                else []
+            ),
+        }
+        definite = [r for r in reasons if r not in indeterminate]
+        result = VerificationResult.FAIL if definite else VerificationResult.UNKNOWN
         return Verdict(result=result, reasons=tuple(dict.fromkeys(reasons)))
     return Verdict(result=VerificationResult.PASS, reasons=(VerificationReason.OK,))
