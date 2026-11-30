@@ -388,3 +388,29 @@ def test_truncated_snapshot_is_never_verified(ctx: Ctx, monkeypatch: pytest.Monk
     body = r.json()
     assert body["status"] != "verified"
     assert "scan_incomplete" in body["reasons"]
+
+
+class BlindScanner(ContentScanner):
+    """対象の指摘を出さない検査器（再検証で別の検査器を使う状況の代役）。"""
+
+    def scan(self, request: ScanRequest) -> ScannerResult:
+        return validate_result(
+            ScannerResult(
+                scanner="blind",
+                kind=ScannerKind.STATIC,
+                version="blind-1",
+                rule_namespace="aegis",
+                status=ScannerRunStatus.SUCCESS,
+                coverage="nothing",
+                duration_ms=1,
+                rules_digest="e" * 64,
+            )
+        )
+
+
+def test_finding_from_scanner_not_run_in_verification_is_not_verified(ctx: Ctx) -> None:
+    ctx.h.client.app.state.verify_scanners = [BlindScanner()]  # type: ignore[attr-defined]
+    _approve(ctx, NO_FIX)  # 直していない差分
+    body = _verify(ctx).json()
+    assert body["status"] != "verified"
+    assert "target_not_in_baseline" in body["reasons"]

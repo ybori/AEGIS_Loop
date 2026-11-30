@@ -74,6 +74,13 @@ EXPECTED_SEMGREP_CASES = {
     ("bandit.B701", "app/positive_al040b.py", 10),
     ("bandit.B105", "app/positive_bench.py", 11),
     ("bandit.B105", "proj/settings.py", 3),
+    # Rules(v2) で追加された陽性フィクスチャ（同日に統合）に対する Bandit の検出
+    ("bandit.B703", "app/positive_v2_django.py", 24),
+    ("bandit.B608", "app/positive_v2_django.py", 36),
+    ("bandit.B611", "app/positive_v2_django.py", 36),
+    ("bandit.B704", "app/positive_v2_flask.py", 83),
+    ("bandit.B302", "app/positive_v2_misc.py", 27),
+    ("bandit.B301", "app/positive_v2_misc.py", 28),
 }
 
 

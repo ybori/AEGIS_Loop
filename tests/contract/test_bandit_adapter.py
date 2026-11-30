@@ -175,10 +175,20 @@ def test_failures_are_errors_not_success(
     assert result.observations == ()
 
 
-def test_all_snapshot_files_reported_is_success(repo_root: Path) -> None:
-    # 記録済み出力は fixtures/semgrep-cases の全 .py を metrics に含む
-    req = ScanRequest(repo_root / "fixtures" / "semgrep-cases", "python-static-v1", "p")
-    result = _scan(_recorded(repo_root), req)
+def test_all_snapshot_files_reported_is_success(repo_root: Path, tmp_path: Path) -> None:
+    # 記録済み出力が metrics に含む .py だけを持つスナップショットを作る（フィクスチャが
+    # 後から増えても、記録時点のファイル集合と突き合わせられるようにする）
+    import shutil
+
+    data = _recorded(repo_root)
+    reported = {k.removeprefix("/input/") for k in data["metrics"] if k.endswith(".py")}
+    snap = tmp_path / "snap"
+    shutil.copytree(repo_root / "fixtures" / "semgrep-cases", snap)
+    for p in snap.rglob("*.py"):
+        if p.relative_to(snap).as_posix() not in reported:
+            p.unlink()
+    req = ScanRequest(snap, "python-static-v1", "p")
+    result = _scan(data, req)
     assert result.status is ScannerRunStatus.SUCCESS
     assert not any("not reported" in n for n in result.notes)
 

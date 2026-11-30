@@ -117,3 +117,10 @@ def test_definite_failure_is_fail_even_if_tests_unknown() -> None:
     base = SideResult(True, TestOutcome.UNKNOWN, "2" * 64, frozenset(), frozenset({target}))
     v = verify(VerificationInput(base, cand, target, True))
     assert v.result is VerificationResult.FAIL
+
+
+def test_target_missing_from_baseline_is_never_verified() -> None:
+    """元の検査に対象が無い（再検証で動かさない検査器の指摘など）なら直ったか判断できない。"""
+    v = verify(_vin(baseline=_side(severe=frozenset())))
+    assert v.result is VerificationResult.UNKNOWN
+    assert VerificationReason.TARGET_NOT_IN_BASELINE in v.reasons

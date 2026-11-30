@@ -26,6 +26,8 @@ class VerificationReason(StrEnum):
     CANDIDATE_TESTS_NOT_PASSED = "candidate_tests_not_passed"
     MANIFEST_MISMATCH = "manifest_mismatch"
     NEW_SEVERE_FINDINGS = "new_severe_findings"
+    # 元の検査で修正対象が見つからない（再検証で動かさない検査器の指摘など）。直ったか判断できない
+    TARGET_NOT_IN_BASELINE = "target_not_in_baseline"
     NEW_FINDINGS = "new_findings"  # 重大度を問わず、差分で増えた指摘（赤チーム検証）
     PATCH_NOT_APPROVED = "patch_not_approved"
     SCAN_INCOMPLETE = "scan_incomplete"
@@ -83,6 +85,12 @@ def verify(vin: VerificationInput) -> Verdict:
     if vin.candidate.tests is not TestOutcome.PASSED:
         reasons.append(VerificationReason.CANDIDATE_TESTS_NOT_PASSED)
 
+    # 元の検査で対象が見つからなければ、候補で消えたことは「直った」証拠にならない
+    # （チーム B の検証で判明: 再検証で動かさない検査器の指摘が verified になり得た）
+    baseline_all_fps = vin.baseline.all_fingerprints | vin.baseline.severe_fingerprints
+    if vin.target_fingerprint not in baseline_all_fps:
+        reasons.append(VerificationReason.TARGET_NOT_IN_BASELINE)
+
     # 対象の指摘が候補にまだあるなら未解消（重大度を問わず確認する）
     candidate_all = vin.candidate.all_fingerprints | vin.candidate.severe_fingerprints
     if vin.target_fingerprint in candidate_all:
@@ -106,6 +114,7 @@ def verify(vin: VerificationInput) -> Verdict:
         # どちらも verified にはしない（区別は利用者への説明のため）。
         # 検査未完了は従来どおり fail（AL-021 の固定テスト）。テスト不明だけが unknown。
         indeterminate = {
+            VerificationReason.TARGET_NOT_IN_BASELINE,
             *(
                 [VerificationReason.BASELINE_TESTS_NOT_PASSED]
                 if vin.baseline.tests is TestOutcome.UNKNOWN
