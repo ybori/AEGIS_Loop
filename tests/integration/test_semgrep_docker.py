@@ -158,3 +158,25 @@ def test_al040_rules_detected_without_false_positives(repo_root: Path) -> None:
     assert got == EXPECTED_AL040
     negatives = ("app/negative_al040.py", "app/negative_al040b.py")
     assert not [o for o in result.observations if o.relative_path in negatives]
+
+
+@docker
+def test_scan_succeeds_under_strict_umask(tmp_path: Path) -> None:
+    """回帰: serve/worker の umask 077 下で書き出したスナップショットを実 Semgrep で検査できる。"""
+    import os
+
+    from aegis_api.snapshot import export_snapshot
+    from tests.repo_support import make_repo
+
+    repo = tmp_path / "r"
+    sha = make_repo(repo, {"app/t.py": "import subprocess\nsubprocess.run(c, shell=True)\n"})
+    old = os.umask(0o077)
+    try:
+        (tmp_path / "work").mkdir()
+        snap = tmp_path / "work" / "snap"
+        export_snapshot(repo, sha, snap)
+        result = SemgrepScanner(DockerRunner()).scan(ScanRequest(snap, "python-static-v1", "p"))
+    finally:
+        os.umask(old)
+    assert result.status is ScannerRunStatus.SUCCESS, result.notes
+    assert {o.rule_id for o in result.observations} == {"aegis.python.subprocess-shell-true"}

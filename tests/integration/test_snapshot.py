@@ -76,3 +76,26 @@ def test_executable_bit_preserved(tmp_path: Path) -> None:
     sha = git(repo, "rev-parse", "HEAD")
     export_snapshot(repo, sha, tmp_path / "snap")
     assert os.access(tmp_path / "snap" / "run.sh", os.X_OK)
+
+
+def test_snapshot_readable_by_scanner_user_under_strict_umask(tmp_path: Path) -> None:
+    """serve/worker は umask 077 で動く。検査コンテナ（別ユーザー）が読めること。"""
+    import os
+    import stat
+
+    repo = tmp_path / "r"
+    sha = make_repo(repo, {"app/pkg/m.py": "x = 1\n", "README.md": "r\n"})
+    old = os.umask(0o077)
+    try:
+        dest = tmp_path / "work" / "snap"
+        (tmp_path / "work").mkdir()
+        export_snapshot(repo, sha, dest)
+    finally:
+        os.umask(old)
+    assert stat.S_IMODE((tmp_path / "work").stat().st_mode) == 0o700  # 親は非公開のまま
+    for p in [dest, *dest.rglob("*")]:
+        mode = stat.S_IMODE(p.stat().st_mode)
+        if p.is_dir():
+            assert mode == 0o755, p
+        else:
+            assert mode & 0o444 == 0o444, p

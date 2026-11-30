@@ -215,6 +215,9 @@ def fetch_db(cache_dir: Path, *, binary: str = "docker", image: str = TRIVY_IMAG
     """
 
     cache = os.path.abspath(cache_dir)
+    # 検査コンテナ（別ユーザー 65534）が読めるよう、umask に依らず読み取り可能にする。
+    os.makedirs(cache, exist_ok=True)
+    os.chmod(cache, 0o755)  # noqa: S103 - 脆弱性 DB は秘密ではなく、検査コンテナが読む
     cmd = [
         binary,
         "run",

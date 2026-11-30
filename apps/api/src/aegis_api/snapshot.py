@@ -72,6 +72,18 @@ def _read_blobs(repo: Path, oids: list[str]) -> dict[str, bytes]:
     return blobs
 
 
+def _mkdirs_readable(root: Path, directory: Path) -> None:
+    """root 配下に directory までを作り、各階層を 0755 にする（umask に依らない）。"""
+
+    rel = directory.relative_to(root.resolve()) if directory.is_absolute() else directory
+    current = root.resolve()
+    for part in rel.parts:
+        current = current / part
+        if not current.exists():
+            current.mkdir()
+        os.chmod(current, 0o755)  # noqa: S103 - 検査コンテナ（別ユーザー）が読むため
+
+
 def _safe_target(dest: Path, rel: str) -> Path:
     norm = normalize_path(rel)  # 絶対パス・親参照は ValueError
     parts = norm.split("/")
@@ -90,6 +102,10 @@ def export_snapshot(repo: Path, rev: str, dest: Path) -> SnapshotInfo:
     if dest.exists() and any(dest.iterdir()):
         raise SnapshotError("destination must be empty")
     dest.mkdir(parents=True, exist_ok=True)
+    # 検査コンテナは別ユーザー（65534）で読むため、プロセスの umask（serve/worker は 077）に
+    # 依らず読み取り可能にする。親の作業ディレクトリは 0700 のままなので、ホスト上の他の
+    # 利用者からは見えない（コンテナへはバインドマウントで直接渡す）。
+    os.chmod(dest, 0o755)  # noqa: S103 - 同上（親の作業ディレクトリは 0700）
     try:
         entries = _parse_ls_tree(run_git(repo, "ls-tree", "-r", "-z", "--full-tree", sha))
     except GitError as e:
@@ -123,7 +139,7 @@ def export_snapshot(repo: Path, rev: str, dest: Path) -> SnapshotInfo:
         except ValueError:
             info.skipped.append((path, "unsafe path"))
             continue
-        target.parent.mkdir(parents=True, exist_ok=True)
+        _mkdirs_readable(dest, target.parent)
         target.write_bytes(data)
         os.chmod(target, 0o755 if mode == "100755" else 0o644)
         info.files.append(normalize_path(path))
