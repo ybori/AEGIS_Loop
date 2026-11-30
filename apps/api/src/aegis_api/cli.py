@@ -81,6 +81,9 @@ def cmd_serve(data_dir: Path | None) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from .logging_redaction import install_log_redaction
+
+    install_log_redaction()
     # DB の WAL/SHM・成果物などを本人以外が読めないようにする
     os.umask(0o077)
     parser = argparse.ArgumentParser(prog="aegis")

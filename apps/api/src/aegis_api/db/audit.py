@@ -8,6 +8,7 @@ from datetime import datetime
 
 from sqlalchemy.orm import Session
 
+from aegis_core.redaction import redact
 from aegis_core.states import AuditOutcome
 
 from .models import AuditEvent
@@ -45,7 +46,9 @@ def record_audit(
     meta = dict(metadata or {})
     for v in meta.values():
         _check(v)
-    encoded = json.dumps(meta, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    # AL-010: 監査に載せる前に共通マスクを適用（FR06/NFR06）
+    safe = redact(meta)
+    encoded = json.dumps(safe, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     if len(encoded.encode("utf-8")) > _MAX_METADATA_BYTES:
         raise ValueError("audit metadata too large")
     event = AuditEvent(

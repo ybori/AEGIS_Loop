@@ -21,6 +21,7 @@ from .clock import Clock, utc_now
 from .db.engine import make_engine, make_session_factory
 from .db.migrate import alembic_config
 from .errors import install_error_handlers
+from .logging_redaction import install_log_redaction
 from .routes import me, policy, projects, session
 from .routes import runs as runs_route
 from .security import install_security_middleware
@@ -61,6 +62,7 @@ def create_app(
     app.state.static_boundary = (
         static_boundary if static_boundary is not None else measure_static_boundary(settings)
     )
+    install_log_redaction()
     install_error_handlers(app)
     install_security_middleware(app, settings)
     _reap_orphans_on_start(app)
