@@ -21,6 +21,7 @@ from aegis_adapters.model import (
     assert_proposal_safe,
     check_send_approval,
 )
+from aegis_core.patching import PatchRejected, validate_patch
 from aegis_core.states import AuditOutcome, FindingStatus, ModelRunStatus, RepairStatus
 
 from .db.audit import record_audit
@@ -143,3 +144,70 @@ def send_to_model(
     )
     # 差分の永続化（artifacts への保存と patch_digest）は AL-020。ここでは提案を戻り値で返す。
     return repair, proposal
+
+
+def approve_patch(
+    db: Session,
+    repair: Repair,
+    *,
+    diff_text: str,
+    base_sha: str,
+    policy_digest: str,
+    actor: str,
+    now: datetime,
+) -> Repair:
+    """差分を検証し、承認を対象コミット・差分ハッシュ・ポリシー版に紐付ける（AL-020）。
+
+    - 禁止パス・サイズ上限・テスト弱体化・リネーム/追加削除を拒否（validate_patch）。
+    - 対象コミットが repair.base_sha と一致しなければ拒否（SHA 変更で失効）。
+    - 承認済みになったら verifying へ進める準備（独立再検証は AL-021）。
+    """
+
+    from .db.models import Approval
+
+    if repair.status != RepairStatus.AWAITING_APPROVAL.value:
+        raise RepairError("not_awaiting_approval", "repair is not awaiting approval")
+    if base_sha != repair.base_sha:
+        raise RepairError("sha_mismatch", "base commit changed; approval invalid")
+    try:
+        summary = validate_patch(diff_text)
+    except PatchRejected as e:
+        record_audit(
+            db,
+            actor=actor,
+            action="repair.approve",
+            entity_type="repair",
+            entity_id=str(repair.id),
+            outcome=AuditOutcome.DENIED,
+            at=now,
+            metadata={"reason": e.code},
+        )
+        db.commit()
+        raise RepairError(e.code, e.message) from e
+    repair.patch_digest = summary.digest
+    repair.status = RepairStatus.APPROVED.value
+    db.add(
+        Approval(
+            repair_id=repair.id,
+            kind="patch",
+            actor=actor,
+            subject_digest=summary.digest,
+            policy_digest=policy_digest,
+            created_at=now,
+        )
+    )
+    record_audit(
+        db,
+        actor=actor,
+        action="repair.approve",
+        entity_type="repair",
+        entity_id=str(repair.id),
+        outcome=AuditOutcome.SUCCESS,
+        at=now,
+        metadata={
+            "patch_digest": summary.digest,
+            "files": list(summary.files),
+            "changed_lines": summary.added_lines + summary.removed_lines,
+        },
+    )
+    return repair

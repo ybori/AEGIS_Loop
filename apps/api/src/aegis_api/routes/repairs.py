@@ -18,7 +18,13 @@ from ..db.models import Finding, Policy, Repair
 from ..deps import DB, CurrentSession, Now
 from ..errors import ApiError
 from ..policy import latest_policy, to_snapshot
-from ..repairs import RepairError, build_model_input, create_draft, send_to_model
+from ..repairs import (
+    RepairError,
+    approve_patch,
+    build_model_input,
+    create_draft,
+    send_to_model,
+)
 
 router = APIRouter(prefix="/api/v1", tags=["repairs"])
 
@@ -35,6 +41,12 @@ class DraftOut(BaseModel):
     status: str
     send_preview: str
     send_digest: str
+
+
+class ApproveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    diff_text: str = Field(min_length=1, max_length=200000)
+    base_sha: str = Field(pattern=r"^[0-9a-f]{40}$")
 
 
 class SendRequest(BaseModel):
@@ -139,4 +151,39 @@ def get_repair(repair_id: uuid.UUID, session: CurrentSession, db: DB) -> RepairO
     repair = db.get(Repair, repair_id)
     if repair is None:
         raise ApiError(404, "not_found", "repair not found")
+    return RepairOut(id=repair.id, status=repair.status, rationale=repair.rationale)
+
+
+@router.post("/repairs/{repair_id}/approve", status_code=200, response_model=RepairOut)
+def approve_repair(
+    repair_id: uuid.UUID,
+    body: ApproveRequest,
+    session: CurrentSession,
+    db: DB,
+    now: Now,
+) -> RepairOut:
+    repair = db.get(Repair, repair_id)
+    if repair is None:
+        raise ApiError(404, "not_found", "repair not found")
+    finding = db.get(Finding, repair.finding_id)
+    if finding is None:
+        raise ApiError(404, "not_found", "finding not found")
+    pol, _snap = _policy_snapshot(db, finding.project_id)
+    if pol is None:
+        raise ApiError(403, "no_policy", "no policy")
+    try:
+        approve_patch(
+            db,
+            repair,
+            diff_text=body.diff_text,
+            base_sha=body.base_sha,
+            policy_digest=pol.digest,
+            actor=session.actor,
+            now=now,
+        )
+    except RepairError as e:
+        db.rollback()
+        code = 409 if e.code == "sha_mismatch" else 422
+        raise ApiError(code, e.code, e.message) from e
+    db.commit()
     return RepairOut(id=repair.id, status=repair.status, rationale=repair.rationale)
