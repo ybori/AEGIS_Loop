@@ -1,0 +1,100 @@
+"""独立再検証の判定（AL-021 / FR11, T11）。
+
+元コミットと候補コミットを、同じ固定テストマニフェストと同じ検査プロファイルで、
+別々の環境で検査した結果を比較する。verified にするのは次を全て満たすときだけ:
+- 対象の指摘が候補で解消している
+- 元・候補とも固定回帰テストが成功している（test manifest 一致）
+- 候補に重大な新規指摘がない
+- 差分が承認済み
+いずれかが失敗・不明なら verified にしない（02-design §8、FR11）。
+
+ここは純粋な判定。実際の適用・検査実行は隔離環境（worker）が行い、その結果を渡す。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from enum import StrEnum
+
+from .states import VerificationResult
+
+
+class VerificationReason(StrEnum):
+    OK = "ok"
+    TARGET_FINDING_STILL_PRESENT = "target_finding_still_present"
+    BASELINE_TESTS_NOT_PASSED = "baseline_tests_not_passed"
+    CANDIDATE_TESTS_NOT_PASSED = "candidate_tests_not_passed"
+    MANIFEST_MISMATCH = "manifest_mismatch"
+    NEW_SEVERE_FINDINGS = "new_severe_findings"
+    PATCH_NOT_APPROVED = "patch_not_approved"
+    SCAN_INCOMPLETE = "scan_incomplete"
+
+
+class TestOutcome(StrEnum):
+    PASSED = "passed"
+    FAILED = "failed"
+    UNKNOWN = "unknown"
+
+
+@dataclass(frozen=True)
+class SideResult:
+    """片側（元 or 候補）の検査・テスト結果。"""
+
+    scan_succeeded: bool  # 対象検査が success/partial ではなく完全 success か
+    tests: TestOutcome
+    test_manifest_digest: str
+    severe_fingerprints: frozenset[str] = field(default_factory=frozenset)
+
+
+@dataclass(frozen=True)
+class VerificationInput:
+    baseline: SideResult
+    candidate: SideResult
+    target_fingerprint: str
+    patch_approved: bool
+
+
+@dataclass(frozen=True)
+class Verdict:
+    result: VerificationResult
+    reasons: tuple[VerificationReason, ...]
+
+
+def verify(vin: VerificationInput) -> Verdict:
+    """再検証の判定。verified は全条件を満たすときのみ。"""
+
+    reasons: list[VerificationReason] = []
+
+    if not vin.patch_approved:
+        reasons.append(VerificationReason.PATCH_NOT_APPROVED)
+
+    # 固定テストマニフェストは元・候補で一致していなければならない（テストを弱めていない）
+    if vin.baseline.test_manifest_digest != vin.candidate.test_manifest_digest:
+        reasons.append(VerificationReason.MANIFEST_MISMATCH)
+
+    if not vin.baseline.scan_succeeded or not vin.candidate.scan_succeeded:
+        reasons.append(VerificationReason.SCAN_INCOMPLETE)
+
+    if vin.baseline.tests is not TestOutcome.PASSED:
+        reasons.append(VerificationReason.BASELINE_TESTS_NOT_PASSED)
+    if vin.candidate.tests is not TestOutcome.PASSED:
+        reasons.append(VerificationReason.CANDIDATE_TESTS_NOT_PASSED)
+
+    # 対象の指摘が候補にまだあるなら未解消
+    if vin.target_fingerprint in vin.candidate.severe_fingerprints:
+        reasons.append(VerificationReason.TARGET_FINDING_STILL_PRESENT)
+
+    # 候補に、元に無い重大な新規指摘があれば不可
+    new_severe = vin.candidate.severe_fingerprints - vin.baseline.severe_fingerprints
+    new_severe -= {vin.target_fingerprint}
+    if new_severe:
+        reasons.append(VerificationReason.NEW_SEVERE_FINDINGS)
+
+    if reasons:
+        # テスト不明が含まれるなら unknown、それ以外は fail
+        unknown = (
+            vin.baseline.tests is TestOutcome.UNKNOWN or vin.candidate.tests is TestOutcome.UNKNOWN
+        )
+        result = VerificationResult.UNKNOWN if unknown else VerificationResult.FAIL
+        return Verdict(result=result, reasons=tuple(dict.fromkeys(reasons)))
+    return Verdict(result=VerificationResult.PASS, reasons=(VerificationReason.OK,))

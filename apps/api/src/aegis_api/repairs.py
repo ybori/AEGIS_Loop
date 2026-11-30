@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
 from decimal import Decimal
 
@@ -23,6 +24,7 @@ from aegis_adapters.model import (
 )
 from aegis_core.patching import PatchRejected, validate_patch
 from aegis_core.states import AuditOutcome, FindingStatus, ModelRunStatus, RepairStatus
+from aegis_core.verification import Verdict, VerificationInput, verify
 
 from .db.audit import record_audit
 from .db.models import Finding, ModelRun, Repair
@@ -211,3 +213,55 @@ def approve_patch(
         },
     )
     return repair
+
+
+def record_verification(
+    db: Session,
+    repair: Repair,
+    *,
+    baseline_run_id: uuid.UUID,
+    candidate_run_id: uuid.UUID,
+    vin: VerificationInput,
+    actor: str,
+    now: datetime,
+) -> tuple[Repair, Verdict]:
+    """独立再検証の結果を記録し、repair を verified/rejected へ進める（AL-021）。
+
+    pass のときだけ verified。fail/unknown では verified/resolved にしない（FR11）。
+    """
+
+    from aegis_core.states import VerificationResult
+
+    from .db.models import Verification
+
+    if repair.status != RepairStatus.APPROVED.value:
+        raise RepairError("not_approved", "repair must be approved before verification")
+    verdict = verify(vin)
+    db.add(
+        Verification(
+            repair_id=repair.id,
+            baseline_run_id=baseline_run_id,
+            candidate_run_id=candidate_run_id,
+            test_manifest_digest=vin.candidate.test_manifest_digest,
+            result=verdict.result.value,
+            reason=",".join(r.value for r in verdict.reasons)[:1000],
+            created_at=now,
+        )
+    )
+    if verdict.result is VerificationResult.PASS:
+        repair.status = RepairStatus.VERIFIED.value
+        outcome = AuditOutcome.SUCCESS
+    else:
+        repair.status = RepairStatus.REJECTED.value
+        outcome = AuditOutcome.ERROR
+    record_audit(
+        db,
+        actor=actor,
+        action="repair.verify",
+        entity_type="repair",
+        entity_id=str(repair.id),
+        outcome=outcome,
+        at=now,
+        metadata={"result": verdict.result.value, "reasons": [r.value for r in verdict.reasons]},
+    )
+    return repair, verdict

@@ -8,11 +8,13 @@ GET  /repairs/{id}                マスク済みの提案・状態
 from __future__ import annotations
 
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 
 from aegis_adapters.model import MockModel
+from aegis_core.verification import SideResult, TestOutcome, VerificationInput
 
 from ..db.models import Finding, Policy, Repair
 from ..deps import DB, CurrentSession, Now
@@ -23,6 +25,7 @@ from ..repairs import (
     approve_patch,
     build_model_input,
     create_draft,
+    record_verification,
     send_to_model,
 )
 
@@ -187,3 +190,75 @@ def approve_repair(
         raise ApiError(code, e.code, e.message) from e
     db.commit()
     return RepairOut(id=repair.id, status=repair.status, rationale=repair.rationale)
+
+
+class VerifyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    baseline_run_id: uuid.UUID
+    candidate_run_id: uuid.UUID
+    target_fingerprint: str = Field(min_length=64, max_length=64)
+    baseline_scan_succeeded: bool
+    candidate_scan_succeeded: bool
+    baseline_tests: Literal["passed", "failed", "unknown"]
+    candidate_tests: Literal["passed", "failed", "unknown"]
+    test_manifest_digest: str = Field(min_length=64, max_length=64)
+    candidate_severe_fingerprints: list[str] = Field(default_factory=list)
+    baseline_severe_fingerprints: list[str] = Field(default_factory=list)
+
+
+class VerifyOut(BaseModel):
+    id: uuid.UUID
+    status: str
+    result: str
+    reasons: list[str]
+
+
+@router.post("/repairs/{repair_id}/verify", status_code=200, response_model=VerifyOut)
+def verify_repair(
+    repair_id: uuid.UUID,
+    body: VerifyRequest,
+    session: CurrentSession,
+    db: DB,
+    now: Now,
+) -> VerifyOut:
+    if body.baseline_run_id == body.candidate_run_id:
+        raise ApiError(422, "same_run", "baseline and candidate must be different runs")
+    repair = db.get(Repair, repair_id)
+    if repair is None:
+        raise ApiError(404, "not_found", "repair not found")
+    vin = VerificationInput(
+        baseline=SideResult(
+            scan_succeeded=body.baseline_scan_succeeded,
+            tests=TestOutcome(body.baseline_tests),
+            test_manifest_digest=body.test_manifest_digest,
+            severe_fingerprints=frozenset(body.baseline_severe_fingerprints),
+        ),
+        candidate=SideResult(
+            scan_succeeded=body.candidate_scan_succeeded,
+            tests=TestOutcome(body.candidate_tests),
+            test_manifest_digest=body.test_manifest_digest,
+            severe_fingerprints=frozenset(body.candidate_severe_fingerprints),
+        ),
+        target_fingerprint=body.target_fingerprint,
+        patch_approved=True,
+    )
+    try:
+        repair, verdict = record_verification(
+            db,
+            repair,
+            baseline_run_id=body.baseline_run_id,
+            candidate_run_id=body.candidate_run_id,
+            vin=vin,
+            actor=session.actor,
+            now=now,
+        )
+    except RepairError as e:
+        db.rollback()
+        raise ApiError(422, e.code, e.message) from e
+    db.commit()
+    return VerifyOut(
+        id=repair.id,
+        status=repair.status,
+        result=verdict.result.value,
+        reasons=[r.value for r in verdict.reasons],
+    )
