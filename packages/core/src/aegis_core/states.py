@@ -35,6 +35,7 @@ RUN_TERMINAL: frozenset[RunStatus] = frozenset(
 class RunTrigger(StrEnum):
     MANUAL = "manual"
     SCHEDULE = "schedule"
+    IMPORT = "import"  # 外部の検出結果（SARIF）の取り込み（ADR-020 / AL-044）
 
 
 class ScannerRunStatus(StrEnum):

@@ -91,4 +91,19 @@ uv run aegis serve
 uv run aegis worker --once
 ```
 
+### 外部の検出結果（SARIF 2.1.0）の取り込み（AL-044 / ADR-020）
+外部ツールの SARIF を、登録済みプロジェクトの特定コミットに対する指摘として取り込める（ログイン・CSRF トークン必須）。
+SARIF は信頼しないデータとして扱い、コード片（`snippet` 等）は保存しない。コミットに無いパス・不正なパスは捨てて件数を返す。
+
+```bash
+curl -sS -X POST http://127.0.0.1:8765/api/v1/projects/<project_id>/imports/sarif \
+  -H 'Content-Type: application/json' -H 'Origin: http://127.0.0.1:3000' \
+  -H "X-CSRF-Token: $CSRF" -b "$COOKIES" \
+  --data-binary @<(jq -n --arg sha "$COMMIT_SHA" --slurpfile s results.sarif \
+    '{commit_sha: $sha, source_name: "semgrep", sarif: $s[0]}')
+```
+
+指摘は `external:<source_name>` の名前空間で一覧・レポートに出る（run の trigger は `import`）。上限: 本文 10 MB、
+JSON の入れ子 64 段、run 50 件、結果 20,000 件。同じ SARIF の再送は 409。詳細は [AL-044 の記録](docs/evidence/AL-044-sarif-import.md)。
+
 `scripts/check-python.sh` は `@pytest.mark.safety` の試験が SKIP された場合に失敗する（安全関連の SKIP はリリース不可）。

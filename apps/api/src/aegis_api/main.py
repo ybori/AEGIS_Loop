@@ -27,6 +27,7 @@ from .routes import (
     audit,
     digest,
     findings,
+    imports,
     me,
     policy,
     projects,
@@ -86,6 +87,7 @@ def create_app(
     app.include_router(projects.router)
     app.include_router(policy.router)
     app.include_router(runs_route.router)
+    app.include_router(imports.router)
     app.include_router(findings.router)
     app.include_router(reports.router)
     app.include_router(repairs.router)

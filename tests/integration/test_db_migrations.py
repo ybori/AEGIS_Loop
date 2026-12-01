@@ -429,3 +429,53 @@ def test_non_terminal_run_can_progress(engine: Engine) -> None:
         for st in (RunStatus.POLICY_CHECK, RunStatus.RUNNING, RunStatus.NORMALIZING):
             r.status = st.value
             s.commit()
+
+
+# --- AL-044: trigger=import の追加（0006）--------------------------------------------
+
+
+@pytest.mark.safety
+@pytest.mark.parametrize("start", ["0004", "0005"])
+def test_0006_upgrade_keeps_existing_runs_references_and_terminal_trigger(
+    tmp_path: Path, start: str
+) -> None:
+    """既存データ（runs を参照する行あり）がある DB で 0006 まで適用しても壊れない。
+
+    0004 からは 1 回の upgrade で複数版を適用する（版ごとの確定が効いていること）。
+    """
+
+    from aegis_api.db.models import ScannerRun
+
+    p = tmp_path / "old.sqlite"
+    upgrade(p, start)
+    e = make_engine(p)
+    try:
+        with Session(e) as s:
+            project = _project(s)
+            run = _run(s, project, _policy(s, project))
+            s.add(ScannerRun(run_id=run.id, scanner="semgrep", status="success"))
+            run_id = run.id
+            s.commit()
+        with e.connect() as conn, pytest.raises(IntegrityError):
+            conn.execute(text("UPDATE runs SET trigger = 'import'"))
+    finally:
+        e.dispose()
+    upgrade(p)
+    e = make_engine(p)
+    try:
+        with e.begin() as conn:
+            assert conn.execute(text("PRAGMA foreign_key_check")).fetchall() == []
+            assert conn.execute(text("PRAGMA integrity_check")).scalar() == "ok"
+            assert conn.execute(text("SELECT count(*) FROM scanner_runs")).scalar() == 1
+            conn.execute(text("UPDATE runs SET trigger = 'import'"))
+            conn.execute(text("UPDATE runs SET status = 'failed'"))
+        with e.connect() as conn:
+            # 終端不変トリガー（AL-004）が作り直されている
+            with pytest.raises(IntegrityError, match="terminal run is immutable"):
+                conn.execute(text("UPDATE runs SET status = 'queued'"))
+            got = conn.execute(text("SELECT trigger FROM runs")).scalar()
+            assert got == "import"
+            assert conn.execute(text("SELECT count(*) FROM runs")).scalar() == 1
+    finally:
+        e.dispose()
+    assert run_id is not None

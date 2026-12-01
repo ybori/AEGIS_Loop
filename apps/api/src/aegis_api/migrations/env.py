@@ -25,9 +25,15 @@ def run_migrations_online() -> None:
                 target_metadata=target_metadata,
                 render_as_batch=True,
                 compare_type=True,
+                # 0006 はテーブル作り直しの間だけ外部キー検査を止める。SQLite では
+                # トランザクション外でしか切り替えられないため、版ごとに確定する。
+                transaction_per_migration=True,
             )
             with context.begin_transaction():
                 context.run_migrations()
+            # 全体として参照の整合が保たれていること（作り直しの後始末の確認）
+            if connection.exec_driver_sql("PRAGMA foreign_key_check").fetchall():
+                raise RuntimeError("foreign key check failed after migration")
     finally:
         engine.dispose()
 

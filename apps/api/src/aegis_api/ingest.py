@@ -22,6 +22,21 @@ from aegis_core.states import FindingStatus
 
 from .db.models import Finding, ScannerRun
 
+EXTERNAL_PREFIX = "external:"
+
+
+def explanation_key(rule_namespace: str, rule_id: str) -> str:
+    """説明テンプレートの引き当てキー。
+
+    外部の取り込み（ADR-020）は、AEGIS 固定のテンプレート（``aegis.*``・``bandit.*``・
+    Gitleaks のルール名など）と同じ ID を名乗っても AEGIS の説明を借りられないよう、
+    名前空間付きのキーにする（該当テンプレートが無ければ「説明がまだ用意されていない」）。
+    """
+
+    if rule_namespace.startswith(EXTERNAL_PREFIX):
+        return f"{rule_namespace}/{rule_id}"
+    return rule_id
+
 
 def _upsert_finding(
     db: Session, project_id: uuid.UUID, rule_namespace: str, obs: Observation, now: datetime
@@ -47,7 +62,7 @@ def _upsert_finding(
         status=FindingStatus.NEW.value,
         first_seen=now,
         last_seen=now,
-        explanation_rule_id=obs.rule_id,
+        explanation_rule_id=explanation_key(rule_namespace, obs.rule_id),
     )
     db.add(finding)
     db.flush()
