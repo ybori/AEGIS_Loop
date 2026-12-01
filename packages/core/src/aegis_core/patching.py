@@ -19,6 +19,8 @@ from dataclasses import dataclass
 # 禁止パス（これらを変更する差分は適用しない）。前方一致・サフィックスで判定。
 FORBIDDEN_PREFIXES: tuple[str, ...] = (
     "tests/",
+    # 再現テスト（AL-045 / ADR-020 §3）。修正の差分で再現テストを書き換えさせない
+    "security_tests/",
     "test/",
     ".github/",
     ".ci/",
@@ -34,6 +36,7 @@ FORBIDDEN_PREFIXES: tuple[str, ...] = (
     ".azure-pipelines/",
     "deploy/",
 )
+_CASE_INSENSITIVE_PREFIXES: tuple[str, ...] = ("security_tests/",)
 FORBIDDEN_SUFFIXES: tuple[str, ...] = (
     ".lock",
     "uv.lock",
@@ -130,6 +133,9 @@ def _is_forbidden(path: str) -> bool:
     if name.lower() in FORBIDDEN_NAMES:
         return True
     if any(norm.startswith(p) for p in FORBIDDEN_PREFIXES):
+        return True
+    # 再現テストは大文字小文字を問わず拒否する（大文字小文字を区別しないファイルシステム対策）
+    if norm.lower().startswith(_CASE_INSENSITIVE_PREFIXES):
         return True
     return any(norm.endswith(s) for s in FORBIDDEN_SUFFIXES)
 

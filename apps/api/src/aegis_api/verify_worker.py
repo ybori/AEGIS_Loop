@@ -10,6 +10,10 @@
    依存導入を受け入れたランナー（AL-042）は、元スナップショットの requirements.txt から 1 回だけ
    導入し、同じ依存を元・候補の両方に使う（requirements.txt は差分の禁止パス）。
 7. AL-021 の verify() で判定し Verification を記録。作業ディレクトリは必ず削除。
+
+AL-045 / ADR-020 §3: 元スナップショットに security_tests/（再現テスト）があれば、固定テストと
+同じランナー（同じ受け入れ条件・隔離・合言葉・依存）で元・候補の両方に実行し、判定に渡す。
+ランナーが無効なら結果は unknown（verified にならない）。監査には結果の種類と件数だけを残す。
 """
 
 from __future__ import annotations
@@ -48,9 +52,14 @@ from .runs import create_run, transition
 from .snapshot import SnapshotError, export_snapshot
 from .test_runner import (
     TestRunner,
+    compare_repro_runs,
     compare_test_runs,
     dependency_audit,
+    has_repro_tests,
     prepare_test_runner,
+    repro_manifest_digest,
+    repro_run_stats,
+    run_repro_tests,
     run_stats,
     test_manifest_digest,
 )
@@ -155,6 +164,39 @@ def _fail_repair(db: Session, repair: Repair, *, code: str, actor: str, now: dat
         metadata={"reason": code},
     )
     db.commit()
+
+
+def _audit_repro(
+    db: Session,
+    repair: Repair,
+    base: TestOutcome,
+    cand: TestOutcome,
+    runner: TestRunner,
+    base_dir: Path,
+    actor: str,
+    now: datetime,
+) -> None:
+    """再現テストの結果を監査に残す（結果の種類と件数だけ。テストの内容・出力は残さない）。"""
+
+    stats = repro_run_stats(runner, base_dir)
+    record_audit(
+        db,
+        actor=actor,
+        action="repair.repro_tests",
+        entity_type="repair",
+        entity_id=str(repair.id),
+        outcome=(
+            AuditOutcome.SUCCESS
+            if base is TestOutcome.FAILED and cand is TestOutcome.PASSED
+            else AuditOutcome.ERROR
+        ),
+        at=now,
+        metadata={
+            "baseline": base.value,
+            "candidate": cand.value,
+            "ran": stats.ran if stats is not None else None,
+        },
+    )
 
 
 def run_repair_verification(
@@ -294,6 +336,21 @@ def run_repair_verification(
             run_stats(active_runner, cand_dir),
         )
 
+        # 6b. 再現テスト（AL-045）。元に security_tests/ があるときだけ、同じランナーで実行
+        repro_present = has_repro_tests(base_dir)
+        base_repro = cand_repro = TestOutcome.UNKNOWN
+        if repro_present:
+            base_repro = run_repro_tests(active_runner, base_dir)
+            cand_repro = run_repro_tests(active_runner, cand_dir)
+            # 候補は元と同じ件数の再現テストを実行していなければ判定材料にしない
+            cand_repro = compare_repro_runs(
+                base_repro,
+                cand_repro,
+                repro_run_stats(active_runner, base_dir),
+                repro_run_stats(active_runner, cand_dir),
+            )
+            _audit_repro(db, repair, base_repro, cand_repro, active_runner, base_dir, actor, now)
+
         vin = VerificationInput(
             baseline=SideResult(
                 base_scan.scan_succeeded and not base_info.coverage_gaps,
@@ -301,6 +358,8 @@ def run_repair_verification(
                 test_manifest_digest(base_dir),
                 base_scan.severe_fingerprints,
                 base_scan.all_fingerprints,
+                repro=base_repro,
+                repro_manifest_digest=repro_manifest_digest(base_dir),
             ),
             candidate=SideResult(
                 cand_scan.scan_succeeded and not cand_info.coverage_gaps,
@@ -308,9 +367,12 @@ def run_repair_verification(
                 test_manifest_digest(cand_dir),
                 cand_scan.severe_fingerprints,
                 cand_scan.all_fingerprints,
+                repro=cand_repro,
+                repro_manifest_digest=repro_manifest_digest(cand_dir),
             ),
             target_fingerprint=finding.fingerprint,
             patch_approved=True,
+            repro_present=repro_present,
         )
         # 7. 判定と記録
         repair, verdict = record_verification(

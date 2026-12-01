@@ -10,6 +10,10 @@
 AL-042 / ADR-014: 利用者がさらに `accept_test_dependency_install=true` を指定した場合だけ、
 元スナップショットの requirements.txt から wheel のみを隔離外で導入し（対象のコードは実行しない）、
 同じ依存ディレクトリを元・候補の両方に読み取り専用で /deps にマウントする。導入の失敗は unknown。
+
+AL-045 / ADR-020 §3: 対象リポジトリの `security_tests/`（人がコミットした再現テスト）を、
+同じ隔離コンテナ・同じ合言葉付き実行スクリプト・同じ依存で別に実行する（`run_repro`）。
+再現テストは「元で失敗し候補で合格」が期待なので、結果の読み方だけが異なる（`repro_outcome`）。
 """
 
 from __future__ import annotations
@@ -39,20 +43,24 @@ from .test_deps import install_dependencies as install_into
 # 固定版（ダイジェストで実行）。python:3.13-slim（2026-11-30 取得）
 TEST_IMAGE = "python@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7"
 TEST_DIR = "tests"
+SECURITY_TEST_DIR = "security_tests"  # 再現テスト（AL-045 / ADR-020 §3）
+# 実行スクリプトの開始ディレクトリは固定値だけ（対象のデータから組み立てない）
+_SUITE_DIRS: frozenset[str] = frozenset({TEST_DIR, SECURITY_TEST_DIR})
 DEPS_MOUNT = "/deps"
 _DEP_PREFIX = "dependency_"
 
 # 固定の実行スクリプト。合言葉（ノンス）は標準入力で受け取り、対象コードを読み込む前に
 # 標準入力を閉じる。全テストが最後まで実行されたときだけ、合言葉付きの結果を 1 行出す。
 # 読み込み時の終了・偽の「OK」出力では合言葉付きの結果が出ないため合格にならない。
-_WRAPPER = (
+_WRAPPER_TEMPLATE = (
     "import json, sys, unittest\n"
     "def _aegis(nonce):\n"
-    "    suite = unittest.defaultTestLoader.discover('tests', top_level_dir='.')\n"
+    "    suite = unittest.defaultTestLoader.discover('@SUITE@', top_level_dir='.')\n"
     "    r = unittest.TextTestRunner(stream=sys.stderr, verbosity=1).run(suite)\n"
     "    out = {'nonce': nonce, 'ran': r.testsRun, 'failures': len(r.failures),\n"
     "           'errors': len(r.errors), 'skipped': len(r.skipped),\n"
-    "           'unexpected': len(r.unexpectedSuccesses)}\n"
+    "           'unexpected': len(r.unexpectedSuccesses),\n"
+    "           'expected': len(r.expectedFailures)}\n"
     "    sys.__stdout__.write('AEGIS-RESULT ' + json.dumps(out) + '\\n')\n"
     "    sys.__stdout__.flush()\n"
     "_n = sys.stdin.readline().strip()\n"
@@ -60,11 +68,39 @@ _WRAPPER = (
     "_aegis(_n)\n"
     "del _n\n"
 )
+
+
+def _wrapper(suite_dir: str) -> str:
+    """固定の実行スクリプト。開始ディレクトリは許可した固定値だけ（tests / security_tests）。"""
+
+    if suite_dir not in _SUITE_DIRS:
+        raise ValueError("unsupported test suite directory")
+    return _WRAPPER_TEMPLATE.replace("@SUITE@", suite_dir)
+
+
+_WRAPPER = _wrapper(TEST_DIR)
+_REPRO_WRAPPER = _wrapper(SECURITY_TEST_DIR)
 _RESULT = re.compile(r"^AEGIS-RESULT (\{.*\})$", re.MULTILINE)
 
 
-def parse_wrapper_output(stdout: str, nonce: str) -> tuple[bool, TestStats] | None:
-    """合言葉の一致する結果行がちょうど 1 つあるときだけ (全件成功か, 件数) を返す。"""
+@dataclass(frozen=True)
+class WrapperResult:
+    """合言葉付きの結果行の中身（件数のみ。テストの出力本文は持たない）。"""
+
+    ran: int
+    failures: int
+    errors: int
+    skipped: int
+    unexpected: int
+    expected: int = 0
+
+    @property
+    def stats(self) -> TestStats:
+        return TestStats(ran=self.ran, skipped=self.skipped)
+
+
+def parse_wrapper_result(stdout: str, nonce: str) -> WrapperResult | None:
+    """合言葉の一致する結果行がちょうど 1 つあるときだけ件数を返す。"""
 
     import json
 
@@ -78,11 +114,68 @@ def parse_wrapper_output(stdout: str, nonce: str) -> tuple[bool, TestStats] | No
     if not isinstance(data, dict) or data.get("nonce") != nonce:
         return None
     try:
-        ran, skipped = int(data["ran"]), int(data["skipped"])
-        bad = int(data["failures"]) + int(data["errors"]) + int(data["unexpected"])
+        res = WrapperResult(
+            ran=int(data["ran"]),
+            failures=int(data["failures"]),
+            errors=int(data["errors"]),
+            skipped=int(data["skipped"]),
+            unexpected=int(data["unexpected"]),
+            expected=int(data.get("expected", 0)),
+        )
     except (KeyError, TypeError, ValueError):
         return None
-    return bad == 0, TestStats(ran=ran, skipped=skipped)
+    if min(res.ran, res.failures, res.errors, res.skipped, res.unexpected, res.expected) < 0:
+        return None
+    return res
+
+
+def parse_wrapper_output(stdout: str, nonce: str) -> tuple[bool, TestStats] | None:
+    """合言葉の一致する結果行がちょうど 1 つあるときだけ (全件成功か, 件数) を返す。"""
+
+    res = parse_wrapper_result(stdout, nonce)
+    if res is None:
+        return None
+    bad = res.failures + res.errors + res.unexpected
+    return bad == 0, res.stats
+
+
+def repro_outcome(res: WrapperResult | None) -> TestOutcome:
+    """再現テスト 1 回分の結果（AL-045）。
+
+    - 合言葉付きの結果が無い・1 件も実行されない → UNKNOWN
+    - スキップ・想定内の失敗（expectedFailure）・想定外の成功がある → UNKNOWN
+      （読み込み時の SkipTest 等で「失敗/合格」を装えないようにする）
+    - 失敗またはエラーが 1 件以上 → FAILED（元で期待される結果）
+    - 全件合格 → PASSED（候補で期待される結果）
+    """
+
+    if res is None or res.ran <= 0:
+        return TestOutcome.UNKNOWN
+    if res.skipped or res.expected or res.unexpected:
+        return TestOutcome.UNKNOWN
+    if res.failures + res.errors > 0:
+        return TestOutcome.FAILED
+    return TestOutcome.PASSED
+
+
+def compare_repro_runs(
+    base: TestOutcome,
+    cand: TestOutcome,
+    base_res: WrapperResult | None,
+    cand_res: WrapperResult | None,
+) -> TestOutcome:
+    """候補の再現テストは、元と同じ件数だけ実行されていなければ UNKNOWN とする。
+
+    件数を記録しないランナー（テスト用の代役など）は、結果をそのまま使う。
+    """
+
+    if cand is TestOutcome.UNKNOWN or base is TestOutcome.UNKNOWN:
+        return cand
+    if base_res is None or cand_res is None:
+        return cand
+    if cand_res.ran != base_res.ran:
+        return TestOutcome.UNKNOWN
+    return cand
 
 
 @dataclass(frozen=True)
@@ -118,22 +211,52 @@ _HARDENING: tuple[str, ...] = (
 )
 
 
-def test_manifest_digest(snapshot_root: Path) -> str:
-    """tests/ 配下の全ファイルの (相対パス, sha256) を並べたダイジェスト。"""
-
+def _manifest_entries(snapshot_root: Path, suite_dir: str) -> list[str]:
     entries: list[str] = []
-    base = snapshot_root / TEST_DIR
+    base = snapshot_root / suite_dir
     if base.is_dir():
         for p in sorted(base.rglob("*")):
             if p.is_file() and not p.is_symlink():
                 rel = p.relative_to(snapshot_root).as_posix()
                 entries.append(f"{rel}\x1f{hashlib.sha256(p.read_bytes()).hexdigest()}")
+    return entries
+
+
+def test_manifest_digest(snapshot_root: Path) -> str:
+    """tests/ 配下の全ファイルの (相対パス, sha256) を並べたダイジェスト。"""
+
+    entries = _manifest_entries(snapshot_root, TEST_DIR)
     return hashlib.sha256("\n".join(entries).encode("utf-8")).hexdigest()
+
+
+def repro_manifest_digest(snapshot_root: Path) -> str:
+    """security_tests/ 配下の全ファイルの (相対パス, sha256) のダイジェスト（AL-045）。
+
+    再現テストが無ければ空文字（verify() は空のマニフェストを判定材料にしない）。
+    """
+
+    entries = _manifest_entries(snapshot_root, SECURITY_TEST_DIR)
+    if not entries:
+        return ""
+    return hashlib.sha256("\n".join(entries).encode("utf-8")).hexdigest()
+
+
+def _has_suite(snapshot_root: Path, suite_dir: str) -> bool:
+    base = snapshot_root / suite_dir
+    if not base.is_dir() or base.is_symlink():
+        return False
+    return any(p.is_file() and not p.is_symlink() for p in base.rglob("test*.py"))
 
 
 def has_fixed_tests(snapshot_root: Path) -> bool:
     base = snapshot_root / TEST_DIR
     return base.is_dir() and any(p.suffix == ".py" for p in base.rglob("test*.py"))
+
+
+def has_repro_tests(snapshot_root: Path) -> bool:
+    """security_tests/ に test*.py があるか（AL-045）。"""
+
+    return _has_suite(snapshot_root, SECURITY_TEST_DIR)
 
 
 class TestRunner(Protocol):
@@ -149,6 +272,15 @@ class PreparableTestRunner(Protocol):
     def prepare(self, base_root: Path, deps_dir: Path) -> TestRunner: ...
 
 
+@runtime_checkable
+class ReproTestRunner(Protocol):
+    """再現テスト（security_tests/）も実行できるランナー（AL-045）。"""
+
+    def run(self, snapshot_root: Path) -> TestOutcome: ...
+
+    def run_repro(self, snapshot_root: Path) -> TestOutcome: ...
+
+
 @dataclass(frozen=True)
 class DisabledTestRunner:
     """テスト実行を行わない（既定）。結果は常に unknown。"""
@@ -156,6 +288,9 @@ class DisabledTestRunner:
     reason: str = "test execution not accepted"
 
     def run(self, snapshot_root: Path) -> TestOutcome:
+        return TestOutcome.UNKNOWN
+
+    def run_repro(self, snapshot_root: Path) -> TestOutcome:
         return TestOutcome.UNKNOWN
 
 
@@ -169,10 +304,40 @@ class ContainerUnittestRunner:
     deps_dir: Path | None = None  # AL-042: 導入済み依存（読み取り専用で /deps に渡す）
     # 実行ごとの件数（スナップショットのパス → 件数）。元と候補の比較に使う。
     stats: dict[str, TestStats] = field(default_factory=dict, compare=False, hash=False)
+    # 再現テストの実行ごとの件数（AL-045）。元と候補の実行件数の比較に使う。
+    repro_stats: dict[str, WrapperResult] = field(default_factory=dict, compare=False, hash=False)
 
     def run(self, snapshot_root: Path) -> TestOutcome:
         if not has_fixed_tests(snapshot_root):
             return TestOutcome.UNKNOWN
+        parsed = self._invoke(snapshot_root, _WRAPPER)
+        if parsed is None:
+            return TestOutcome.UNKNOWN  # 最後まで実行された証拠がない（終了・偽装・異常）
+        bad = parsed.failures + parsed.errors + parsed.unexpected
+        stats = parsed.stats
+        if bad:
+            return TestOutcome.FAILED
+        if stats.ran == 0 or stats.skipped >= stats.ran:
+            return TestOutcome.UNKNOWN
+        self.stats[str(snapshot_root.resolve())] = stats
+        return TestOutcome.PASSED
+
+    def run_repro(self, snapshot_root: Path) -> TestOutcome:
+        """security_tests/ を同じ隔離・同じ合言葉付き実行スクリプトで実行する（AL-045）。"""
+
+        if not has_repro_tests(snapshot_root):
+            return TestOutcome.UNKNOWN
+        parsed = self._invoke(snapshot_root, _REPRO_WRAPPER)
+        outcome = repro_outcome(parsed)
+        if parsed is not None and outcome is not TestOutcome.UNKNOWN:
+            self.repro_stats[str(snapshot_root.resolve())] = parsed
+        return outcome
+
+    def _invoke(self, snapshot_root: Path, wrapper: str) -> WrapperResult | None:
+        """固定の実行スクリプトを使い捨てコンテナで実行し、合言葉付きの結果だけを返す。"""
+
+        if wrapper not in (_WRAPPER, _REPRO_WRAPPER):
+            raise ValueError("unsupported wrapper")
         deps: list[str] = []
         if self.deps_dir is not None:
             deps = [
@@ -195,7 +360,7 @@ class ContainerUnittestRunner:
             self.image,
             "python",
             "-c",
-            _WRAPPER,
+            wrapper,
         ]
         nonce = secrets.token_hex(16)
         try:
@@ -208,17 +373,8 @@ class ContainerUnittestRunner:
                 check=False,
             )
         except (subprocess.TimeoutExpired, OSError):
-            return TestOutcome.UNKNOWN
-        parsed = parse_wrapper_output(proc.stdout or "", nonce)
-        if parsed is None:
-            return TestOutcome.UNKNOWN  # 最後まで実行された証拠がない（終了・偽装・異常）
-        all_ok, stats = parsed
-        if not all_ok:
-            return TestOutcome.FAILED
-        if stats.ran == 0 or stats.skipped >= stats.ran:
-            return TestOutcome.UNKNOWN
-        self.stats[str(snapshot_root.resolve())] = stats
-        return TestOutcome.PASSED
+            return None
+        return parse_wrapper_result(proc.stdout or "", nonce)
 
 
 @dataclass(frozen=True)
@@ -232,15 +388,23 @@ class PreparedDependencyRunner:
     max_files: int = MAX_DEPS_FILES
 
     def run(self, snapshot_root: Path) -> TestOutcome:
+        if not self._deps_intact():
+            return TestOutcome.UNKNOWN
+        return self.container.run(snapshot_root)
+
+    def run_repro(self, snapshot_root: Path) -> TestOutcome:
+        if not self._deps_intact():
+            return TestOutcome.UNKNOWN
+        return self.container.run_repro(snapshot_root)
+
+    def _deps_intact(self) -> bool:
         try:
             now = inspect_dependencies(
                 self.deps_dir, max_bytes=self.max_bytes, max_files=self.max_files
             )
         except (DependencyError, OSError):
-            return TestOutcome.UNKNOWN
-        if now.digest != self.installed.digest:
-            return TestOutcome.UNKNOWN
-        return self.container.run(snapshot_root)
+            return False
+        return now.digest == self.installed.digest
 
 
 @dataclass(frozen=True)
@@ -259,6 +423,9 @@ class DependencyUnittestRunner:
 
     def run(self, snapshot_root: Path) -> TestOutcome:
         return TestOutcome.UNKNOWN
+
+    def run_repro(self, snapshot_root: Path) -> TestOutcome:
+        return TestOutcome.UNKNOWN  # 準備前は再現テストも実行しない
 
     def prepare(self, base_root: Path, deps_dir: Path) -> TestRunner:
         try:
@@ -342,6 +509,25 @@ def run_stats(runner: object, snapshot_root: Path) -> TestStats | None:
         return None
     value = stats.get(str(snapshot_root.resolve()))
     return value if isinstance(value, TestStats) else None
+
+
+def run_repro_tests(runner: object, snapshot_root: Path) -> TestOutcome:
+    """ランナーが再現テストに対応していれば実行する。対応しなければ UNKNOWN（AL-045）。"""
+
+    if isinstance(runner, ReproTestRunner):
+        return runner.run_repro(snapshot_root)
+    return TestOutcome.UNKNOWN
+
+
+def repro_run_stats(runner: object, snapshot_root: Path) -> WrapperResult | None:
+    """ランナー（依存付きのラッパーを含む）から、その再現テスト実行の件数を取り出す。"""
+
+    target: object = getattr(runner, "container", runner)
+    stats = getattr(target, "repro_stats", None)
+    if not isinstance(stats, dict):
+        return None
+    value = stats.get(str(snapshot_root.resolve()))
+    return value if isinstance(value, WrapperResult) else None
 
 
 def compare_test_runs(

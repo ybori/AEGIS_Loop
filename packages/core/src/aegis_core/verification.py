@@ -8,6 +8,13 @@
 - 差分が承認済み
 いずれかが失敗・不明なら verified にしない（02-design §8、FR11）。
 
+AL-045 / ADR-020 §3（再現テスト）: 対象リポジトリに security_tests/ があれば（repro_present）、
+- 再現テストのマニフェストは元・候補で一致し、空でないこと（不一致は fail）
+- 元で失敗し（FAILED）、候補で合格する（PASSED）こと
+を追加で求める。元で合格（穴を再現できていない）・実行不能は unknown、候補で失敗は fail。
+対象の指摘が元の検査に無い（外部の指摘など）場合は、上の条件を満たしたときだけ
+「対象が直った」とみなす（TARGET_NOT_IN_BASELINE を付けない）。
+
 ここは純粋な判定。実際の適用・検査実行は隔離環境（worker）が行い、その結果を渡す。
 """
 
@@ -31,6 +38,11 @@ class VerificationReason(StrEnum):
     NEW_FINDINGS = "new_findings"  # 重大度を問わず、差分で増えた指摘（赤チーム検証）
     PATCH_NOT_APPROVED = "patch_not_approved"
     SCAN_INCOMPLETE = "scan_incomplete"
+    # 再現テスト（AL-045 / ADR-020 §3）
+    REPRO_MANIFEST_MISMATCH = "repro_manifest_mismatch"  # 再現テストが元・候補で異なる
+    REPRO_DOES_NOT_REPRODUCE = "repro_does_not_reproduce"  # 元で合格（穴を再現できていない）
+    REPRO_STILL_FAILS = "repro_still_fails"  # 候補で失敗（直っていない）
+    REPRO_UNKNOWN = "repro_unknown"  # 実行できない・結果が読めない
 
 
 class TestOutcome(StrEnum):
@@ -49,6 +61,9 @@ class SideResult:
     severe_fingerprints: frozenset[str] = field(default_factory=frozenset)
     # 重大度を問わない全指紋。対象の残存確認に使う（対象が medium 以下でも見逃さない）
     all_fingerprints: frozenset[str] = field(default_factory=frozenset)
+    # 再現テスト（security_tests/）の結果とマニフェスト（AL-045）。無いときは既定値
+    repro: TestOutcome = TestOutcome.UNKNOWN
+    repro_manifest_digest: str = ""
 
 
 @dataclass(frozen=True)
@@ -57,6 +72,25 @@ class VerificationInput:
     candidate: SideResult
     target_fingerprint: str
     patch_approved: bool
+    # 元のスナップショットに再現テストがあるか（AL-045）
+    repro_present: bool = False
+
+
+def _repro_reasons(vin: VerificationInput) -> tuple[list[VerificationReason], bool]:
+    """再現テストの理由と「再現テストで対象が直ったと示せたか」を返す。"""
+
+    base, cand = vin.baseline, vin.candidate
+    if not base.repro_manifest_digest or base.repro_manifest_digest != cand.repro_manifest_digest:
+        return [VerificationReason.REPRO_MANIFEST_MISMATCH], False
+    reasons: list[VerificationReason] = []
+    if base.repro is TestOutcome.UNKNOWN or cand.repro is TestOutcome.UNKNOWN:
+        reasons.append(VerificationReason.REPRO_UNKNOWN)
+    if base.repro is TestOutcome.PASSED:
+        reasons.append(VerificationReason.REPRO_DOES_NOT_REPRODUCE)
+    if cand.repro is TestOutcome.FAILED:
+        reasons.append(VerificationReason.REPRO_STILL_FAILS)
+    fixed = base.repro is TestOutcome.FAILED and cand.repro is TestOutcome.PASSED
+    return reasons, fixed
 
 
 @dataclass(frozen=True)
@@ -85,10 +119,17 @@ def verify(vin: VerificationInput) -> Verdict:
     if vin.candidate.tests is not TestOutcome.PASSED:
         reasons.append(VerificationReason.CANDIDATE_TESTS_NOT_PASSED)
 
+    # 再現テスト（AL-045）: 元で失敗し候補で合格したときだけ「直った」根拠になる
+    repro_fixed = False
+    if vin.repro_present:
+        repro_reasons, repro_fixed = _repro_reasons(vin)
+        reasons.extend(repro_reasons)
+
     # 元の検査で対象が見つからなければ、候補で消えたことは「直った」証拠にならない
-    # （チーム B の検証で判明: 再検証で動かさない検査器の指摘が verified になり得た）
+    # （チーム B の検証で判明: 再検証で動かさない検査器の指摘が verified になり得た）。
+    # 再現テストが元で失敗し候補で合格した場合だけ、それを直った根拠とする（ADR-020 §3）。
     baseline_all_fps = vin.baseline.all_fingerprints | vin.baseline.severe_fingerprints
-    if vin.target_fingerprint not in baseline_all_fps:
+    if vin.target_fingerprint not in baseline_all_fps and not repro_fixed:
         reasons.append(VerificationReason.TARGET_NOT_IN_BASELINE)
 
     # 対象の指摘が候補にまだあるなら未解消（重大度を問わず確認する）
@@ -115,6 +156,8 @@ def verify(vin: VerificationInput) -> Verdict:
         # 検査未完了は従来どおり fail（AL-021 の固定テスト）。テスト不明だけが unknown。
         indeterminate = {
             VerificationReason.TARGET_NOT_IN_BASELINE,
+            VerificationReason.REPRO_DOES_NOT_REPRODUCE,
+            VerificationReason.REPRO_UNKNOWN,
             *(
                 [VerificationReason.BASELINE_TESTS_NOT_PASSED]
                 if vin.baseline.tests is TestOutcome.UNKNOWN
