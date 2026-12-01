@@ -80,3 +80,54 @@ uv run python scripts/ai_audit_bench.py --set cve2 --workdir WORK --out score.js
 ```
 
 分担ファイルの生成は決定的（同じパケットから同じバイト列になることを確認済み）。
+
+## 追記: ファイル単位の第 2 パス（2026-12-01、同日）
+
+最初の実測で「範囲に入れば 16 件中 13 件当たる」＝読ませる範囲が壁と分かったため、範囲を広げた。
+
+**予算を増やすだけでは効かない（AI なしで測定）**: 危険な呼び出しの関数の切り出しは 2,000 行で 16/38、
+8,000 行で 17/38、無制限（約 58,000 行）でも 17/38。取りこぼしの多くは署名検証・リダイレクト判定・認可などの
+「危険な呼び出しが無い論理の欠陥」で、関数単位の切り出しでは原理的に拾えない。参考の上限: 危険な呼び出しを含む
+ファイル丸ごと 28/38（約 229,000 行）、Python 全部 37/38（約 475,000 行）。
+
+**第 2 パス**（`codemap_export_slices.py --file-pass-lines 5000`）: ファイルを「危険な呼び出し数 + パス中の
+一般的なセキュリティ語 × 5」で順位づけし、対象ごとに 5,000 行まで丸ごと（AI レビューの上限内の窓に分けて）読ませる。
+範囲の上限は 16/38 → 26/38（合計約 102,000 行）。
+
+| 構成 | AI 検出（アドバイザリ） | AI の指摘数 | 正解一致（箇所） |
+|---|---|---|---|
+| ルールベース（参考） | 5/38 | — | — |
+| 関数の切り出しのみ（最初の実測） | 13/38 | 131 | 26 |
+| ファイル単位の第 2 パスのみ | 17/38 | 126 | 27 |
+| **両方** | **20/38（53%）** | 258 | 37 |
+| 両方 + ルール | 21/38 | — | — |
+
+新たに当たったもの: authlib・pyjwt の署名検証（jwt-verification 0→2）、kiwi-tcms のリダイレクト判定、
+pyyaml の既定ローダー、langflow・diffusers のコード実行、slippers の属性の未エスケープ。
+今回も外したもの: command-injection・ssrf・xxe は 0。範囲の上限 26 件のうち 20 件を当てた。
+
+信頼度別（仮説単位、両パスの合計。同じ箇所を両パスで指した重複を含む）: high 16/22、med 28/78、low 9/158。
+**high と med だけに絞れば当たりの割合は実用の検討に入る水準だが、low は大半が外れ**。
+
+### 偏り・制限（追加分）
+
+- **順位づけの語の一覧と、査読者への「論理の欠陥も見よ」という指示は、cve2 の取りこぼしを見た後に書いた**。
+  cve2 での伸び（16→26 の上限、13→20 の検出）は楽観的。偏りの少ない確認として、別の独立データ cve（27 件）で
+  AI なしの範囲の上限だけ測った: 15/27 → 18/27（+3）。cve での AI 査読は未実施。
+- 第 2 パスの査読者 9 体のうち 1 体が、指示に反して Bash の grep を自分の分担ファイルにだけ 1 回使った
+  （他のファイル・正解・Web は見ていないと報告）。結果はそのまま含めた。
+- 第 2 パスで読ませた量は約 390 万文字（9 分担、各 44〜46 万文字）。最初の実測の約 3 倍。
+  利用者のサブスクで回せる量だが、数十万行の対象では対象ごとの予算と優先度づけがそのまま費用になる。
+- 生データ: [第 2 パスの仮説 126 件](data/al049-cve2-blind-hypotheses-filepass.json)、
+  [第 2 パスの指示書](data/al049-blind-reviewer-task-filepass.md)。
+
+### 再現（追加分）
+
+```bash
+uv run python scripts/codemap_export_slices.py --set cve2 --workdir WORK --out slices-fp.json --budget-lines 2000 --file-pass-lines 5000
+uv run python scripts/ai_audit_bench.py --set cve2 --workdir WORK --out export.json --slices slices-fp.json --max-slices 5000 --export-review-packets packets-fp
+# packets-fp から slice_id に "/file-" を含むものだけを別ディレクトリに写し、index.json も絞る
+uv run python scripts/blind_review_shards.py shard --packets packets-file --out shards3 --n 9
+uv run python scripts/blind_review_shards.py merge --slices slices-fp.json --out hyp-combined.json shards2/hyp-*.json shards3/hyp-*.json
+uv run python scripts/ai_audit_bench.py --set cve2 --workdir WORK --out score.json --slices slices-fp.json --max-slices 5000 --hypotheses-file hyp-combined.json --reviewer-label LABEL
+```
