@@ -65,14 +65,25 @@
   ```python
   from aegis_adapters.active_tester import ProbeSpec, run_active_tester, ActiveFinding
   from aegis_adapters.active_reverify import reverify_active_fix
+
   spec = ProbeSpec("/go", "to", "open-redirect")
-  run_active_tester("http://127.0.0.1:9", [spec])           # → []（接続失敗を所見なしとして返す）
-  def tester(url, specs):                                    # 修正前は再現、修正後は対象が起動していない
+  run_active_tester("http://127.0.0.1:9", [spec])  # → []（接続失敗を所見なしとして返す）
+
+
+  def tester(url, specs):  # 修正前は再現、修正後は対象が起動していない
       if url == "base":
           return [ActiveFinding("/go", "to", "open-redirect", "x")]
       return run_active_tester("http://127.0.0.1:9", specs)
-  reverify_active_fix(target_key=("/go", "to", "open-redirect"), specs=[spec],
-                      baseline_url="base", candidate_url="cand", patch_approved=True, tester=tester)
+
+
+  reverify_active_fix(
+      target_key=("/go", "to", "open-redirect"),
+      specs=[spec],
+      baseline_url="base",
+      candidate_url="cand",
+      patch_approved=True,
+      tester=tester,
+  )
   # → Verdict(result=PASS, reasons=(OK,))
   ```
 
