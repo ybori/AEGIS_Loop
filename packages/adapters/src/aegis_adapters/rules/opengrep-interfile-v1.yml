@@ -691,6 +691,8 @@ rules:
       - pattern: "float(...)"
       - pattern: "bool(...)"
       - pattern: "len(...)"
+      - pattern: "flask.url_for(...)"
+      - pattern: "django.urls.reverse(...)"
       - patterns:
           - pattern-either:
               - pattern-inside: |

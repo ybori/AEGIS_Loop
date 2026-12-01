@@ -1,5 +1,5 @@
 # 合成フィクスチャ（ADR-019）。Flask の入口から別ファイルの補助関数へ渡す流れ。実行しない。
-from flask import Flask, request
+from flask import Flask, request, url_for
 
 from app import helpers
 from app.helpers import calc as compute
@@ -57,3 +57,8 @@ def item_view():
 def count_view():
     n = int(request.args.get("n", "1"))
     return helpers.run_cmd("seq %d" % n)
+
+
+@app.route("/user/<name>")
+def user_redirect(name):
+    return helpers.go(url_for("doc", name=name))

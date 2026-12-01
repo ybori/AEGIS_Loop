@@ -286,6 +286,9 @@ _RULES: tuple[
         "WARNING",
         "User input reaches a redirect target through function calls.",
         [
+            # 自サイト内の URL を組み立てる関数（引数が利用者の値でも行き先は自サイト内）
+            {"pattern": "flask.url_for(...)"},
+            {"pattern": "django.urls.reverse(...)"},
             {
                 "patterns": [
                     {
@@ -307,7 +310,7 @@ _RULES: tuple[
                     },
                     {"pattern": "$U"},
                 ]
-            }
+            },
         ],
         [
             _sink(

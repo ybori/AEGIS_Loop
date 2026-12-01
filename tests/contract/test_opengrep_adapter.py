@@ -145,6 +145,7 @@ def test_sanitized_and_non_web_flows_are_not_reported(
         ("app/flask_views.py", 48),  # 定数
         ("app/flask_views.py", 53),  # int()
         ("app/flask_views.py", 59),  # int() を通した値
+        ("app/flask_views.py", 64),  # url_for で組み立てた自サイト内の行き先
         ("app/django_views.py", 17),  # パラメーター付きの SQL
         ("app/django_views.py", 24),  # url_has_allowed_host_and_scheme の分岐内
         ("app/django_views.py", 40),  # yaml.safe_load
@@ -350,7 +351,7 @@ def test_runner_failure_is_error(empty_request: ScanRequest) -> None:
 
 def test_scanner_errors_make_result_partial(repo_root: Path, fixture_request: ScanRequest) -> None:
     data = _recorded(repo_root)
-    data["errors"] = [{"code": 3, "level": "warn", "type": "Timeout"}]
+    data["errors"] = [{"code": 3, "level": "warn", "type": "Out of memory"}]
     result = _scan(data, fixture_request)
     assert result.status is ScannerRunStatus.PARTIAL and _keys(result) == EXPECTED
 
@@ -412,6 +413,8 @@ def test_fixed_args_disable_target_side_control(fixture_request: ScanRequest) ->
     assert "--disable-nosem" in args and "--enable-nosem" not in args
     assert "--x-ignore-semgrepignore-files" in args
     assert "--enable-interfile" in args and "--interfile-dedup-by=source-sink" in args
+    # 解析のメモリ上限はコンテナの上限（2g）より小さい（超過は errors → partial）
+    assert "--max-memory=1536" in args
     for forbidden in ("--project-root", "--baseline-commit", "--exclude", "--include", "--autofix"):
         assert not any(a.startswith(forbidden) for a in args), forbidden
     assert not any(a.startswith("--opengrep-ignore-pattern") for a in args)

@@ -80,6 +80,10 @@ _OPENGREP_ARGS: tuple[str, ...] = (
     # 対象の .semgrepignore と既定の除外（tests/ build/ vendor/ node_modules/ .venv/ 等）を使わない
     "--x-ignore-semgrepignore-files",
     "--max-target-bytes=1000000",
+    # コンテナの上限（2 GiB）より小さい解析の上限。超えると Opengrep 自身が "Out of memory" を
+    # errors に出して続行する（→ partial）。指定しないと大きな対象でコンテナごと OOM で
+    # 終了した（実測）
+    "--max-memory=1536",
     "--jobs=2",
     _INPUT_MOUNT,
 )
