@@ -14,7 +14,12 @@ sys.path.insert(0, str(ROOT / "tests" / "fixtures"))
 
 from vulnlab.app import VulnLab, ground_truth  # noqa: E402
 
-from aegis_adapters.active_tester import ACTIVE_CLASSES, ProbeSpec, run_active_tester  # noqa: E402
+from aegis_adapters.active_tester import (  # noqa: E402
+    ACTIVE_CLASSES,
+    LocalCanary,
+    ProbeSpec,
+    run_active_tester,
+)
 
 
 def _all_specs() -> list[ProbeSpec]:
@@ -32,8 +37,8 @@ def _all_specs() -> list[ProbeSpec]:
 
 
 def test_tester_finds_all_vulns_and_no_false_positives_on_twins() -> None:
-    with VulnLab() as lab:
-        findings = run_active_tester(lab.base_url, _all_specs())
+    with VulnLab() as lab, LocalCanary() as canary:
+        findings = run_active_tester(lab.base_url, _all_specs(), canary=canary)
     found = {(f.path, f.cls) for f in findings}
     gt = {(v["path"], v["class"]) for v in ground_truth()}
     assert gt <= found, f"missed: {gt - found}"
@@ -44,12 +49,12 @@ def test_tester_finds_all_vulns_and_no_false_positives_on_twins() -> None:
 
 def test_tester_ignores_unsupported_class() -> None:
     with VulnLab() as lab:
-        findings = run_active_tester(lab.base_url, [ProbeSpec("/xss_vuln", "q", "ssrf")])
+        findings = run_active_tester(lab.base_url, [ProbeSpec("/xss_vuln", "q", "rce-magic")])
     assert findings == []
 
 
 def test_bruteforce_grid_over_discovered_endpoints() -> None:
-    """計画なしの総当たり（全 path+param × 全クラス）でも再現率 5/5・安全双子への誤検出 0。
+    """計画なしの総当たり（全 path+param × 全クラス）でも全件検出・安全双子への誤検出 0。
 
     これは「どこを叩くか」を固定ツールが全探索した基準線。AI 計画（AL-036）はこの探索を
     絞って費用を下げるためのもので、判定（オラクル）は変えない。
@@ -63,8 +68,8 @@ def test_bruteforce_grid_over_discovered_endpoints() -> None:
     endpoints = [(e["path"], e["param"]) for e in data["vulnerable"] + data["safe_twins"]]
     specs = enumerate_specs(endpoints)
     assert len(specs) == len(endpoints) * len(ACTIVE_CLASSES)
-    with VulnLab() as lab:
-        findings = run_active_tester(lab.base_url, specs)
+    with VulnLab() as lab, LocalCanary() as canary:
+        findings = run_active_tester(lab.base_url, specs, canary=canary)
     found = {(f.path, f.cls) for f in findings}
     gt = {(v["path"], v["class"]) for v in ground_truth()}
     assert gt <= found, f"missed: {gt - found}"
@@ -84,3 +89,13 @@ def test_ssti_and_xxe_detected_and_safe_twins_clean() -> None:
         findings = run_active_tester(lab.base_url, specs)
     found = {(f.path, f.cls) for f in findings}
     assert found == {("/ssti_vuln", "ssti"), ("/xml_vuln", "xxe")}
+
+
+def test_ssrf_needs_canary_and_safe_twin_is_clean() -> None:
+    specs = [ProbeSpec("/fetch_vuln", "url", "ssrf"), ProbeSpec("/fetch_safe", "url", "ssrf")]
+    with VulnLab() as lab:
+        # canary 無しでは SSRF を確証しない（確認できないものを指摘にしない）。
+        assert run_active_tester(lab.base_url, specs) == []
+        with LocalCanary() as canary:
+            found = {(f.path, f.cls) for f in run_active_tester(lab.base_url, specs, canary=canary)}
+    assert found == {("/fetch_vuln", "ssrf")}

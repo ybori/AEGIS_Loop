@@ -17,7 +17,7 @@ def test_rejects_absolute_url_and_bad_path() -> None:
 
 
 def test_rejects_unknown_class_and_bad_param() -> None:
-    assert plan_to_specs([{"path": "/x", "param": "q", "class": "ssrf"}]) == []
+    assert plan_to_specs([{"path": "/x", "param": "q", "class": "rce-magic"}]) == []
     assert plan_to_specs([{"path": "/x", "param": "a b", "class": "reflected-xss"}]) == []
     assert plan_to_specs([{"path": "/x", "param": "a-b", "class": "reflected-xss"}]) == []
 

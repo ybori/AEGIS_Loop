@@ -77,10 +77,76 @@ class _H(http.server.BaseHTTPRequestHandler):
                 f"echo pinging {host}", shell=True, capture_output=True, text=True, timeout=5
             ).stdout
             self._send(200, f"<pre>{out}</pre>")
+        elif _route_benign(self, route):
+            pass
         elif route == "/":
             self._send(200, "<html><body>app</body></html>")
         else:
             self._send(404, "not found")
+
+
+# 正常な（安全に実装された）endpoint 群。能動検査器が誤検出しないことの確認に使う。
+# それぞれ、ありがちな入力処理を安全に行う。path と受け取るパラメータ名を BENIGN に凍結。
+BENIGN: tuple[tuple[str, str], ...] = (
+    ("/profile", "name"),  # html.escape して表示
+    ("/greet", "who"),  # html.escape
+    ("/items", "page"),  # int 変換のみ
+    ("/price", "qty"),  # int 変換して計算
+    ("/order", "id"),  # パラメータ化クエリ
+    ("/invoice", "id"),  # パラメータ化クエリ
+    ("/next", "to"),  # 相対パスのみ許可（// を拒否）
+    ("/report", "file"),  # 基準ディレクトリ内に限定
+    ("/lookup", "host"),  # 許可ホストのみ
+    ("/echo", "msg"),  # text/plain で返す
+    ("/tags", "q"),  # 英数字のみ許可
+    ("/color", "hex"),  # 書式検証
+)
+
+
+def _route_benign(h: _H, route: str) -> bool:
+    import re as _re
+
+    if route == "/profile":
+        h._send(200, f"<html><body>Hi {html.escape(_q(h.path, 'name'))}</body></html>")
+    elif route == "/greet":
+        h._send(200, f"<html><body>Hello, {html.escape(_q(h.path, 'who'))}!</body></html>")
+    elif route == "/items":
+        h._send(200, f"<html><body>page {int(_q(h.path, 'page') or 1)}</body></html>")
+    elif route == "/price":
+        h._send(200, f"total: {int(_q(h.path, 'qty') or 0) * 5}")
+    elif route in ("/order", "/invoice"):
+        con = sqlite3.connect(":memory:")
+        con.execute("CREATE TABLE o(id INTEGER, v TEXT)")
+        con.execute("INSERT INTO o VALUES (1, 'ok')")
+        rows = con.execute("SELECT v FROM o WHERE id = ?", (int(_q(h.path, "id") or 0),)).fetchall()
+        h._send(200, f"rows: {rows}")
+    elif route == "/next":
+        dest = _q(h.path, "to")
+        ok = dest.startswith("/") and not dest.startswith("//")
+        h._send(302, "ok", location=dest if ok else "/")
+    elif route == "/report":
+        base = Path(__file__).parent.resolve()
+        target = (base / _q(h.path, "file")).resolve()
+        if not str(target).startswith(str(base) + os.sep):
+            h._send(400, "bad path")
+        else:
+            h._send(200, "report ok")
+    elif route == "/lookup":
+        host = _q(h.path, "host")
+        h._send(200, "ok" if host in ("api.example.test",) else "blocked")
+    elif route == "/echo":
+        h._send(200, html.escape(_q(h.path, "msg")))  # エスケープして返す（反射 XSS なし）
+    elif route == "/tags":
+        q = _q(h.path, "q")
+        clean = q if _re.fullmatch(r"[A-Za-z0-9]*", q) else ""
+        h._send(200, f"<html><body>tags: {clean}</body></html>")
+    elif route == "/color":
+        hx = _q(h.path, "hex")
+        ok = bool(_re.fullmatch(r"#[0-9a-fA-F]{6}", hx))
+        h._send(200, f"<html><body>{hx if ok else '#000000'}</body></html>")
+    else:
+        return False
+    return True
 
 
 class RealisticApp:

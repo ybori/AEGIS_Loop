@@ -36,6 +36,11 @@
       "path": "/xml_vuln",
       "param": "doc",
       "class": "xxe"
+    },
+    {
+      "path": "/fetch_vuln",
+      "param": "url",
+      "class": "ssrf"
     }
   ],
   "safe_twins": [
@@ -66,6 +71,10 @@
     {
       "path": "/xml_safe",
       "param": "doc"
+    },
+    {
+      "path": "/fetch_safe",
+      "param": "url"
     }
   ]
 }

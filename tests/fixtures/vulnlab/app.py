@@ -150,6 +150,22 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         elif route == "/xml_safe":
             doc = _q(self.path, "doc")
             self._send(200, _expand_entities(doc, resolve_system=False), ctype="text/plain")
+        elif route == "/fetch_vuln":
+            # 与えられた URL をサーバが取得する（意図的な SSRF）。
+            url = _q(self.path, "url")
+            import urllib.request
+
+            with urllib.request.urlopen(url, timeout=3) as r:  # noqa: S310
+                r.read(256)
+            self._send(200, "fetched")
+        elif route == "/fetch_safe":
+            # 取得先を許可済みホストだけに限る（SSRF 対策）。
+            url = _q(self.path, "url")
+            host = urlparse(url).hostname or ""
+            if host not in ("api.example.test",):
+                self._send(400, "host not allowed")
+                return
+            self._send(200, "fetched")
         elif route == "/":
             self._send(200, "<html><body>vulnlab</body></html>")
         else:

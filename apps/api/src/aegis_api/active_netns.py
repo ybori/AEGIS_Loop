@@ -34,10 +34,15 @@ def _script(base_url: str, specs: Sequence[ProbeSpec], marker: str) -> str:
             raise NetnsTesterError(f"unsupported class: {s.cls}")
     payload = json.dumps([asdict(s) for s in specs], ensure_ascii=True)
     src = Path(active_tester.__file__).read_text(encoding="utf-8")
+    # ssrf があるときは、同じ netns 内（＝対象から 127.0.0.1 で届く）に おとり を立てて判定する。
     driver = (
         "\n\nimport json as _json\n"
         f"_SPECS = [ProbeSpec(**_d) for _d in _json.loads({payload!r})]\n"
-        f"_OUT = run_active_tester({base_url!r}, _SPECS)\n"
+        'if any(_s.cls == "ssrf" for _s in _SPECS):\n'
+        "    with LocalCanary() as _canary:\n"
+        f"        _OUT = run_active_tester({base_url!r}, _SPECS, canary=_canary)\n"
+        "else:\n"
+        f"    _OUT = run_active_tester({base_url!r}, _SPECS)\n"
         f"print({marker!r} + _json.dumps([_f.__dict__ for _f in _OUT]))\n"
     )
     return src + driver

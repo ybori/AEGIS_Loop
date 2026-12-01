@@ -72,7 +72,9 @@ def test_campaign_runs_to_iteration_limit_and_collects_findings() -> None:
     assert res.iterations == 3
     assert Reason.ITERATION_LIMIT in res.stop_reasons
     found = {(f.path, f.cls) for f in res.findings}
-    assert {(v["path"], v["class"]) for v in ground_truth()} <= found
+    # ssrf はおとり（canary）が要るため、canary 無しのこの経路では対象外。
+    expected = {(v["path"], v["class"]) for v in ground_truth() if v["class"] != "ssrf"}
+    assert expected <= found
     assert not [f for f in res.findings if f.path.endswith("_safe")]
 
 

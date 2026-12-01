@@ -31,10 +31,10 @@ def test_dedup_and_deterministic() -> None:
     a = [_f("/a", "q", "reflected-xss"), _f("/a", "q", "reflected-xss")]
     doc = active_findings_to_sarif(a)
     assert len(doc["runs"][0]["results"]) == 1  # type: ignore[index]
-    b = [_f("/b", "x", "ssrf".replace("ssrf", "open-redirect")), _f("/a", "q", "reflected-xss")]
+    b = [_f("/b", "x", "open-redirect"), _f("/a", "q", "reflected-xss")]
     assert json.dumps(active_findings_to_sarif(b)) == json.dumps(active_findings_to_sarif(b[::-1]))
 
 
 def test_rejects_unknown_class() -> None:
     with pytest.raises(ActiveSarifError):
-        active_findings_to_sarif([_f("/a", "q", "ssrf")])
+        active_findings_to_sarif([_f("/a", "q", "rce-magic")])

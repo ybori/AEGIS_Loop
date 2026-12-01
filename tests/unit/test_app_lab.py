@@ -52,4 +52,4 @@ def test_script_embeds_specs_as_literal_and_rejects_unknown_class() -> None:
     s2 = _script("http://127.0.0.1:1", [tricky], "M ")
     compile(s2, "<tester>", "exec")  # 構文として壊れない（注入されない）
     with pytest.raises(NetnsTesterError):
-        _script("http://127.0.0.1:1", [ProbeSpec("/x", "q", "ssrf")], "M ")
+        _script("http://127.0.0.1:1", [ProbeSpec("/x", "q", "rce-magic")], "M ")

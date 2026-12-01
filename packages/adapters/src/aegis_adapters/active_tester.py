@@ -5,17 +5,22 @@
 AI の出力や任意 URL は使わない。宛先は base_url に固定し、リダイレクトは自動追跡しない。
 
 黒箱で確度高く判定できるクラスのみ扱う: reflected-xss, sql-injection（エラーベース）,
-open-redirect, path-traversal, command-injection（反射）。確認できたものだけを高確度で返す。
+open-redirect, path-traversal, command-injection（反射）, ssti, xxe, ssrf。ssrf だけは応答では
+確証できないため、ラボ内ループバックに置いた「おとり（カナリア）」への被弾で判定する。
+確認できたものだけを高確度で返す。
 """
 
 from __future__ import annotations
 
+import http.server
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Protocol
 
 ACTIVE_CLASSES = (
     "reflected-xss",
@@ -25,6 +30,7 @@ ACTIVE_CLASSES = (
     "command-injection",
     "ssti",
     "xxe",
+    "ssrf",
 )
 
 # SSTI の判定に使う、偶然一致しにくい算術（評価されれば積が本文に出る）。
@@ -159,19 +165,101 @@ def _hit(cls: str, marker: str, resp: _Resp) -> str | None:
     return None
 
 
-def run_active_tester(base_url: str, specs: Sequence[ProbeSpec]) -> list[ActiveFinding]:
-    """各 spec に固定ペイロードを送り、オラクルで確認できたものだけを返す。"""
+class Canary(Protocol):
+    """SSRF 判定用のおとり。ラボ内ループバックに置き、被弾を nonce で確認する。"""
+
+    def url_for(self, nonce: str) -> str:
+        """対象に踏ませる URL（この URL が取得されたら SSRF 成立）。"""
+        ...
+
+    def saw(self, nonce: str) -> bool:
+        """nonce 付きのリクエストを受けたか。"""
+        ...
+
+
+class _CanaryHandler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a: object) -> None:
+        pass
+
+    def do_GET(self) -> None:
+        server = self.server
+        if isinstance(server, LocalCanary):
+            server.record(self.path)
+        self.send_response(200)
+        self.send_header("Content-Length", "2")
+        self.end_headers()
+        self.wfile.write(b"ok")
+
+
+class LocalCanary(http.server.ThreadingHTTPServer):
+    """ループバックで待ち受け、受けたパスを記録するおとり（SSRF 検知用）。"""
+
+    def __init__(self, host: str = "127.0.0.1") -> None:
+        super().__init__((host, 0), _CanaryHandler)
+        self._host = host
+        self._port = int(self.server_address[1])
+        self._hits: set[str] = set()
+        self._lock = threading.Lock()
+        self._thread = threading.Thread(target=self.serve_forever, daemon=True)
+
+    @property
+    def base(self) -> str:
+        return f"http://{self._host}:{self._port}"
+
+    def record(self, path: str) -> None:
+        with self._lock:
+            self._hits.add(path)
+
+    def url_for(self, nonce: str) -> str:
+        return f"{self.base}/ssrf/{nonce}"
+
+    def saw(self, nonce: str) -> bool:
+        with self._lock:
+            return any(nonce in h for h in self._hits)
+
+    def __enter__(self) -> LocalCanary:
+        self._thread.start()
+        return self
+
+    def __exit__(self, *a: object) -> None:
+        self.shutdown()
+        self.server_close()
+
+
+def run_active_tester(
+    base_url: str, specs: Sequence[ProbeSpec], *, canary: Canary | None = None
+) -> list[ActiveFinding]:
+    """各 spec に固定ペイロードを送り、オラクルで確認できたものだけを返す。
+
+    ssrf の spec は canary が与えられたときだけ検査する（おとりへの被弾で判定）。canary が無ければ
+    ssrf は確証できないため飛ばす（確認できないものを指摘にしない）。
+    """
 
     out: list[ActiveFinding] = []
     for spec in specs:
         if spec.cls not in ACTIVE_CLASSES:
             continue
         marker = "AEGIS" + uuid.uuid4().hex[:12]
-        try:
-            resp = _fetch(base_url, spec.path, spec.param, _payload(spec.cls, marker))
-        except (urllib.error.URLError, TimeoutError, OSError):
-            continue
-        ev = _hit(spec.cls, marker, resp)
+        if spec.cls == "ssrf":
+            ev = _probe_ssrf(base_url, spec, marker, canary)
+        else:
+            try:
+                resp = _fetch(base_url, spec.path, spec.param, _payload(spec.cls, marker))
+            except (urllib.error.URLError, TimeoutError, OSError):
+                continue
+            ev = _hit(spec.cls, marker, resp)
         if ev is not None:
             out.append(ActiveFinding(spec.path, spec.param, spec.cls, ev))
     return out
+
+
+def _probe_ssrf(base_url: str, spec: ProbeSpec, marker: str, canary: Canary | None) -> str | None:
+    if canary is None:
+        return None
+    try:
+        _fetch(base_url, spec.path, spec.param, canary.url_for(marker))
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return None
+    if canary.saw(marker):
+        return "server fetched an attacker-controlled URL (SSRF canary was hit)"
+    return None
