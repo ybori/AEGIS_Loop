@@ -35,6 +35,7 @@ Apache-2.0（[LICENSE](LICENSE)）。依存ライセンス一覧: [docs/licenses
 | [docs/adr/](docs/adr/) | ADR（技術検証の決定記録） |
 | [docs/security/threat-model.md](docs/security/threat-model.md) | 脅威モデル・安全ポリシー・権限表 |
 | [docs/evidence/](docs/evidence/) | 各 Issue の検証・実行記録 |
+| [docs/review/P0-review-guide.md](docs/review/P0-review-guide.md) | P0 人間レビューの手引き（確認点・証跡・テストの対応） |
 | [docs/issues/ISSUES.md](docs/issues/ISSUES.md) | 開発チケット対応表、[issues.csv](docs/issues/issues.csv)、個別チケット |
 | [AGENTS.md](AGENTS.md) | AI 開発エージェント向け指示・Definition of Done |
 
