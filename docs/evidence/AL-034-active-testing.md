@@ -59,3 +59,13 @@ uv run pytest tests/unit/test_active_plan.py tests/unit/test_boundary_check.py t
 各上限・停止要求は設定で無効化できない常時強制の壁として残る。実測: 合成アプリで反復上限まで回して
 既知脆弱を全件収集・安全双子に誤検出 0、境界を途中で FAILED に落とすと次反復前に即停止
 （`tests/integration/test_active_campaign.py`、`tests/unit/test_campaign.py`）。
+
+## 追記: 一本の無人オーケストレーション（AL-037 配線）
+`apps/api/active_worker.run_unattended_active_audit` が部品を一本に配線する:
+排他リース取得 → 隔離境界の確認 → （AI 計画 `plan_to_specs` or 総当たり `enumerate_specs`）→
+連続検査（`run_active_campaign`）→ 確認済み所見を SARIF（`active_findings_to_sarif`、名前空間
+`external:active-test`、精度 high・重大度クラス相当・AI 自由文/生ペイロードなし）→ 既存の取り込み
+（AL-044 `parse_sarif`）へ。AI 仮説（AL-051、未検証・精度 low）とは別扱い。取り込み後も ADR-020 の
+検証ループを経る方針は不変。実測（`tests/integration/test_active_worker_e2e.py`）: 合成アプリで
+総当たりが確認済み 5 件を SARIF 化し取り込み往復、安全双子は確認済みにならない。AI 計画は送信を
+35→2 に絞り同じ確認済み集合。別キー保持中の対象はリースで開始しない（CAMPAIGN_LEASE_HELD）。

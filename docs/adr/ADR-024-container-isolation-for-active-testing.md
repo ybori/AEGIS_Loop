@@ -33,6 +33,8 @@ ADR-012 は能動検査・ファジングの隔離に専用 VM（Firecracker/QEM
   `tests/integration/test_boundary_docker.py`。
 - 固定検査器 `active_tester` は合成アプリ（`tests/fixtures/vulnlab`）の既知 5 脆弱性を 5/5 検出、
   安全な双子に誤検出 0。`tests/integration/test_active_tester_vulnlab.py`。詳細は AL-034 の証跡。
+- 無人オーケストレーション（AL-037）: リース→境界確認→計画/総当たり→連続検査→確認済み SARIF を
+  一本に配線。`tests/integration/test_active_worker_e2e.py`。
 
 ## 採らない選択肢
 - VM 必須のまま: この環境では能動検査が永久に無効。利用者の要求を満たせない。
