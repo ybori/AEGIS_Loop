@@ -61,7 +61,11 @@ class ScanWorkerError(RuntimeError):
 
 
 def scanners_for_profile(
-    profile: str, *, trivy_db_dir: Path, enable_bandit: bool = False
+    profile: str,
+    *,
+    trivy_db_dir: Path,
+    enable_bandit: bool = False,
+    enable_opengrep: bool = False,
 ) -> list[ScannerAdapter]:
     """固定プロファイル → 検査器。未知のプロファイルは空（＝run は completed にならない）。
 
@@ -69,6 +73,8 @@ def scanners_for_profile(
     取得済みのものを読み取り専用で使う。未取得・期限切れなら Trivy 側で partial になる。
     enable_bandit（運用者設定、既定無効。ADR-017）のときだけ Bandit を加える。固定イメージが
     無ければ Bandit は error を返し、run は partial になる（検査不能を合格にしない）。
+    enable_opengrep（ADR-019）のときは関数・ファイル間 taint の Opengrep を加える。
+    イメージが無ければ同様に error → partial。
     """
 
     if profile != PYTHON_STATIC_V1:
@@ -86,6 +92,10 @@ def scanners_for_profile(
         from aegis_adapters.bandit import BanditScanner
 
         scanners.append(BanditScanner())
+    if enable_opengrep:
+        from aegis_adapters.opengrep import OpengrepScanner
+
+        scanners.append(OpengrepScanner())
     return scanners
 
 
@@ -240,7 +250,10 @@ def _scan_all(
             log.warning("scanner %s raised %s", getattr(scanner, "name", "?"), type(exc).__name__)
             res = _error_result(scanner, "scanner_exception")
         results.append(res)
-    return results
+    # ADR-019: Semgrep と同じ行の同じ種類の Opengrep 指摘は二重に出さない
+    from aegis_adapters.opengrep import dedupe_results
+
+    return dedupe_results(results)
 
 
 def _ingest_all(

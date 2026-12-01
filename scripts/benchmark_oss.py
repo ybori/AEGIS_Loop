@@ -36,8 +36,11 @@ config/benchmark/triage-realcode.json の人手判定（true-issue / acceptable 
 
 使い方:
     uv run python scripts/benchmark_oss.py --out /tmp/bench.json
-        [--set dev|heldout|cve|realcode|cve2|realcode2] [--fix-check] [--workdir DIR] [--clone-only]
-        [--with-bandit] [--wrapper-sinks default|on|off]
+        [--set dev|heldout|cve|realcode|cve2|realcode2] [--fix-check] [--workdir DIR]
+        [--clone-only] [--with-bandit] [--with-opengrep] [--wrapper-sinks default|on|off]
+
+--with-opengrep（ADR-019）: 関数・ファイル間 taint 追跡の Opengrep を加える。
+製品と同じく、Semgrep の同じ種類の指摘と同じパス・行にある Opengrep の指摘は落としてから採点する。
 """
 
 from __future__ import annotations
@@ -49,6 +52,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
@@ -170,11 +174,27 @@ BANDIT_CLASS: dict[str, str] = {
 }
 
 
+# Opengrep（ADR-019）の固定ルール → 正解のクラス
+OPENGREP_CLASS: dict[str, str] = {
+    "aegis.interfile.command": "command-injection",
+    "aegis.interfile.code-eval": "code-eval",
+    "aegis.interfile.sql": "sql-injection",
+    "aegis.interfile.path": "path-traversal",
+    "aegis.interfile.ssrf": "ssrf",
+    "aegis.interfile.redirect": "other",
+    "aegis.interfile.template": "ssti",
+    "aegis.interfile.deserialization": "deserialization",
+    "aegis.interfile.yaml-load": "yaml-load",
+}
+
+
 def rule_class(scanner: str, rule_id: str) -> str:
     if scanner == "gitleaks":
         return "hardcoded-secret"
     if scanner == "bandit":
         return BANDIT_CLASS.get(rule_id, "other")
+    if scanner == "opengrep":
+        return OPENGREP_CLASS.get(rule_id, "other")
     return RULE_CLASS.get(rule_id, "other")
 
 
@@ -590,14 +610,17 @@ def scan_target(
     snap_root: Path,
     *,
     with_bandit: bool = False,
+    with_opengrep: bool = False,
     wrapper_sinks: bool | None = None,
 ) -> tuple[list[Finding], dict[str, Any]]:
     sys.path.insert(0, str(ROOT / "apps" / "api" / "src"))
     from aegis_adapters.bandit import BanditScanner
     from aegis_adapters.base import ScannerAdapter, ScanRequest, UnsafeObservation
     from aegis_adapters.gitleaks import GitleaksScanner
+    from aegis_adapters.opengrep import OpengrepScanner, dedupe_results
     from aegis_adapters.semgrep import SemgrepScanner
     from aegis_api.snapshot import export_snapshot
+    from aegis_core.scanning import ScannerResult
 
     snap = snap_root / t.name
     rev = subset_commit(t, repo) if t.include else t.commit
@@ -624,6 +647,9 @@ def scan_target(
     ]
     if with_bandit:
         scanners.append(BanditScanner())
+    if with_opengrep:
+        scanners.append(OpengrepScanner())
+    results: list[ScannerResult] = []
     for scanner in scanners:
         try:
             result = scanner.scan(req)
@@ -633,15 +659,19 @@ def scan_target(
             meta["scanners"][scanner.name] = {"status": "crashed", "error": str(exc)}
             print(f"!! {t.name}/{scanner.name}: adapter raised {type(exc).__name__}: {exc}")
             continue
-        meta["scanners"][scanner.name] = {
+        if result.status.value not in ("success", "partial"):
+            raise SystemExit(f"{t.name}/{scanner.name}: scan failed ({result.error_code})")
+        results.append(result)
+    # 製品（scan_worker）と同じく、Semgrep と同じ行の同じ種類の Opengrep 指摘を落とす
+    for result in dedupe_results(results):
+        meta["scanners"][result.scanner] = {
             "status": result.status.value,
             "version": result.version,
             "observations": len(result.observations),
+            "duration_ms": result.duration_ms,
             "error_code": result.error_code,
             "notes": list(result.notes),
         }
-        if result.status.value not in ("success", "partial"):
-            raise SystemExit(f"{t.name}/{scanner.name}: scan failed ({result.error_code})")
         for o in result.observations:
             if not target_in_scope(t, o.relative_path):
                 out_of_scope += 1
@@ -651,9 +681,9 @@ def scan_target(
                     target=t.name,
                     path=o.relative_path,
                     line=o.line or 0,
-                    cls=rule_class(scanner.name, o.rule_id),
+                    cls=rule_class(result.scanner, o.rule_id),
                     rule_id=o.rule_id,
-                    scanner=scanner.name,
+                    scanner=result.scanner,
                 )
             )
     meta["out_of_scope_findings"] = out_of_scope
@@ -731,6 +761,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Semgrep + Gitleaks に Bandit（ADR-017、ローカルで作った固定イメージ）を加える",
     )
     ap.add_argument(
+        "--with-opengrep",
+        action="store_true",
+        help="関数・ファイル間 taint の Opengrep（ADR-019、ローカルで作った固定イメージ）を加える",
+    )
+    ap.add_argument(
         "--wrapper-sinks",
         choices=("default", "on", "off"),
         default="default",
@@ -762,23 +797,33 @@ def main(argv: Sequence[str] | None = None) -> int:
         snap_root.mkdir()
         findings: list[Finding] = []
         target_meta: dict[str, Any] = {}
+        started = time.monotonic()
         for t in targets:
             f, meta = scan_target(
                 t,
                 repos[t.name],
                 snap_root,
                 with_bandit=args.with_bandit,
+                with_opengrep=args.with_opengrep,
                 wrapper_sinks=wrapper_flag,
             )
             findings += f
             target_meta[t.name] = meta | {"commit": t.commit, "findings_in_scope": len(f)}
+        scan_seconds = round(time.monotonic() - started, 1)
+        print(f"scan time (all targets, incl. snapshot export): {scan_seconds} s")
         truths = load_truth(truth_path) if truth_path is not None else []
         res = match(findings, truths)
         summary = summarize(res, [t.name for t in targets])
         summary["set"] = args.set
-        summary["scanners"] = ["semgrep", "gitleaks", *(["bandit"] if args.with_bandit else [])]
+        summary["scanners"] = [
+            "semgrep",
+            "gitleaks",
+            *(["bandit"] if args.with_bandit else []),
+            *(["opengrep"] if args.with_opengrep else []),
+        ]
         summary["wrapper_sinks"] = args.wrapper_sinks
         summary["line_tolerance"] = LINE_TOLERANCE
+        summary["scan_seconds"] = scan_seconds
         summary["targets"] = target_meta
         summary["ground_truth_items"] = len(truths)
         summary["findings_in_scope"] = len(findings)
@@ -815,6 +860,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     repos[t.name],
                     fix_root,
                     with_bandit=args.with_bandit,
+                    with_opengrep=args.with_opengrep,
                     wrapper_sinks=wrapper_flag,
                 )
                 fix_findings += f

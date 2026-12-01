@@ -42,6 +42,10 @@ class Settings:
     # infra/scanners/bandit/build.sh により作成済みであること）。保留データで再現率の改善が
     # 確認できなかったため既定は無効
     enable_bandit: bool = False
+    # ADR-019: 関数・ファイルをまたぐ taint 追跡の Opengrep を python-static-v1 と再検証に加える
+    # （固定イメージを管理工程で infra/scanners/opengrep/build.sh により作成済みであること。
+    # 無ければ Opengrep は error になり、run は partial になる）。既定値は ADR-019 の実測で決めた
+    enable_opengrep: bool = False
     # AL-043 / ADR-015: AI モデルの接続先（運用者設定のみ）。既定は mock（外部送信なし）
     model: ModelConfig = field(default_factory=ModelConfig)
     # ADR-016: 手入力の検証 API（呼び出し側の申告を信じる）は製品から廃止。試験コードだけが
@@ -92,6 +96,9 @@ def load_settings(data_dir: Path | None = None) -> Settings:
     enable_bandit = raw.get("enable_bandit", False)
     if not isinstance(enable_bandit, bool):
         raise ValueError("enable_bandit must be boolean")
+    enable_opengrep = raw.get("enable_opengrep", False)
+    if not isinstance(enable_opengrep, bool):
+        raise ValueError("enable_opengrep must be boolean")
     if "test_only_manual_verify" in raw:
         raise ValueError("test_only_manual_verify cannot be set from config (ADR-016)")
     model = ModelConfig.from_mapping(raw.get("model"))
@@ -103,5 +110,6 @@ def load_settings(data_dir: Path | None = None) -> Settings:
         accept_container_test_boundary=accept,
         accept_test_dependency_install=accept_deps,
         enable_bandit=enable_bandit,
+        enable_opengrep=enable_opengrep,
         model=model,
     )

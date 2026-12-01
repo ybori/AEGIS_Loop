@@ -103,7 +103,10 @@ def cmd_worker(data_dir: Path | None, *, once: bool, interval: float, limit: int
     def factory(profile: str) -> list[ScannerAdapter]:
         return list(
             scan_worker.scanners_for_profile(
-                profile, trivy_db_dir=trivy_db, enable_bandit=settings.enable_bandit
+                profile,
+                trivy_db_dir=trivy_db,
+                enable_bandit=settings.enable_bandit,
+                enable_opengrep=settings.enable_opengrep,
             )
         )
 

@@ -387,11 +387,13 @@ def verify_repair(
     )
 
 
-def _default_verify_scanners(*, enable_bandit: bool = False) -> list[ScannerAdapter]:
+def _default_verify_scanners(
+    *, enable_bandit: bool = False, enable_opengrep: bool = False
+) -> list[ScannerAdapter]:
     """再検証の既定の静的検査器。検査で Bandit を有効にしているなら再検証にも含める。
 
     含めないと、Bandit の指摘を対象とする修正で「対象が候補に残っているか」を確かめられず、
-    差分で増えた Bandit の指摘も見えない（ADR-017）。
+    差分で増えた Bandit の指摘も見えない（ADR-017）。Opengrep（ADR-019）も同じ理由で含める。
     """
 
     from aegis_adapters.gitleaks import GitleaksScanner
@@ -402,6 +404,10 @@ def _default_verify_scanners(*, enable_bandit: bool = False) -> list[ScannerAdap
         from aegis_adapters.bandit import BanditScanner
 
         scanners.append(BanditScanner())
+    if enable_opengrep:
+        from aegis_adapters.opengrep import OpengrepScanner
+
+        scanners.append(OpengrepScanner())
     return scanners
 
 
@@ -418,7 +424,7 @@ def run_verify_repair(
     state = request.app.state
     settings = state.settings
     scanners = state.verify_scanners or _default_verify_scanners(
-        enable_bandit=settings.enable_bandit
+        enable_bandit=settings.enable_bandit, enable_opengrep=settings.enable_opengrep
     )
     runner = select_test_runner(
         static_boundary=state.static_boundary,

@@ -1,0 +1,2887 @@
+{
+ "version": "2.1.0",
+ "results": [
+  {
+   "check_id": "rules.aegis.interfile.redirect",
+   "path": "/input/app/django_views.py",
+   "start": {
+    "line": 44,
+    "col": 33,
+    "offset": 1384
+   },
+   "end": {
+    "line": 44,
+    "col": 59,
+    "offset": 1410
+   },
+   "extra": {
+    "metavars": {
+     "$1": {
+      "start": {
+       "line": 1,
+       "col": 1,
+       "offset": 0
+      },
+      "end": {
+       "line": 1,
+       "col": 8,
+       "offset": 7
+      },
+      "abstract_content": "request"
+     },
+     "$REQ": {
+      "start": {
+       "line": 44,
+       "col": 33,
+       "offset": 1384
+      },
+      "end": {
+       "line": 44,
+       "col": 40,
+       "offset": 1391
+      },
+      "abstract_content": "request"
+     },
+     "$URL": {
+      "start": {
+       "line": 44,
+       "col": 33,
+       "offset": 1384
+      },
+      "end": {
+       "line": 44,
+       "col": 59,
+       "offset": 1410
+      },
+      "abstract_content": "request.GET.get(\"to\"\"/\")"
+     }
+    },
+    "message": "User input reaches a redirect target through function calls.",
+    "metadata": {
+     "category": "input",
+     "confidence": "MEDIUM"
+    },
+    "severity": "WARNING",
+    "fingerprint": "bb6b5642a462b41ee0d752997ac8d3ddc8965f5969e454263b96bb4013c1c1bc3dd1bd5d76a8b3f142cd31e53a59c08bec95dbb301d53be35514cf55e6b52e34_0",
+    "lines": "    return HttpResponseRedirect(request.GET.get(\"to\", \"/\"))",
+    "is_ignored": false,
+    "validation_state": "NO_VALIDATOR",
+    "dataflow_trace": [
+     {
+      "kind": "source",
+      "location": {
+       "path": "/input/app/django_views.py",
+       "start": {
+        "line": 44,
+        "col": 33,
+        "offset": 1384
+       },
+       "end": {
+        "line": 44,
+        "col": 44,
+        "offset": 1395
+       }
+      },
+      "content": "request.GET",
+      "children": []
+     },
+     {
+      "kind": "sink",
+      "location": {
+       "path": "/input/app/django_views.py",
+       "start": {
+        "line": 44,
+        "col": 33,
+        "offset": 1384
+       },
+       "end": {
+        "line": 44,
+        "col": 59,
+        "offset": 1410
+       }
+      },
+      "content": "request.GET.get(\"to\", \"/\")",
+      "children": []
+     }
+    ],
+    "engine_kind": "Opengrep"
+   }
+  },
+  {
+   "check_id": "rules.aegis.interfile.command",
+   "path": "/input/app/helpers.py",
+   "start": {
+    "line": 16,
+    "col": 21,
+    "offset": 494
+   },
+   "end": {
+    "line": 16,
+    "col": 24,
+    "offset": 497
+   },
+   "extra": {
+    "metavars": {
+     "$1": {
+      "start": {
+       "line": 1,
+       "col": 1,
+       "offset": 0
+      },
+      "end": {
+       "line": 1,
+       "col": 8,
+       "offset": 7
+      },
+      "abstract_content": "request"
+     },
+     "$REQ": {
+      "start": {
+       "line": 11,
+       "col": 12,
+       "offset": 276
+      },
+      "end": {
+       "line": 11,
+       "col": 19,
+       "offset": 283
+      },
+      "abstract_content": "request"
+     },
+     "$CMD": {
+      "start": {
+       "line": 16,
+       "col": 21,
+       "offset": 494
+      },
+      "end": {
+       "line": 16,
+       "col": 24,
+       "offset": 497
+      },
+      "abstract_content": "cmd"
+     }
+    },
+    "message": "User input reaches a shell command through function calls.",
+    "metadata": {
+     "category": "input",
+     "confidence": "MEDIUM"
+    },
+    "severity": "ERROR",
+    "fingerprint": "1c2de1a4f02eb02fd281dada17d05bc9e30a9280ebc96747285676920c2ec4179d7e0600237090e02c06767d874ed11fb670ac6f2b59aba9ee7778b481f91b23_0",
+    "lines": "    return os.popen(cmd).read()",
+    "is_ignored": false,
+    "validation_state": "NO_VALIDATOR",
+    "dataflow_trace": [
+     {
+      "kind": "source",
+      "location": {
+       "path": "/input/app/async_views.py",
+       "start": {
+        "line": 11,
+        "col": 12,
+        "offset": 276
+       },
+       "end": {
+        "line": 11,
+        "col": 30,
+        "offset": 294
+       }
+      },
+      "content": "request.match_info",
+      "children": []
+     },
+     {
+      "kind": "through",
+      "location": {
+       "path": "/input/app/async_views.py",
+       "start": {
+        "line": 11,
+        "col": 5,
+        "offset": 269
+       },
+       "end": {
+        "line": 11,
+        "col": 9,
+        "offset": 273
+       }
+      },
+      "content": "host",
+      "children": []
+     },
+     {
+      "kind": "sink_in_call",
+      "location": {
+       "path": "/input/app/async_views.py",
+       "start": {
+        "line": 12,
+        "col": 30,
+        "offset": 332
+       },
+       "end": {
+        "line": 12,
+        "col": 45,
+        "offset": 347
+       }
+      },
+      "content": "helpers.run_cmd",
+      "children": [
+       {
+        "kind": "parameter",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 15,
+          "col": 13,
+          "offset": 468
+         },
+         "end": {
+          "line": 15,
+          "col": 16,
+          "offset": 471
+         }
+        },
+        "content": "cmd",
+        "children": []
+       },
+       {
+        "kind": "sink",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 16,
+          "col": 21,
+          "offset": 494
+         },
+         "end": {
+          "line": 16,
+          "col": 24,
+          "offset": 497
+         }
+        },
+        "content": "cmd",
+        "children": []
+       }
+      ]
+     }
+    ],
+    "engine_kind": "Opengrep"
+   }
+  },
+  {
+   "check_id": "rules.aegis.interfile.command",
+   "path": "/input/app/helpers.py",
+   "start": {
+    "line": 16,
+    "col": 21,
+    "offset": 494
+   },
+   "end": {
+    "line": 16,
+    "col": 24,
+    "offset": 497
+   },
+   "extra": {
+    "metavars": {
+     "$1": {
+      "start": {
+       "line": 1,
+       "col": 1,
+       "offset": 0
+      },
+      "end": {
+       "line": 1,
+       "col": 21,
+       "offset": 20
+      },
+      "abstract_content": "resolve_system_debug"
+     },
+     "$F": {
+      "start": {
+       "line": 15,
+       "col": 9,
+       "offset": 412
+      },
+      "end": {
+       "line": 15,
+       "col": 29,
+       "offset": 432
+      },
+      "abstract_content": "resolve_system_debug"
+     },
+     "$CMD": {
+      "start": {
+       "line": 16,
+       "col": 21,
+       "offset": 494
+      },
+      "end": {
+       "line": 16,
+       "col": 24,
+       "offset": 497
+      },
+      "abstract_content": "cmd"
+     },
+     "$P": {
+      "start": {
+       "line": 16,
+       "col": 47,
+       "offset": 502
+      },
+      "end": {
+       "line": 16,
+       "col": 50,
+       "offset": 505
+      },
+      "abstract_content": "arg"
+     }
+    },
+    "message": "User input reaches a shell command through function calls.",
+    "metadata": {
+     "category": "input",
+     "confidence": "MEDIUM"
+    },
+    "severity": "ERROR",
+    "fingerprint": "c07019a8f09917b4391ce8e63b74170ec154c5bcff66548d3d22a13a9ff532f4bc8db69e18137ed9976c9bedef83fd0c5a46f9335992d11912d2585bc512dca8_0",
+    "lines": "    return os.popen(cmd).read()",
+    "is_ignored": false,
+    "validation_state": "NO_VALIDATOR",
+    "dataflow_trace": [
+     {
+      "kind": "source",
+      "location": {
+       "path": "/input/app/graphql_schema.py",
+       "start": {
+        "line": 16,
+        "col": 47,
+        "offset": 502
+       },
+       "end": {
+        "line": 16,
+        "col": 50,
+        "offset": 505
+       }
+      },
+      "content": "arg",
+      "children": []
+     },
+     {
+      "kind": "sink_in_call",
+      "location": {
+       "path": "/input/app/graphql_schema.py",
+       "start": {
+        "line": 16,
+        "col": 16,
+        "offset": 471
+       },
+       "end": {
+        "line": 16,
+        "col": 31,
+        "offset": 486
+       }
+      },
+      "content": "helpers.run_cmd",
+      "children": [
+       {
+        "kind": "parameter",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 15,
+          "col": 13,
+          "offset": 468
+         },
+         "end": {
+          "line": 15,
+          "col": 16,
+          "offset": 471
+         }
+        },
+        "content": "cmd",
+        "children": []
+       },
+       {
+        "kind": "sink",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 16,
+          "col": 21,
+          "offset": 494
+         },
+         "end": {
+          "line": 16,
+          "col": 24,
+          "offset": 497
+         }
+        },
+        "content": "cmd",
+        "children": []
+       }
+      ]
+     }
+    ],
+    "engine_kind": "Opengrep"
+   }
+  },
+  {
+   "check_id": "rules.aegis.interfile.command",
+   "path": "/input/app/helpers.py",
+   "start": {
+    "line": 16,
+    "col": 21,
+    "offset": 494
+   },
+   "end": {
+    "line": 16,
+    "col": 24,
+    "offset": 497
+   },
+   "extra": {
+    "metavars": {
+     "$ATTR": {
+      "start": {
+       "line": 12,
+       "col": 20,
+       "offset": 304
+      },
+      "end": {
+       "line": 12,
+       "col": 24,
+       "offset": 308
+      },
+      "abstract_content": "args"
+     },
+     "$CMD": {
+      "start": {
+       "line": 16,
+       "col": 21,
+       "offset": 494
+      },
+      "end": {
+       "line": 16,
+       "col": 24,
+       "offset": 497
+      },
+      "abstract_content": "cmd"
+     }
+    },
+    "message": "User input reaches a shell command through function calls.",
+    "metadata": {
+     "category": "input",
+     "confidence": "MEDIUM"
+    },
+    "severity": "ERROR",
+    "fingerprint": "89ad181824ca423bad64c9c431592cbe7aae99b75d1a6d96c19e3bdff8ef44c8353f4cf8c475106cb8f963b7e3afbd6403ba228595f8c888bc8c22ba13c49ae4_0",
+    "lines": "    return os.popen(cmd).read()",
+    "is_ignored": false,
+    "validation_state": "NO_VALIDATOR",
+    "dataflow_trace": [
+     {
+      "kind": "source",
+      "location": {
+       "path": "/input/app/flask_views.py",
+       "start": {
+        "line": 12,
+        "col": 12,
+        "offset": 296
+       },
+       "end": {
+        "line": 12,
+        "col": 24,
+        "offset": 308
+       }
+      },
+      "content": "request.args",
+      "children": []
+     },
+     {
+      "kind": "through",
+      "location": {
+       "path": "/input/app/flask_views.py",
+       "start": {
+        "line": 12,
+        "col": 5,
+        "offset": 289
+       },
+       "end": {
+        "line": 12,
+        "col": 9,
+        "offset": 293
+       }
+      },
+      "content": "host",
+      "children": []
+     },
+     {
+      "kind": "sink_in_call",
+      "location": {
+       "path": "/input/app/flask_views.py",
+       "start": {
+        "line": 13,
+        "col": 12,
+        "offset": 336
+       },
+       "end": {
+        "line": 13,
+        "col": 27,
+        "offset": 351
+       }
+      },
+      "content": "helpers.run_cmd",
+      "children": [
+       {
+        "kind": "parameter",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 15,
+          "col": 13,
+          "offset": 468
+         },
+         "end": {
+          "line": 15,
+          "col": 16,
+          "offset": 471
+         }
+        },
+        "content": "cmd",
+        "children": []
+       },
+       {
+        "kind": "sink",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 16,
+          "col": 21,
+          "offset": 494
+         },
+         "end": {
+          "line": 16,
+          "col": 24,
+          "offset": 497
+         }
+        },
+        "content": "cmd",
+        "children": []
+       }
+      ]
+     }
+    ],
+    "engine_kind": "Opengrep"
+   }
+  },
+  {
+   "check_id": "rules.aegis.interfile.command",
+   "path": "/input/app/helpers.py",
+   "start": {
+    "line": 20,
+    "col": 36,
+    "offset": 563
+   },
+   "end": {
+    "line": 20,
+    "col": 54,
+    "offset": 581
+   },
+   "extra": {
+    "metavars": {
+     "$1": {
+      "start": {
+       "line": 1,
+       "col": 1,
+       "offset": 0
+      },
+      "end": {
+       "line": 1,
+       "col": 13,
+       "offset": 12
+      },
+      "abstract_content": "resolve_ping"
+     },
+     "$FN": {
+      "start": {
+       "line": 20,
+       "col": 23,
+       "offset": 550
+      },
+      "end": {
+       "line": 20,
+       "col": 35,
+       "offset": 562
+      },
+      "abstract_content": "check_output"
+     },
+     "$CMD": {
+      "start": {
+       "line": 20,
+       "col": 36,
+       "offset": 563
+      },
+      "end": {
+       "line": 20,
+       "col": 54,
+       "offset": 581
+      },
+      "abstract_content": "\"ping -c 1 \"+cmd"
+     },
+     "$F": {
+      "start": {
+       "line": 44,
+       "col": 5,
+       "offset": 1100
+      },
+      "end": {
+       "line": 44,
+       "col": 17,
+       "offset": 1112
+      },
+      "abstract_content": "resolve_ping"
+     },
+     "$P": {
+      "start": {
+       "line": 45,
+       "col": 30,
+       "offset": 1160
+      },
+      "end": {
+       "line": 45,
+       "col": 34,
+       "offset": 1164
+      },
+      "abstract_content": "host"
+     }
+    },
+    "message": "User input reaches a shell command through function calls.",
+    "metadata": {
+     "category": "input",
+     "confidence": "MEDIUM"
+    },
+    "severity": "ERROR",
+    "fingerprint": "916b0faf19a60a26dc6c7032bab86a18d79553c4474473eda44a86323c79f16cb15de54535706b9a246146f4647290714f7dad9c1e7e2f97b1d940a353483c11_0",
+    "lines": "    return subprocess.check_output(\"ping -c 1 \" + cmd, shell=True)",
+    "is_ignored": false,
+    "validation_state": "NO_VALIDATOR",
+    "dataflow_trace": [
+     {
+      "kind": "source",
+      "location": {
+       "path": "/input/app/graphql_schema.py",
+       "start": {
+        "line": 45,
+        "col": 30,
+        "offset": 1160
+       },
+       "end": {
+        "line": 45,
+        "col": 34,
+        "offset": 1164
+       }
+      },
+      "content": "host",
+      "children": []
+     },
+     {
+      "kind": "sink_in_call",
+      "location": {
+       "path": "/input/app/graphql_schema.py",
+       "start": {
+        "line": 45,
+        "col": 12,
+        "offset": 1142
+       },
+       "end": {
+        "line": 45,
+        "col": 29,
+        "offset": 1159
+       }
+      },
+      "content": "helpers.run_shell",
+      "children": [
+       {
+        "kind": "parameter",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 19,
+          "col": 15,
+          "offset": 522
+         },
+         "end": {
+          "line": 19,
+          "col": 18,
+          "offset": 525
+         }
+        },
+        "content": "cmd",
+        "children": []
+       },
+       {
+        "kind": "sink",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 20,
+          "col": 36,
+          "offset": 563
+         },
+         "end": {
+          "line": 20,
+          "col": 54,
+          "offset": 581
+         }
+        },
+        "content": "\"ping -c 1 \" + cmd",
+        "children": []
+       }
+      ]
+     }
+    ],
+    "engine_kind": "Opengrep"
+   }
+  },
+  {
+   "check_id": "rules.aegis.interfile.command",
+   "path": "/input/app/helpers.py",
+   "start": {
+    "line": 20,
+    "col": 36,
+    "offset": 563
+   },
+   "end": {
+    "line": 20,
+    "col": 54,
+    "offset": 581
+   },
+   "extra": {
+    "metavars": {
+     "$1": {
+      "start": {
+       "line": 1,
+       "col": 1,
+       "offset": 0
+      },
+      "end": {
+       "line": 1,
+       "col": 20,
+       "offset": 19
+      },
+      "abstract_content": "resolve_diagnostics"
+     },
+     "$FN": {
+      "start": {
+       "line": 20,
+       "col": 23,
+       "offset": 550
+      },
+      "end": {
+       "line": 20,
+       "col": 35,
+       "offset": 562
+      },
+      "abstract_content": "check_output"
+     },
+     "$CMD": {
+      "start": {
+       "line": 20,
+       "col": 36,
+       "offset": 563
+      },
+      "end": {
+       "line": 20,
+       "col": 54,
+       "offset": 581
+      },
+      "abstract_content": "\"ping -c 1 \"+cmd"
+     },
+     "$F": {
+      "start": {
+       "line": 21,
+       "col": 9,
+       "offset": 602
+      },
+      "end": {
+       "line": 21,
+       "col": 28,
+       "offset": 621
+      },
+      "abstract_content": "resolve_diagnostics"
+     },
+     "$P": {
+      "start": {
+       "line": 22,
+       "col": 25,
+       "offset": 665
+      },
+      "end": {
+       "line": 22,
+       "col": 29,
+       "offset": 669
+      },
+      "abstract_content": "host"
+     }
+    },
+    "message": "User input reaches a shell command through function calls.",
+    "metadata": {
+     "category": "input",
+     "confidence": "MEDIUM"
+    },
+    "severity": "ERROR",
+    "fingerprint": "efc4ed8af0ce08d78fccb722b3a671427fc00fa4c506a837391719b9e0a2fafb88fdd3363cb87e46c6506ba8269877555c9eb69f94d8a73767b914c2b41df456_0",
+    "lines": "    return subprocess.check_output(\"ping -c 1 \" + cmd, shell=True)",
+    "is_ignored": false,
+    "validation_state": "NO_VALIDATOR",
+    "dataflow_trace": [
+     {
+      "kind": "source",
+      "location": {
+       "path": "/input/app/graphql_schema.py",
+       "start": {
+        "line": 22,
+        "col": 25,
+        "offset": 665
+       },
+       "end": {
+        "line": 22,
+        "col": 29,
+        "offset": 669
+       }
+      },
+      "content": "host",
+      "children": []
+     },
+     {
+      "kind": "sink_in_call",
+      "location": {
+       "path": "/input/app/graphql_schema.py",
+       "start": {
+        "line": 22,
+        "col": 16,
+        "offset": 656
+       },
+       "end": {
+        "line": 22,
+        "col": 24,
+        "offset": 664
+       }
+      },
+      "content": "diagnose",
+      "children": [
+       {
+        "kind": "parameter",
+        "location": {
+         "path": "/input/app/pipeline.py",
+         "start": {
+          "line": 5,
+          "col": 14,
+          "offset": 164
+         },
+         "end": {
+          "line": 5,
+          "col": 18,
+          "offset": 168
+         }
+        },
+        "content": "host",
+        "children": []
+       },
+       {
+        "kind": "sink_in_call",
+        "location": {
+         "path": "/input/app/pipeline.py",
+         "start": {
+          "line": 6,
+          "col": 12,
+          "offset": 182
+         },
+         "end": {
+          "line": 6,
+          "col": 29,
+          "offset": 199
+         }
+        },
+        "content": "normalize_and_run",
+        "children": [
+         {
+          "kind": "parameter",
+          "location": {
+           "path": "/input/app/pipeline.py",
+           "start": {
+            "line": 9,
+            "col": 23,
+            "offset": 230
+           },
+           "end": {
+            "line": 9,
+            "col": 29,
+            "offset": 236
+           }
+          },
+          "content": "target",
+          "children": []
+         },
+         {
+          "kind": "sink_in_call",
+          "location": {
+           "path": "/input/app/pipeline.py",
+           "start": {
+            "line": 10,
+            "col": 12,
+            "offset": 250
+           },
+           "end": {
+            "line": 10,
+            "col": 29,
+            "offset": 267
+           }
+          },
+          "content": "helpers.run_shell",
+          "children": [
+           {
+            "kind": "parameter",
+            "location": {
+             "path": "/input/app/helpers.py",
+             "start": {
+              "line": 19,
+              "col": 15,
+              "offset": 522
+             },
+             "end": {
+              "line": 19,
+              "col": 18,
+              "offset": 525
+             }
+            },
+            "content": "cmd",
+            "children": []
+           },
+           {
+            "kind": "sink",
+            "location": {
+             "path": "/input/app/helpers.py",
+             "start": {
+              "line": 20,
+              "col": 36,
+              "offset": 563
+             },
+             "end": {
+              "line": 20,
+              "col": 54,
+              "offset": 581
+             }
+            },
+            "content": "\"ping -c 1 \" + cmd",
+            "children": []
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "engine_kind": "Opengrep"
+   }
+  },
+  {
+   "check_id": "rules.aegis.interfile.code-eval",
+   "path": "/input/app/helpers.py",
+   "start": {
+    "line": 28,
+    "col": 17,
+    "offset": 699
+   },
+   "end": {
+    "line": 28,
+    "col": 21,
+    "offset": 703
+   },
+   "extra": {
+    "metavars": {
+     "$ATTR": {
+      "start": {
+       "line": 18,
+       "col": 32,
+       "offset": 443
+      },
+      "end": {
+       "line": 18,
+       "col": 36,
+       "offset": 447
+      },
+      "abstract_content": "form"
+     },
+     "$CODE": {
+      "start": {
+       "line": 28,
+       "col": 17,
+       "offset": 699
+      },
+      "end": {
+       "line": 28,
+       "col": 21,
+       "offset": 703
+      },
+      "abstract_content": "expr"
+     }
+    },
+    "message": "User input reaches eval/exec through function calls.",
+    "metadata": {
+     "category": "input",
+     "confidence": "MEDIUM"
+    },
+    "severity": "ERROR",
+    "fingerprint": "5247d25399a68a4f0f8cda494297bccfaff3877b9a8fd5e0683e24625307e8065dee72aa9ffcce8d94210e0a1beebca81d3c1326267fb92d5060d542b5fdb82e_0",
+    "lines": "    return eval(expr)",
+    "is_ignored": false,
+    "validation_state": "NO_VALIDATOR",
+    "dataflow_trace": [
+     {
+      "kind": "source",
+      "location": {
+       "path": "/input/app/flask_views.py",
+       "start": {
+        "line": 18,
+        "col": 24,
+        "offset": 435
+       },
+       "end": {
+        "line": 18,
+        "col": 36,
+        "offset": 447
+       }
+      },
+      "content": "request.form",
+      "children": []
+     },
+     {
+      "kind": "sink_in_call",
+      "location": {
+       "path": "/input/app/flask_views.py",
+       "start": {
+        "line": 18,
+        "col": 16,
+        "offset": 427
+       },
+       "end": {
+        "line": 18,
+        "col": 23,
+        "offset": 434
+       }
+      },
+      "content": "compute",
+      "children": [
+       {
+        "kind": "parameter",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 27,
+          "col": 10,
+          "offset": 676
+         },
+         "end": {
+          "line": 27,
+          "col": 14,
+          "offset": 680
+         }
+        },
+        "content": "expr",
+        "children": []
+       },
+       {
+        "kind": "sink",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 28,
+          "col": 17,
+          "offset": 699
+         },
+         "end": {
+          "line": 28,
+          "col": 21,
+          "offset": 703
+         }
+        },
+        "content": "expr",
+        "children": []
+       }
+      ]
+     }
+    ],
+    "engine_kind": "Opengrep"
+   }
+  },
+  {
+   "check_id": "rules.aegis.interfile.code-eval",
+   "path": "/input/app/helpers.py",
+   "start": {
+    "line": 28,
+    "col": 17,
+    "offset": 699
+   },
+   "end": {
+    "line": 28,
+    "col": 21,
+    "offset": 703
+   },
+   "extra": {
+    "metavars": {
+     "$CODE": {
+      "start": {
+       "line": 28,
+       "col": 17,
+       "offset": 699
+      },
+      "end": {
+       "line": 28,
+       "col": 21,
+       "offset": 703
+      },
+      "abstract_content": "expr"
+     },
+     "$KIND": {
+      "start": {
+       "line": 38,
+       "col": 17,
+       "offset": 974
+      },
+      "end": {
+       "line": 38,
+       "col": 22,
+       "offset": 979
+      },
+      "abstract_content": "field"
+     },
+     "$F": {
+      "start": {
+       "line": 39,
+       "col": 9,
+       "offset": 988
+      },
+      "end": {
+       "line": 39,
+       "col": 17,
+       "offset": 996
+      },
+      "abstract_content": "evaluate"
+     },
+     "$P": {
+      "start": {
+       "line": 40,
+       "col": 33,
+       "offset": 1060
+      },
+      "end": {
+       "line": 40,
+       "col": 43,
+       "offset": 1070
+      },
+      "abstract_content": "expression"
+     }
+    },
+    "message": "User input reaches eval/exec through function calls.",
+    "metadata": {
+     "category": "input",
+     "confidence": "MEDIUM"
+    },
+    "severity": "ERROR",
+    "fingerprint": "79b16b63386a8893d494b6860fa1a1980614b39a1f87df6f11c3b6d1a438b43844eabec9297bf57c8c4041e5d1de50bc21e149885a4e6c649fb9c49af3211c0b_0",
+    "lines": "    return eval(expr)",
+    "is_ignored": false,
+    "validation_state": "NO_VALIDATOR",
+    "dataflow_trace": [
+     {
+      "kind": "source",
+      "location": {
+       "path": "/input/app/graphql_schema.py",
+       "start": {
+        "line": 40,
+        "col": 33,
+        "offset": 1060
+       },
+       "end": {
+        "line": 40,
+        "col": 43,
+        "offset": 1070
+       }
+      },
+      "content": "expression",
+      "children": []
+     },
+     {
+      "kind": "sink_in_call",
+      "location": {
+       "path": "/input/app/graphql_schema.py",
+       "start": {
+        "line": 40,
+        "col": 20,
+        "offset": 1047
+       },
+       "end": {
+        "line": 40,
+        "col": 32,
+        "offset": 1059
+       }
+      },
+      "content": "helpers.calc",
+      "children": [
+       {
+        "kind": "parameter",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 27,
+          "col": 10,
+          "offset": 676
+         },
+         "end": {
+          "line": 27,
+          "col": 14,
+          "offset": 680
+         }
+        },
+        "content": "expr",
+        "children": []
+       },
+       {
+        "kind": "sink",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 28,
+          "col": 17,
+          "offset": 699
+         },
+         "end": {
+          "line": 28,
+          "col": 21,
+          "offset": 703
+         }
+        },
+        "content": "expr",
+        "children": []
+       }
+      ]
+     }
+    ],
+    "engine_kind": "Opengrep"
+   }
+  },
+  {
+   "check_id": "rules.aegis.interfile.sql",
+   "path": "/input/app/helpers.py",
+   "start": {
+    "line": 32,
+    "col": 23,
+    "offset": 754
+   },
+   "end": {
+    "line": 32,
+    "col": 69,
+    "offset": 800
+   },
+   "extra": {
+    "metavars": {
+     "$1": {
+      "start": {
+       "line": 1,
+       "col": 1,
+       "offset": 0
+      },
+      "end": {
+       "line": 1,
+       "col": 8,
+       "offset": 7
+      },
+      "abstract_content": "request"
+     },
+     "$REQ": {
+      "start": {
+       "line": 11,
+       "col": 12,
+       "offset": 391
+      },
+      "end": {
+       "line": 11,
+       "col": 19,
+       "offset": 398
+      },
+      "abstract_content": "request"
+     },
+     "$C": {
+      "start": {
+       "line": 32,
+       "col": 12,
+       "offset": 743
+      },
+      "end": {
+       "line": 32,
+       "col": 14,
+       "offset": 745
+      },
+      "abstract_content": "db"
+     },
+     "$Q": {
+      "start": {
+       "line": 32,
+       "col": 23,
+       "offset": 754
+      },
+      "end": {
+       "line": 32,
+       "col": 69,
+       "offset": 800
+      },
+      "abstract_content": "\"SELECT * FROM users WHERE name = '%s'\"%name"
+     }
+    },
+    "message": "User input reaches SQL text through function calls.",
+    "metadata": {
+     "category": "input",
+     "confidence": "MEDIUM"
+    },
+    "severity": "ERROR",
+    "fingerprint": "722f9f0d475408e606fe28c5ea0813b4daa2452b5aa913e7843371908ed9c2f1c21ed5150d67320b1f3ed71a780cdf439495b38c0a4bd0b643aca8d7719fcdb7_0",
+    "lines": "    return db.execute(\"SELECT * FROM users WHERE name = '%s'\" % name)",
+    "is_ignored": false,
+    "validation_state": "NO_VALIDATOR",
+    "dataflow_trace": [
+     {
+      "kind": "source",
+      "location": {
+       "path": "/input/app/django_views.py",
+       "start": {
+        "line": 11,
+        "col": 12,
+        "offset": 391
+       },
+       "end": {
+        "line": 11,
+        "col": 23,
+        "offset": 402
+       }
+      },
+      "content": "request.GET",
+      "children": []
+     },
+     {
+      "kind": "through",
+      "location": {
+       "path": "/input/app/django_views.py",
+       "start": {
+        "line": 11,
+        "col": 5,
+        "offset": 384
+       },
+       "end": {
+        "line": 11,
+        "col": 9,
+        "offset": 388
+       }
+      },
+      "content": "name",
+      "children": []
+     },
+     {
+      "kind": "sink_in_call",
+      "location": {
+       "path": "/input/app/django_views.py",
+       "start": {
+        "line": 12,
+        "col": 12,
+        "offset": 430
+       },
+       "end": {
+        "line": 12,
+        "col": 29,
+        "offset": 447
+       }
+      },
+      "content": "helpers.find_user",
+      "children": [
+       {
+        "kind": "parameter",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 31,
+          "col": 19,
+          "offset": 725
+         },
+         "end": {
+          "line": 31,
+          "col": 23,
+          "offset": 729
+         }
+        },
+        "content": "name",
+        "children": []
+       },
+       {
+        "kind": "sink",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 32,
+          "col": 23,
+          "offset": 754
+         },
+         "end": {
+          "line": 32,
+          "col": 69,
+          "offset": 800
+         }
+        },
+        "content": "\"SELECT * FROM users WHERE name = '%s'\" % name",
+        "children": []
+       }
+      ]
+     }
+    ],
+    "engine_kind": "Opengrep"
+   }
+  },
+  {
+   "check_id": "rules.aegis.interfile.path",
+   "path": "/input/app/helpers.py",
+   "start": {
+    "line": 40,
+    "col": 15,
+    "offset": 940
+   },
+   "end": {
+    "line": 40,
+    "col": 39,
+    "offset": 964
+   },
+   "extra": {
+    "metavars": {
+     "$1": {
+      "start": {
+       "line": 1,
+       "col": 1,
+       "offset": 0
+      },
+      "end": {
+       "line": 1,
+       "col": 6,
+       "offset": 5
+      },
+      "abstract_content": "route"
+     },
+     "$APP": {
+      "start": {
+       "line": 21,
+       "col": 2,
+       "offset": 461
+      },
+      "end": {
+       "line": 21,
+       "col": 5,
+       "offset": 464
+      },
+      "abstract_content": "app"
+     },
+     "$ROUTE": {
+      "start": {
+       "line": 21,
+       "col": 6,
+       "offset": 465
+      },
+      "end": {
+       "line": 21,
+       "col": 11,
+       "offset": 470
+      },
+      "abstract_content": "route"
+     },
+     "$F": {
+      "start": {
+       "line": 22,
+       "col": 5,
+       "offset": 490
+      },
+      "end": {
+       "line": 22,
+       "col": 8,
+       "offset": 493
+      },
+      "abstract_content": "doc"
+     },
+     "$P": {
+      "start": {
+       "line": 23,
+       "col": 29,
+       "offset": 529
+      },
+      "end": {
+       "line": 23,
+       "col": 33,
+       "offset": 533
+      },
+      "abstract_content": "name"
+     },
+     "$PATH": {
+      "start": {
+       "line": 40,
+       "col": 15,
+       "offset": 940
+      },
+      "end": {
+       "line": 40,
+       "col": 39,
+       "offset": 964
+      },
+      "abstract_content": "os.path.join(BASE name)"
+     }
+    },
+    "message": "User input reaches a file path through function calls.",
+    "metadata": {
+     "category": "input",
+     "confidence": "MEDIUM"
+    },
+    "severity": "WARNING",
+    "fingerprint": "fe6cac49b6b932ca60a25a5ada48ecee28f99e1de6c91fc377efccfd12e75fb21cfa310a1faaaa16b91a3f2edfd21eb6baefeae97e8dcb6b011c759fd6bbf4a5_0",
+    "lines": "    with open(os.path.join(BASE, name)) as fh:",
+    "is_ignored": false,
+    "validation_state": "NO_VALIDATOR",
+    "dataflow_trace": [
+     {
+      "kind": "source",
+      "location": {
+       "path": "/input/app/flask_views.py",
+       "start": {
+        "line": 23,
+        "col": 29,
+        "offset": 529
+       },
+       "end": {
+        "line": 23,
+        "col": 33,
+        "offset": 533
+       }
+      },
+      "content": "name",
+      "children": []
+     },
+     {
+      "kind": "sink_in_call",
+      "location": {
+       "path": "/input/app/flask_views.py",
+       "start": {
+        "line": 23,
+        "col": 12,
+        "offset": 512
+       },
+       "end": {
+        "line": 23,
+        "col": 28,
+        "offset": 528
+       }
+      },
+      "content": "helpers.read_doc",
+      "children": [
+       {
+        "kind": "parameter",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 39,
+          "col": 14,
+          "offset": 919
+         },
+         "end": {
+          "line": 39,
+          "col": 18,
+          "offset": 923
+         }
+        },
+        "content": "name",
+        "children": []
+       },
+       {
+        "kind": "sink",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 40,
+          "col": 15,
+          "offset": 940
+         },
+         "end": {
+          "line": 40,
+          "col": 39,
+          "offset": 964
+         }
+        },
+        "content": "os.path.join(BASE, name)",
+        "children": []
+       }
+      ]
+     }
+    ],
+    "engine_kind": "Opengrep"
+   }
+  },
+  {
+   "check_id": "rules.aegis.interfile.path",
+   "path": "/input/app/helpers.py",
+   "start": {
+    "line": 40,
+    "col": 15,
+    "offset": 940
+   },
+   "end": {
+    "line": 40,
+    "col": 39,
+    "offset": 964
+   },
+   "extra": {
+    "metavars": {
+     "$1": {
+      "start": {
+       "line": 1,
+       "col": 1,
+       "offset": 0
+      },
+      "end": {
+       "line": 1,
+       "col": 8,
+       "offset": 7
+      },
+      "abstract_content": "request"
+     },
+     "$REQ": {
+      "start": {
+       "line": 16,
+       "col": 18,
+       "offset": 415
+      },
+      "end": {
+       "line": 16,
+       "col": 25,
+       "offset": 422
+      },
+      "abstract_content": "request"
+     },
+     "$PATH": {
+      "start": {
+       "line": 40,
+       "col": 15,
+       "offset": 940
+      },
+      "end": {
+       "line": 40,
+       "col": 39,
+       "offset": 964
+      },
+      "abstract_content": "os.path.join(BASE name)"
+     }
+    },
+    "message": "User input reaches a file path through function calls.",
+    "metadata": {
+     "category": "input",
+     "confidence": "MEDIUM"
+    },
+    "severity": "WARNING",
+    "fingerprint": "c31552bf0b54826e6e3d136e01ae4a27c391b482dd31d6c21bf0d1fefcc821177718e26e6eaaa91c35f1c569d94f52e2cc56d481be18cb958f58ffaf6cc3d44e_0",
+    "lines": "    with open(os.path.join(BASE, name)) as fh:",
+    "is_ignored": false,
+    "validation_state": "NO_VALIDATOR",
+    "dataflow_trace": [
+     {
+      "kind": "source",
+      "location": {
+       "path": "/input/app/async_views.py",
+       "start": {
+        "line": 16,
+        "col": 12,
+        "offset": 409
+       },
+       "end": {
+        "line": 16,
+        "col": 32,
+        "offset": 429
+       }
+      },
+      "content": "await request.post()",
+      "children": []
+     },
+     {
+      "kind": "through",
+      "location": {
+       "path": "/input/app/async_views.py",
+       "start": {
+        "line": 16,
+        "col": 5,
+        "offset": 402
+       },
+       "end": {
+        "line": 16,
+        "col": 9,
+        "offset": 406
+       }
+      },
+      "content": "data",
+      "children": []
+     },
+     {
+      "kind": "sink_in_call",
+      "location": {
+       "path": "/input/app/async_views.py",
+       "start": {
+        "line": 17,
+        "col": 30,
+        "offset": 459
+       },
+       "end": {
+        "line": 17,
+        "col": 46,
+        "offset": 475
+       }
+      },
+      "content": "helpers.read_doc",
+      "children": [
+       {
+        "kind": "parameter",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 39,
+          "col": 14,
+          "offset": 919
+         },
+         "end": {
+          "line": 39,
+          "col": 18,
+          "offset": 923
+         }
+        },
+        "content": "name",
+        "children": []
+       },
+       {
+        "kind": "sink",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 40,
+          "col": 15,
+          "offset": 940
+         },
+         "end": {
+          "line": 40,
+          "col": 39,
+          "offset": 964
+         }
+        },
+        "content": "os.path.join(BASE, name)",
+        "children": []
+       }
+      ]
+     }
+    ],
+    "engine_kind": "Opengrep"
+   }
+  },
+  {
+   "check_id": "rules.aegis.interfile.ssrf",
+   "path": "/input/app/helpers.py",
+   "start": {
+    "line": 54,
+    "col": 25,
+    "offset": 1210
+   },
+   "end": {
+    "line": 54,
+    "col": 28,
+    "offset": 1213
+   },
+   "extra": {
+    "metavars": {
+     "$1": {
+      "start": {
+       "line": 1,
+       "col": 1,
+       "offset": 0
+      },
+      "end": {
+       "line": 1,
+       "col": 4,
+       "offset": 3
+      },
+      "abstract_content": "get"
+     },
+     "$APP": {
+      "start": {
+       "line": 20,
+       "col": 2,
+       "offset": 494
+      },
+      "end": {
+       "line": 20,
+       "col": 5,
+       "offset": 497
+      },
+      "abstract_content": "api"
+     },
+     "$ROUTE": {
+      "start": {
+       "line": 20,
+       "col": 6,
+       "offset": 498
+      },
+      "end": {
+       "line": 20,
+       "col": 9,
+       "offset": 501
+      },
+      "abstract_content": "get"
+     },
+     "$F": {
+      "start": {
+       "line": 21,
+       "col": 5,
+       "offset": 516
+      },
+      "end": {
+       "line": 21,
+       "col": 10,
+       "offset": 521
+      },
+      "abstract_content": "proxy"
+     },
+     "$P": {
+      "start": {
+       "line": 22,
+       "col": 26,
+       "offset": 558
+      },
+      "end": {
+       "line": 22,
+       "col": 29,
+       "offset": 561
+      },
+      "abstract_content": "url"
+     },
+     "$FN": {
+      "start": {
+       "line": 54,
+       "col": 21,
+       "offset": 1206
+      },
+      "end": {
+       "line": 54,
+       "col": 24,
+       "offset": 1209
+      },
+      "abstract_content": "get"
+     },
+     "$URL": {
+      "start": {
+       "line": 54,
+       "col": 25,
+       "offset": 1210
+      },
+      "end": {
+       "line": 54,
+       "col": 28,
+       "offset": 1213
+      },
+      "abstract_content": "url"
+     }
+    },
+    "message": "User input reaches a request URL through function calls.",
+    "metadata": {
+     "category": "input",
+     "confidence": "MEDIUM"
+    },
+    "severity": "ERROR",
+    "fingerprint": "abe3fa07c01d3733429e6f03ef8b4c1ed70e4471a2ca545fcfb5e71b1fddc07a269d1306b0699fad7cc6b2f8d08e8064fd0827ecaee7ba8c0784d20d3fcddfc3_0",
+    "lines": "    return requests.get(url, timeout=5).text",
+    "is_ignored": false,
+    "validation_state": "NO_VALIDATOR",
+    "dataflow_trace": [
+     {
+      "kind": "source",
+      "location": {
+       "path": "/input/app/async_views.py",
+       "start": {
+        "line": 22,
+        "col": 26,
+        "offset": 558
+       },
+       "end": {
+        "line": 22,
+        "col": 29,
+        "offset": 561
+       }
+      },
+      "content": "url",
+      "children": []
+     },
+     {
+      "kind": "sink_in_call",
+      "location": {
+       "path": "/input/app/async_views.py",
+       "start": {
+        "line": 22,
+        "col": 12,
+        "offset": 544
+       },
+       "end": {
+        "line": 22,
+        "col": 25,
+        "offset": 557
+       }
+      },
+      "content": "helpers.fetch",
+      "children": [
+       {
+        "kind": "parameter",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 53,
+          "col": 11,
+          "offset": 1180
+         },
+         "end": {
+          "line": 53,
+          "col": 14,
+          "offset": 1183
+         }
+        },
+        "content": "url",
+        "children": []
+       },
+       {
+        "kind": "sink",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 54,
+          "col": 25,
+          "offset": 1210
+         },
+         "end": {
+          "line": 54,
+          "col": 28,
+          "offset": 1213
+         }
+        },
+        "content": "url",
+        "children": []
+       }
+      ]
+     }
+    ],
+    "engine_kind": "Opengrep"
+   }
+  },
+  {
+   "check_id": "rules.aegis.interfile.ssrf",
+   "path": "/input/app/helpers.py",
+   "start": {
+    "line": 54,
+    "col": 25,
+    "offset": 1210
+   },
+   "end": {
+    "line": 54,
+    "col": 28,
+    "offset": 1213
+   },
+   "extra": {
+    "metavars": {
+     "$1": {
+      "start": {
+       "line": 1,
+       "col": 1,
+       "offset": 0
+      },
+      "end": {
+       "line": 1,
+       "col": 4,
+       "offset": 3
+      },
+      "abstract_content": "get"
+     },
+     "$ATTR": {
+      "start": {
+       "line": 33,
+       "col": 34,
+       "offset": 703
+      },
+      "end": {
+       "line": 33,
+       "col": 38,
+       "offset": 707
+      },
+      "abstract_content": "args"
+     },
+     "$FN": {
+      "start": {
+       "line": 54,
+       "col": 21,
+       "offset": 1206
+      },
+      "end": {
+       "line": 54,
+       "col": 24,
+       "offset": 1209
+      },
+      "abstract_content": "get"
+     },
+     "$URL": {
+      "start": {
+       "line": 54,
+       "col": 25,
+       "offset": 1210
+      },
+      "end": {
+       "line": 54,
+       "col": 28,
+       "offset": 1213
+      },
+      "abstract_content": "url"
+     }
+    },
+    "message": "User input reaches a request URL through function calls.",
+    "metadata": {
+     "category": "input",
+     "confidence": "MEDIUM"
+    },
+    "severity": "ERROR",
+    "fingerprint": "dd504f4c254b770fc0ac7adc67c0e7c73f47f0026c5bf34b590210602a091f1dc039fb8139a302e8bcef44f5827834c37c6e93810a5d48b43948873eb24948d3_0",
+    "lines": "    return requests.get(url, timeout=5).text",
+    "is_ignored": false,
+    "validation_state": "NO_VALIDATOR",
+    "dataflow_trace": [
+     {
+      "kind": "source",
+      "location": {
+       "path": "/input/app/flask_views.py",
+       "start": {
+        "line": 33,
+        "col": 26,
+        "offset": 695
+       },
+       "end": {
+        "line": 33,
+        "col": 38,
+        "offset": 707
+       }
+      },
+      "content": "request.args",
+      "children": []
+     },
+     {
+      "kind": "sink_in_call",
+      "location": {
+       "path": "/input/app/flask_views.py",
+       "start": {
+        "line": 33,
+        "col": 12,
+        "offset": 681
+       },
+       "end": {
+        "line": 33,
+        "col": 25,
+        "offset": 694
+       }
+      },
+      "content": "helpers.fetch",
+      "children": [
+       {
+        "kind": "parameter",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 53,
+          "col": 11,
+          "offset": 1180
+         },
+         "end": {
+          "line": 53,
+          "col": 14,
+          "offset": 1183
+         }
+        },
+        "content": "url",
+        "children": []
+       },
+       {
+        "kind": "sink",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 54,
+          "col": 25,
+          "offset": 1210
+         },
+         "end": {
+          "line": 54,
+          "col": 28,
+          "offset": 1213
+         }
+        },
+        "content": "url",
+        "children": []
+       }
+      ]
+     }
+    ],
+    "engine_kind": "Opengrep"
+   }
+  },
+  {
+   "check_id": "rules.aegis.interfile.ssrf",
+   "path": "/input/app/helpers.py",
+   "start": {
+    "line": 54,
+    "col": 25,
+    "offset": 1210
+   },
+   "end": {
+    "line": 54,
+    "col": 28,
+    "offset": 1213
+   },
+   "extra": {
+    "metavars": {
+     "$1": {
+      "start": {
+       "line": 1,
+       "col": 1,
+       "offset": 0
+      },
+      "end": {
+       "line": 1,
+       "col": 4,
+       "offset": 3
+      },
+      "abstract_content": "get"
+     },
+     "$F": {
+      "start": {
+       "line": 32,
+       "col": 9,
+       "offset": 857
+      },
+      "end": {
+       "line": 32,
+       "col": 15,
+       "offset": 863
+      },
+      "abstract_content": "mutate"
+     },
+     "$P": {
+      "start": {
+       "line": 33,
+       "col": 30,
+       "offset": 911
+      },
+      "end": {
+       "line": 33,
+       "col": 33,
+       "offset": 914
+      },
+      "abstract_content": "url"
+     },
+     "$FN": {
+      "start": {
+       "line": 54,
+       "col": 21,
+       "offset": 1206
+      },
+      "end": {
+       "line": 54,
+       "col": 24,
+       "offset": 1209
+      },
+      "abstract_content": "get"
+     },
+     "$URL": {
+      "start": {
+       "line": 54,
+       "col": 25,
+       "offset": 1210
+      },
+      "end": {
+       "line": 54,
+       "col": 28,
+       "offset": 1213
+      },
+      "abstract_content": "url"
+     }
+    },
+    "message": "User input reaches a request URL through function calls.",
+    "metadata": {
+     "category": "input",
+     "confidence": "MEDIUM"
+    },
+    "severity": "ERROR",
+    "fingerprint": "4ba947bea53416c5752e734ae5cc80fe207c9c111cb3b4e9a187c1ab772a45960605f33f300017810579b670255faffe9c586891efa3d95b4fff4e7c7d422d38_0",
+    "lines": "    return requests.get(url, timeout=5).text",
+    "is_ignored": false,
+    "validation_state": "NO_VALIDATOR",
+    "dataflow_trace": [
+     {
+      "kind": "source",
+      "location": {
+       "path": "/input/app/graphql_schema.py",
+       "start": {
+        "line": 33,
+        "col": 30,
+        "offset": 911
+       },
+       "end": {
+        "line": 33,
+        "col": 33,
+        "offset": 914
+       }
+      },
+      "content": "url",
+      "children": []
+     },
+     {
+      "kind": "sink_in_call",
+      "location": {
+       "path": "/input/app/graphql_schema.py",
+       "start": {
+        "line": 33,
+        "col": 16,
+        "offset": 897
+       },
+       "end": {
+        "line": 33,
+        "col": 29,
+        "offset": 910
+       }
+      },
+      "content": "helpers.fetch",
+      "children": [
+       {
+        "kind": "parameter",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 53,
+          "col": 11,
+          "offset": 1180
+         },
+         "end": {
+          "line": 53,
+          "col": 14,
+          "offset": 1183
+         }
+        },
+        "content": "url",
+        "children": []
+       },
+       {
+        "kind": "sink",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 54,
+          "col": 25,
+          "offset": 1210
+         },
+         "end": {
+          "line": 54,
+          "col": 28,
+          "offset": 1213
+         }
+        },
+        "content": "url",
+        "children": []
+       }
+      ]
+     }
+    ],
+    "engine_kind": "Opengrep"
+   }
+  },
+  {
+   "check_id": "rules.aegis.interfile.redirect",
+   "path": "/input/app/helpers.py",
+   "start": {
+    "line": 58,
+    "col": 21,
+    "offset": 1266
+   },
+   "end": {
+    "line": 58,
+    "col": 24,
+    "offset": 1269
+   },
+   "extra": {
+    "metavars": {
+     "$ATTR": {
+      "start": {
+       "line": 38,
+       "col": 31,
+       "offset": 785
+      },
+      "end": {
+       "line": 38,
+       "col": 35,
+       "offset": 789
+      },
+      "abstract_content": "args"
+     },
+     "$URL": {
+      "start": {
+       "line": 58,
+       "col": 21,
+       "offset": 1266
+      },
+      "end": {
+       "line": 58,
+       "col": 24,
+       "offset": 1269
+      },
+      "abstract_content": "url"
+     }
+    },
+    "message": "User input reaches a redirect target through function calls.",
+    "metadata": {
+     "category": "input",
+     "confidence": "MEDIUM"
+    },
+    "severity": "WARNING",
+    "fingerprint": "34bab5866be56faf9c8bd610fe47c99816ab0505c0df730259fd7f8e49e5c041b7f788b0d04ea3607c739790e64f0deb81f35c502d4ca5f9c0e0308fa64aac5d_0",
+    "lines": "    return redirect(url)",
+    "is_ignored": false,
+    "validation_state": "NO_VALIDATOR",
+    "dataflow_trace": [
+     {
+      "kind": "source",
+      "location": {
+       "path": "/input/app/flask_views.py",
+       "start": {
+        "line": 38,
+        "col": 23,
+        "offset": 777
+       },
+       "end": {
+        "line": 38,
+        "col": 35,
+        "offset": 789
+       }
+      },
+      "content": "request.args",
+      "children": []
+     },
+     {
+      "kind": "sink_in_call",
+      "location": {
+       "path": "/input/app/flask_views.py",
+       "start": {
+        "line": 38,
+        "col": 12,
+        "offset": 766
+       },
+       "end": {
+        "line": 38,
+        "col": 22,
+        "offset": 776
+       }
+      },
+      "content": "helpers.go",
+      "children": [
+       {
+        "kind": "parameter",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 57,
+          "col": 8,
+          "offset": 1240
+         },
+         "end": {
+          "line": 57,
+          "col": 11,
+          "offset": 1243
+         }
+        },
+        "content": "url",
+        "children": []
+       },
+       {
+        "kind": "sink",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 58,
+          "col": 21,
+          "offset": 1266
+         },
+         "end": {
+          "line": 58,
+          "col": 24,
+          "offset": 1269
+         }
+        },
+        "content": "url",
+        "children": []
+       }
+      ]
+     }
+    ],
+    "engine_kind": "Opengrep"
+   }
+  },
+  {
+   "check_id": "rules.aegis.interfile.template",
+   "path": "/input/app/helpers.py",
+   "start": {
+    "line": 62,
+    "col": 35,
+    "offset": 1324
+   },
+   "end": {
+    "line": 62,
+    "col": 38,
+    "offset": 1327
+   },
+   "extra": {
+    "metavars": {
+     "$1": {
+      "start": {
+       "line": 1,
+       "col": 1,
+       "offset": 0
+      },
+      "end": {
+       "line": 1,
+       "col": 8,
+       "offset": 7
+      },
+      "abstract_content": "request"
+     },
+     "$REQ": {
+      "start": {
+       "line": 29,
+       "col": 40,
+       "offset": 957
+      },
+      "end": {
+       "line": 29,
+       "col": 47,
+       "offset": 964
+      },
+      "abstract_content": "request"
+     },
+     "$T": {
+      "start": {
+       "line": 62,
+       "col": 35,
+       "offset": 1324
+      },
+      "end": {
+       "line": 62,
+       "col": 38,
+       "offset": 1327
+      },
+      "abstract_content": "tpl"
+     }
+    },
+    "message": "User input is used as a template through function calls.",
+    "metadata": {
+     "category": "input",
+     "confidence": "MEDIUM"
+    },
+    "severity": "ERROR",
+    "fingerprint": "95b32efbe0486e037726c7e69621f37b1511563400c50a7cfd186a832cb22f6a2727f168c570c0ec57b55532c24f48e7e3aa6a4b85970e2d9573e114e60e46b8_0",
+    "lines": "    return render_template_string(tpl)",
+    "is_ignored": false,
+    "validation_state": "NO_VALIDATOR",
+    "dataflow_trace": [
+     {
+      "kind": "source",
+      "location": {
+       "path": "/input/app/django_views.py",
+       "start": {
+        "line": 29,
+        "col": 40,
+        "offset": 957
+       },
+       "end": {
+        "line": 29,
+        "col": 52,
+        "offset": 969
+       }
+      },
+      "content": "request.POST",
+      "children": []
+     },
+     {
+      "kind": "sink_in_call",
+      "location": {
+       "path": "/input/app/django_views.py",
+       "start": {
+        "line": 29,
+        "col": 25,
+        "offset": 942
+       },
+       "end": {
+        "line": 29,
+        "col": 39,
+        "offset": 956
+       }
+      },
+      "content": "helpers.render",
+      "children": [
+       {
+        "kind": "parameter",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 61,
+          "col": 12,
+          "offset": 1284
+         },
+         "end": {
+          "line": 61,
+          "col": 15,
+          "offset": 1287
+         }
+        },
+        "content": "tpl",
+        "children": []
+       },
+       {
+        "kind": "sink",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 62,
+          "col": 35,
+          "offset": 1324
+         },
+         "end": {
+          "line": 62,
+          "col": 38,
+          "offset": 1327
+         }
+        },
+        "content": "tpl",
+        "children": []
+       }
+      ]
+     }
+    ],
+    "engine_kind": "Opengrep"
+   }
+  },
+  {
+   "check_id": "rules.aegis.interfile.deserialization",
+   "path": "/input/app/helpers.py",
+   "start": {
+    "line": 66,
+    "col": 25,
+    "offset": 1374
+   },
+   "end": {
+    "line": 66,
+    "col": 29,
+    "offset": 1378
+   },
+   "extra": {
+    "metavars": {
+     "$1": {
+      "start": {
+       "line": 1,
+       "col": 1,
+       "offset": 0
+      },
+      "end": {
+       "line": 1,
+       "col": 8,
+       "offset": 7
+      },
+      "abstract_content": "request"
+     },
+     "$REQ": {
+      "start": {
+       "line": 34,
+       "col": 49,
+       "offset": 1090
+      },
+      "end": {
+       "line": 34,
+       "col": 56,
+       "offset": 1097
+      },
+      "abstract_content": "request"
+     },
+     "$D": {
+      "start": {
+       "line": 66,
+       "col": 25,
+       "offset": 1374
+      },
+      "end": {
+       "line": 66,
+       "col": 29,
+       "offset": 1378
+      },
+      "abstract_content": "blob"
+     }
+    },
+    "message": "User input is deserialized with pickle through function calls.",
+    "metadata": {
+     "category": "input",
+     "confidence": "MEDIUM"
+    },
+    "severity": "ERROR",
+    "fingerprint": "e9118db485350cd0a17bc4a83abd0f40223eb5f47915fabc496c2c0b279011a4de1fef1a53ffca7bc37e71ed5ff373448e628b8cbd8f3420b378e09bde138d11_0",
+    "lines": "    return pickle.loads(blob)",
+    "is_ignored": false,
+    "validation_state": "NO_VALIDATOR",
+    "dataflow_trace": [
+     {
+      "kind": "source",
+      "location": {
+       "path": "/input/app/django_views.py",
+       "start": {
+        "line": 34,
+        "col": 49,
+        "offset": 1090
+       },
+       "end": {
+        "line": 34,
+        "col": 61,
+        "offset": 1102
+       }
+      },
+      "content": "request.body",
+      "children": []
+     },
+     {
+      "kind": "sink_in_call",
+      "location": {
+       "path": "/input/app/django_views.py",
+       "start": {
+        "line": 34,
+        "col": 33,
+        "offset": 1074
+       },
+       "end": {
+        "line": 34,
+        "col": 48,
+        "offset": 1089
+       }
+      },
+      "content": "helpers.restore",
+      "children": [
+       {
+        "kind": "parameter",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 65,
+          "col": 13,
+          "offset": 1343
+         },
+         "end": {
+          "line": 65,
+          "col": 17,
+          "offset": 1347
+         }
+        },
+        "content": "blob",
+        "children": []
+       },
+       {
+        "kind": "sink",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 66,
+          "col": 25,
+          "offset": 1374
+         },
+         "end": {
+          "line": 66,
+          "col": 29,
+          "offset": 1378
+         }
+        },
+        "content": "blob",
+        "children": []
+       }
+      ]
+     }
+    ],
+    "engine_kind": "Opengrep"
+   }
+  },
+  {
+   "check_id": "rules.aegis.interfile.yaml-load",
+   "path": "/input/app/helpers.py",
+   "start": {
+    "line": 70,
+    "col": 22,
+    "offset": 1427
+   },
+   "end": {
+    "line": 70,
+    "col": 26,
+    "offset": 1431
+   },
+   "extra": {
+    "metavars": {
+     "$1": {
+      "start": {
+       "line": 1,
+       "col": 1,
+       "offset": 0
+      },
+      "end": {
+       "line": 1,
+       "col": 8,
+       "offset": 7
+      },
+      "abstract_content": "request"
+     },
+     "$REQ": {
+      "start": {
+       "line": 37,
+       "col": 54,
+       "offset": 1188
+      },
+      "end": {
+       "line": 37,
+       "col": 61,
+       "offset": 1195
+      },
+      "abstract_content": "request"
+     },
+     "$D": {
+      "start": {
+       "line": 70,
+       "col": 22,
+       "offset": 1427
+      },
+      "end": {
+       "line": 70,
+       "col": 26,
+       "offset": 1431
+      },
+      "abstract_content": "text"
+     }
+    },
+    "message": "User input is parsed with an unsafe YAML loader through function calls.",
+    "metadata": {
+     "category": "input",
+     "confidence": "MEDIUM"
+    },
+    "severity": "WARNING",
+    "fingerprint": "c04c51661ad2250356faa2458dc40e76b249e77029ee8af67ecb304fed6e632f06f026eb97b95523424362668be584a06429337b3a92fee03f17d92987623f26_0",
+    "lines": "    return yaml.load(text, Loader=yaml.Loader)",
+    "is_ignored": false,
+    "validation_state": "NO_VALIDATOR",
+    "dataflow_trace": [
+     {
+      "kind": "source",
+      "location": {
+       "path": "/input/app/django_views.py",
+       "start": {
+        "line": 37,
+        "col": 54,
+        "offset": 1188
+       },
+       "end": {
+        "line": 37,
+        "col": 66,
+        "offset": 1200
+       }
+      },
+      "content": "request.data",
+      "children": []
+     },
+     {
+      "kind": "sink_in_call",
+      "location": {
+       "path": "/input/app/django_views.py",
+       "start": {
+        "line": 37,
+        "col": 33,
+        "offset": 1167
+       },
+       "end": {
+        "line": 37,
+        "col": 53,
+        "offset": 1187
+       }
+      },
+      "content": "helpers.parse_config",
+      "children": [
+       {
+        "kind": "parameter",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 69,
+          "col": 18,
+          "offset": 1399
+         },
+         "end": {
+          "line": 69,
+          "col": 22,
+          "offset": 1403
+         }
+        },
+        "content": "text",
+        "children": []
+       },
+       {
+        "kind": "sink",
+        "location": {
+         "path": "/input/app/helpers.py",
+         "start": {
+          "line": 70,
+          "col": 22,
+          "offset": 1427
+         },
+         "end": {
+          "line": 70,
+          "col": 26,
+          "offset": 1431
+         }
+        },
+        "content": "text",
+        "children": []
+       }
+      ]
+     }
+    ],
+    "engine_kind": "Opengrep"
+   }
+  }
+ ],
+ "errors": [],
+ "paths": {
+  "scanned": [
+   "/input/app/__init__.py",
+   "/input/app/async_views.py",
+   "/input/app/django_views.py",
+   "/input/app/flask_views.py",
+   "/input/app/graphql_schema.py",
+   "/input/app/helpers.py",
+   "/input/app/pipeline.py",
+   "/input/app/tasks.py"
+  ]
+ },
+ "interfile_languages_used": [
+  "Python"
+ ],
+ "skipped_rules": []
+}
