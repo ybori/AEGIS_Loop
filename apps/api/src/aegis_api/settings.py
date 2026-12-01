@@ -47,6 +47,10 @@ class Settings:
     # （固定イメージを管理工程で infra/scanners/opengrep/build.sh により作成済みであること。
     # 無ければ Opengrep は error になり、run は partial になる）。既定値は ADR-019 の実測で決めた
     enable_opengrep: bool = False
+    # AL-037 / ADR-012, ADR-024: スコープ B の登録対象に対する能動検査を、実行ごとの人間承認
+    # なしで連続実行する無人キャンペーンを許可する。隔離境界 VERIFIED・宛先固定・上限・停止要求は
+    # 設定で無効化できない常時強制の壁として残る。既定は無効
+    unattended_active_testing: bool = False
     # AL-043 / ADR-015: AI モデルの接続先（運用者設定のみ）。既定は mock（外部送信なし）
     model: ModelConfig = field(default_factory=ModelConfig)
     # ADR-016: 手入力の検証 API（呼び出し側の申告を信じる）は製品から廃止。試験コードだけが
@@ -105,6 +109,9 @@ def load_settings(data_dir: Path | None = None) -> Settings:
     enable_opengrep = raw.get("enable_opengrep", False)
     if not isinstance(enable_opengrep, bool):
         raise ValueError("enable_opengrep must be boolean")
+    unattended = raw.get("unattended_active_testing", False)
+    if not isinstance(unattended, bool):
+        raise ValueError("unattended_active_testing must be boolean")
     if "test_only_manual_verify" in raw:
         raise ValueError("test_only_manual_verify cannot be set from config (ADR-016)")
     model = ModelConfig.from_mapping(raw.get("model"))
@@ -117,5 +124,6 @@ def load_settings(data_dir: Path | None = None) -> Settings:
         accept_test_dependency_install=accept_deps,
         enable_bandit=enable_bandit,
         enable_opengrep=enable_opengrep,
+        unattended_active_testing=unattended,
         model=model,
     )

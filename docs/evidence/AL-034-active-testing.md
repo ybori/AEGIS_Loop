@@ -50,3 +50,12 @@ AI が安全な endpoint に誤ったクラスを提案しても、固定オラ�
 uv run pytest tests/integration/test_boundary_docker.py tests/integration/test_active_tester_vulnlab.py
 uv run pytest tests/unit/test_active_plan.py tests/unit/test_boundary_check.py tests/unit/test_safety_policy.py
 ```
+
+## 追記: 無人キャンペーンと自動停止（AL-037）
+固定検査器を `campaign_step` の判定下で連続実行する `run_active_campaign` を実装。毎反復の前に
+隔離境界を再確認し、次で即停止する（全理由を列挙）: 隔離境界喪失（VERIFIED でない）・反復/回数/時間
+上限・停止要求（キルスイッチ）・ポリシー失効・無人設定が無効。対象ごとの排他リースで二重実行を防ぐ。
+`unattended_active_testing`（既定無効）を有効にしたときだけ連続実行でき、隔離境界 VERIFIED・宛先固定・
+各上限・停止要求は設定で無効化できない常時強制の壁として残る。実測: 合成アプリで反復上限まで回して
+既知脆弱を全件収集・安全双子に誤検出 0、境界を途中で FAILED に落とすと次反復前に即停止
+（`tests/integration/test_active_campaign.py`、`tests/unit/test_campaign.py`）。

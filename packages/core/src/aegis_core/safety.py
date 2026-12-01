@@ -78,6 +78,11 @@ class Reason(StrEnum):
     TIMEOUT = "timeout"
     LOG_LIMIT_EXCEEDED = "log_limit_exceeded"
     CANCEL_REQUESTED = "cancel_requested"
+    # 無人キャンペーン（AL-037）
+    UNATTENDED_DISABLED = "unattended_disabled"
+    ITERATION_LIMIT = "iteration_limit"
+    REQUEST_LIMIT = "request_limit"
+    CAMPAIGN_LEASE_HELD = "campaign_lease_held"
 
 
 # 操作ごとに受け入れ可能な隔離境界（いずれか 1 つが VERIFIED なら可）。
