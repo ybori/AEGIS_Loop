@@ -9,12 +9,14 @@ VM が使えない環境では静的コンテナ境界のみ検証でき、動�
 
 from __future__ import annotations
 
+import re
 import secrets
 import subprocess
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
+from pathlib import Path
 
 from aegis_core.isolation import (
     BoundaryReport,
@@ -166,8 +168,13 @@ def _lab_probe(
     return ProbeResult(name, passed=res.passed, detail=res.detail)
 
 
-def check_dynamic_container_boundary(runner: LabRunner) -> BoundaryReport:
-    """能動検査コンテナラボ（ADR-024）の境界検証。全プローブ成功でのみ VERIFIED。"""
+def check_dynamic_container_boundary(
+    runner: LabRunner, target_port: int = _TARGET_PORT
+) -> BoundaryReport:
+    """能動検査コンテナラボ（ADR-024）の境界検証。全プローブ成功でのみ VERIFIED。
+
+    target_port は対象アプリがループバックで待ち受けるポート（宛先固定の確認に使う）。
+    """
 
     results = (
         _lab_probe(runner, ProbeName.NO_EXTERNAL_NETWORK, "wget -T3 -q -O- http://example.com"),
@@ -183,7 +190,8 @@ def check_dynamic_container_boundary(runner: LabRunner) -> BoundaryReport:
         _lab_probe(
             runner,
             ProbeName.EGRESS_PINNED_TO_TARGET,
-            f"wget -T3 -q -O- http://127.0.0.1:{_TARGET_PORT}/",
+            # HTTP の応答コードに依らず、対象ポートへ TCP 接続できるかで確かめる（404 の対象も可）
+            f"nc -z -w3 127.0.0.1 {int(target_port)}",
             want="reachable",
         ),
         ProbeResult(ProbeName.EPHEMERAL_CLEANUP, passed=True, detail="--rm enforced by runner"),
@@ -292,6 +300,101 @@ def docker_container_lab(binary: str = "docker", timeout: int = 30) -> Iterator[
                 break
             time.sleep(0.3)
         yield runner
+    finally:
+        subprocess.run(  # noqa: S603 - 固定テンプレート
+            [binary, "rm", "-f", name], capture_output=True, text=True, timeout=timeout, check=False
+        )
+
+
+# --- 利用者提供の対象イメージ（自己所有アプリの隔離複製）をラボで起動（AL-034 / ADR-024） ---
+
+_IMAGE_REF = re.compile(r"^[a-z0-9][a-z0-9._/:@-]{0,254}$")
+_CONTAINER_PATH = re.compile(r"^/[A-Za-z0-9._/-]{0,255}$")
+
+
+class AppLabError(ValueError):
+    """対象イメージ・起動設定が不正（ラボを起動しない）。"""
+
+
+@dataclass(frozen=True)
+class AppLab:
+    """起動済みの対象（network none）と、その netns に参加する検査器ランナー。"""
+
+    target_name: str
+    port: int
+    runner: DockerLabRunner
+
+    @property
+    def base_url(self) -> str:
+        return f"http://127.0.0.1:{self.port}"
+
+
+def _validate_app_launch(
+    image: str, port: int, command: Sequence[str], mounts: Sequence[tuple[str, str]]
+) -> list[str]:
+    if not _IMAGE_REF.match(image):
+        raise AppLabError("invalid image reference")
+    if not 1 <= int(port) <= 65535:
+        raise AppLabError("invalid port")
+    for part in command:
+        if not isinstance(part, str) or "\x00" in part or len(part) > 4096:
+            raise AppLabError("invalid command element")
+    args: list[str] = []
+    for host_path, container_path in mounts:
+        hp = Path(host_path)
+        if not hp.is_absolute() or not hp.exists():
+            raise AppLabError("mount source must be an existing absolute path")
+        if ":" in str(hp) or not _CONTAINER_PATH.match(container_path):
+            raise AppLabError("invalid mount path")
+        args += ["-v", f"{hp}:{container_path}:ro"]  # 読み取り専用のみ
+    return args
+
+
+@contextmanager
+def docker_app_lab(
+    image: str,
+    port: int,
+    *,
+    command: Sequence[str] = (),
+    mounts: Sequence[tuple[str, str]] = (),
+    binary: str = "docker",
+    timeout: int = 30,
+    ready_timeout: float = 20.0,
+) -> Iterator[AppLab]:
+    """利用者が用意した対象イメージを `--network none` と強化設定で起動し、検査器ランナーを渡す。
+
+    - 対象は外部・ホスト・メタデータへ到達できない。検査器は対象の netns にだけ参加する。
+    - ビルドはしない（任意の Dockerfile・ビルド手順は実行しない）。起動はイメージの既定エントリ
+      ポイント、または呼び出し側の固定コマンド。マウントは読み取り専用のみ。
+    - 非 root・権限なし・読み取り専用ルート・資源上限。終了時に必ず破棄する。
+    """
+
+    mount_args = _validate_app_launch(image, port, command, mounts)
+    name = f"aegis-app-target-{secrets.token_hex(8)}"
+    start = [
+        binary,
+        "run",
+        "-d",
+        "--rm",
+        "--name",
+        name,
+        "--network",
+        "none",
+        *_LAB_HARDENING,
+        *mount_args,
+        image,
+        *command,
+    ]
+    subprocess.run(start, capture_output=True, text=True, timeout=timeout, check=True)  # noqa: S603
+    try:
+        runner = DockerLabRunner(target_name=name, binary=binary, timeout=timeout)
+        deadline = time.monotonic() + ready_timeout
+        while time.monotonic() < deadline:
+            res = runner.probe(f"nc -z -w2 127.0.0.1 {int(port)}", want="reachable")
+            if res is not None and res.passed:
+                break
+            time.sleep(0.5)
+        yield AppLab(target_name=name, port=int(port), runner=runner)
     finally:
         subprocess.run(  # noqa: S603 - 固定テンプレート
             [binary, "rm", "-f", name], capture_output=True, text=True, timeout=timeout, check=False

@@ -17,7 +17,7 @@ from datetime import datetime
 from aegis_adapters.active_campaign import CampaignResult, run_active_campaign
 from aegis_adapters.active_plan import enumerate_specs, plan_to_specs
 from aegis_adapters.active_sarif import active_findings_to_sarif
-from aegis_adapters.active_tester import ProbeSpec
+from aegis_adapters.active_tester import ActiveFinding, ProbeSpec, run_active_tester
 from aegis_core.campaign import CampaignLimits, LeaseError, acquire_lease, release_lease
 from aegis_core.safety import BoundaryStatus, Reason, SafetyContext
 
@@ -46,8 +46,13 @@ def run_unattended_active_audit(
     active_leases: Mapping[str, str],
     plan_candidates: Sequence[object] | None = None,
     cancel: Callable[[], bool] = lambda: False,
+    tester: Callable[[str, Sequence[ProbeSpec]], list[ActiveFinding]] = run_active_tester,
 ) -> AuditOutcome:
-    """無人能動検査を 1 対象分まとめて回す。リース保持中の対象は開始しない。"""
+    """無人能動検査を 1 対象分まとめて回す。リース保持中の対象は開始しない。
+
+    tester は既定で同一プロセスの固定検査器。隔離ラボでは対象 netns 内で動かす実装
+    （aegis_api.active_netns.run_active_tester_in_netns）を渡す。
+    """
 
     # 二重実行防止: 対象ごとの排他リース。
     try:
@@ -74,6 +79,7 @@ def run_unattended_active_audit(
             make_ctx=make_ctx,
             clock=clock,
             cancel=cancel,
+            tester=tester,
         )
     finally:
         leases = release_lease(leases, target_id, run_key)

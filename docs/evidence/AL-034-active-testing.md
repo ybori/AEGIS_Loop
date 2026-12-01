@@ -80,3 +80,20 @@ PASS は次を全て満たすときだけ: 差分が承認済み・同じプロ�
 （`tests/integration/test_active_reverify.py`、`tests/unit/test_verify_active_fix.py`）: 脆弱なままなら
 REPRO_STILL_FAILS で FAIL、安全な双子に差し替えると PASS、まだ悪用できないものは
 REPRO_DOES_NOT_REPRODUCE で UNKNOWN、新たな悪用が増えれば NEW_FINDINGS で FAIL。
+
+## 追記: 利用者提供の対象イメージを隔離ラボで起動し、netns 内で検査（一気通し）
+- `boundary_check.docker_app_lab(image, port, command=…, mounts=…)`: 利用者が用意した対象イメージ
+  （自己所有アプリの隔離複製）を `--network none`・非 root・権限なし・読み取り専用ルート・資源上限で起動。
+  **ビルドはしない**（任意の Dockerfile・ビルド手順を実行しない）。マウントは読み取り専用のみ、
+  イメージ参照・ポート・コンテナ側パスを厳密に検証。終了時に必ず破棄。
+- 境界の宛先固定プローブは HTTP 応答コードに依らない TCP 接続（`nc -z`）で、任意のポートに対応。
+- `active_netns.run_active_tester_in_netns`: 固定検査器（標準ライブラリのみ）のソースと固定の起動部を、
+  対象 netns に参加した使い捨て Python コンテナへ標準入力で渡して実行。インストール・マウント・外部通信
+  なし、宛先は対象のループバックに固定。ProbeSpec は repr で文字列リテラルとして埋め込み（注入不可を試験）。
+  結果は nonce 付きの 1 行で受け取る。
+- 実 Docker での実測（`tests/integration/test_app_lab_docker.py`）: 合成アプリを python イメージで起動した
+  代役に対し、境界 VERIFIED（外部・ホスト・メタデータ不可・対象ポートのみ到達）、netns 内の検査器で
+  7/7 検出・安全双子に誤検出 0。さらに一本の無人オーケストレーション（毎反復で実境界確認＋netns 内検査器）
+  で確認済み 7 クラスを SARIF 化。
+- 制限: 対象イメージは非 root・読み取り専用ルートで動く必要がある（書き込みは /tmp の tmpfs のみ）。
+  外部 API に依存する対象は、依存先をモック化した複製でなければ動かない（ADR-012 の制約どおり）。
