@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
 
+from aegis_adapters.model_agent_cli import ensure_outside_roots
 from aegis_adapters.model_remote import ModelConfig
 
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "[::1]")
@@ -52,6 +53,11 @@ class Settings:
     # 明示的に有効にできる。config.toml からは設定できない（書かれていれば起動時に拒否）。
     test_only_manual_verify: bool = False
     extra: dict[str, object] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        # AL-050 / ADR-022: AI エージェント CLI の実行ファイル・認証ファイルは
+        # 検査対象とデータディレクトリの外に限る
+        ensure_outside_roots(self.model, (*self.allowed_roots, self.data_dir))
 
     @property
     def db_path(self) -> Path:

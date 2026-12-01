@@ -33,7 +33,13 @@ from .model import ModelInput, ModelProposal, ModelUsage
 PROVIDER_MOCK: Final = "mock"
 PROVIDER_OPENAI_COMPATIBLE: Final = "openai_compatible"
 PROVIDER_ANTHROPIC: Final = "anthropic"
-PROVIDERS: Final = frozenset({PROVIDER_MOCK, PROVIDER_OPENAI_COMPATIBLE, PROVIDER_ANTHROPIC})
+# AL-050 / ADR-022: 利用者自身がログイン済みのローカル AI エージェント CLI（サブスクリプション）
+PROVIDER_CLAUDE_CODE_CLI: Final = "claude_code_cli"
+PROVIDER_CODEX_CLI: Final = "codex_cli"
+CLI_PROVIDERS: Final = frozenset({PROVIDER_CLAUDE_CODE_CLI, PROVIDER_CODEX_CLI})
+PROVIDERS: Final = frozenset(
+    {PROVIDER_MOCK, PROVIDER_OPENAI_COMPATIBLE, PROVIDER_ANTHROPIC} | CLI_PROVIDERS
+)
 
 LOOPBACK_MODEL_HOSTS: Final = frozenset({"127.0.0.1", "::1", "localhost"})
 
@@ -129,6 +135,15 @@ class ModelConfig:
     output_micros_per_1k: int = 0
     max_output_tokens: int = 2048
     timeout_seconds: float = 120.0
+    # -- AL-050 / ADR-022: ローカルの AI エージェント CLI（claude_code_cli / codex_cli）専用 --
+    binary: str = ""  # claude_code_cli: claude 実行ファイルの絶対パス
+    container_runtime: str = ""  # codex_cli: docker（互換）実行ファイルの絶対パス
+    container_image: str = ""  # codex_cli: 管理工程で作った固定イメージ（sha256:… の ID）
+    codex_auth_file: str = ""  # codex_cli: 利用者の Codex 認証ファイル（読み取り専用で渡す）
+    max_output_bytes: int = 1_048_576
+    # 回数予算（ポリシー版ごと・プロジェクトごと）。未設定なら送らない
+    max_ai_calls: int | None = None
+    per_call_budget_units: int = 1  # 1 回の呼び出しが回数予算から消費する単位
 
     def __post_init__(self) -> None:
         self.validate()
@@ -137,7 +152,7 @@ class ModelConfig:
     def validate(self) -> None:
         if self.provider not in PROVIDERS:
             raise ModelConfigError(f"model.provider must be one of {sorted(PROVIDERS)}")
-        if not _MODEL_NAME.match(self.model):
+        if self.provider not in CLI_PROVIDERS and not _MODEL_NAME.match(self.model):
             raise ModelConfigError("model.model must be 1-100 printable ASCII characters")
         if self.api_key_env is not None and not _ENV_NAME.match(self.api_key_env):
             raise ModelConfigError("model.api_key_env must be an environment variable name")
@@ -151,11 +166,26 @@ class ModelConfig:
         t = self.timeout_seconds
         if isinstance(t, bool) or not isinstance(t, (int, float)) or not 0.1 <= t <= 600:
             raise ModelConfigError("model.timeout_seconds must be 0.1..600")
+        if self.provider in CLI_PROVIDERS:
+            from .model_agent_cli import validate_cli_config
+
+            validate_cli_config(self)
+            return
+        self._reject_cli_only_fields()
         if self.provider == PROVIDER_MOCK:
             return
         if self.provider == PROVIDER_ANTHROPIC and self.api_key_env is None:
             raise ModelConfigError("model.api_key_env is required for anthropic")
         self._validate_url()
+
+    def _reject_cli_only_fields(self) -> None:
+        """CLI 専用の設定を他の提供方式で書いたら拒否する（設定の取り違えを早期に見つける）。"""
+
+        for name in ("binary", "container_runtime", "container_image", "codex_auth_file"):
+            if getattr(self, name):
+                raise ModelConfigError(f"model.{name} is only for agent CLI providers")
+        if self.max_ai_calls is not None:
+            raise ModelConfigError("model.max_ai_calls is only for agent CLI providers")
 
     def _validate_url(self) -> None:
         if not self.base_url or any(c in self.base_url for c in " \t\r\n\\"):
@@ -189,6 +219,10 @@ class ModelConfig:
     def destination(self) -> ModelDestination:
         if self.provider == PROVIDER_MOCK:
             return ModelDestination(PROVIDER_MOCK, "", "mock-model", DATA_NONE)
+        if self.provider in CLI_PROVIDERS:
+            # 利用者のログイン経由で提供元（Anthropic / OpenAI）へ送る。端末外（external）
+            host = self.provider.replace("_", "-")
+            return ModelDestination(self.provider, host, self.model or "cli-default", DATA_EXTERNAL)
         parts = urlsplit(self.base_url)
         netloc = parts.hostname or ""
         if parts.port is not None:
@@ -216,14 +250,33 @@ class ModelConfig:
             "output_micros_per_1k",
             "max_output_tokens",
             "timeout_seconds",
+            "binary",
+            "container_runtime",
+            "container_image",
+            "codex_auth_file",
+            "max_output_bytes",
+            "max_ai_calls",
+            "per_call_budget_units",
         }
         unknown = set(raw) - allowed
         if unknown:
             raise ModelConfigError(f"unknown [model] keys: {sorted(unknown)}")
-        for key in ("provider", "base_url", "model", "api_key_env"):
+        str_keys = (
+            "provider",
+            "base_url",
+            "model",
+            "api_key_env",
+            "binary",
+            "container_runtime",
+            "container_image",
+            "codex_auth_file",
+        )
+        for key in str_keys:
             if key in raw and not isinstance(raw[key], str):
                 raise ModelConfigError(f"model.{key} must be a string")
         kw: dict[str, object] = dict(raw)
+        if kw.get("provider") in CLI_PROVIDERS and "model" not in kw:
+            kw["model"] = ""  # CLI の既定モデル（--model / -m を渡さない）
         return cls(**kw)  # type: ignore[arg-type]
 
 

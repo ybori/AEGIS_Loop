@@ -25,6 +25,7 @@ from aegis_adapters.model import (
     ModelAdapter,
     ModelInput,
     ModelProposal,
+    ModelUsage,
     assert_proposal_safe,
     check_send_approval,
 )
@@ -77,6 +78,27 @@ def spent_ai_cost_micros(db: Session, project_id: uuid.UUID, policy: Policy) -> 
         .join(Repair, Repair.id == ModelRun.repair_id)
         .join(Finding, Finding.id == Repair.finding_id)
         .where(Finding.project_id == project_id, ModelRun.created_at >= policy.created_at)
+    )
+    return int(total or 0)
+
+
+def ai_calls_used(
+    db: Session, project_id: uuid.UUID, policy: Policy, providers: frozenset[str]
+) -> int:
+    """現在のポリシー版の作成以降に、このプロジェクトで providers へ行った呼び出しの回数（AL-050）。
+
+    失敗した呼び出し（起動前の失敗も含む）も数える（回数を実際より少なく数えない方向）。
+    """
+
+    total = db.scalar(
+        select(func.count(ModelRun.id))
+        .join(Repair, Repair.id == ModelRun.repair_id)
+        .join(Finding, Finding.id == Repair.finding_id)
+        .where(
+            Finding.project_id == project_id,
+            ModelRun.created_at >= policy.created_at,
+            ModelRun.provider.in_(sorted(providers)),
+        )
     )
     return int(total or 0)
 
@@ -179,12 +201,16 @@ def send_to_model(
     now: datetime,
     destination: ModelDestination | None = None,
     verify_content: bool = False,
+    calls_required: bool = False,
+    calls_remaining: int | None = None,
+    call_units: int = 1,
 ) -> tuple[Repair, ModelProposal]:
     """送信承認を検証してから model.propose を呼び、提案を保存する。差分は戻り値で返す。
 
     verify_content=True のとき、送る内容（model_input）と送信先から再計算したダイジェストが
     draft 時の send_digest と一致しなければ送らない（実モデルでは必須。AL-043）。
     呼び出しが失敗したら提案なしで ModelRun(failed) を記録し、RepairError("model_call_failed")。
+    calls_required=True（AL-050: サブスクリプションの CLI）では回数予算も判定する。
     """
 
     if repair.status != RepairStatus.DRAFT.value:
@@ -209,6 +235,9 @@ def send_to_model(
             ai_enabled=ai_enabled,
             budget_remaining_micros=budget_micros,
             estimated_cost_micros=estimate,
+            calls_required=calls_required,
+            calls_remaining=calls_remaining,
+            call_units=call_units,
         )
     except BudgetExceeded as e:
         record_audit(
@@ -267,10 +296,24 @@ def send_to_model(
             "model": proposal.usage.model,
             "cost_micros": proposal.usage.cost_micros,
             **_destination_metadata(destination),
+            **_cli_usage_metadata(proposal.usage),
         },
     )
     # 差分の永続化（artifacts への保存と patch_digest）は AL-020。ここでは提案を戻り値で返す。
     return repair, proposal
+
+
+def _cli_usage_metadata(usage: ModelUsage) -> dict[str, Scalar]:
+    """CLI が報告した所要時間・ターン数・報告費用（記録のみ。予算判定には使わない。AL-050）。"""
+
+    meta: dict[str, Scalar] = {}
+    if usage.duration_ms is not None:
+        meta["duration_ms"] = usage.duration_ms
+    if usage.num_turns is not None:
+        meta["num_turns"] = usage.num_turns
+    if usage.reported_cost_usd is not None:
+        meta["reported_cost_usd"] = usage.reported_cost_usd
+    return meta
 
 
 def _record_failed_call(

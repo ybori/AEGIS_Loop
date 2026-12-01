@@ -11,10 +11,13 @@ import json
 from collections.abc import Mapping
 
 from .model import MockModel, ModelAdapter, ModelInput
+from .model_agent_cli import ClaudeCodeCliModel, CodexCliModel
 from .model_anthropic import AnthropicModel
 from .model_openai import OpenAICompatibleModel
 from .model_remote import (
     PROVIDER_ANTHROPIC,
+    PROVIDER_CLAUDE_CODE_CLI,
+    PROVIDER_CODEX_CLI,
     PROVIDER_MOCK,
     PROVIDER_OPENAI_COMPATIBLE,
     ModelConfig,
@@ -32,6 +35,10 @@ def build_model_adapter(
         return OpenAICompatibleModel(config, environ)
     if config.provider == PROVIDER_ANTHROPIC:
         return AnthropicModel(config, environ)
+    if config.provider == PROVIDER_CLAUDE_CODE_CLI:  # AL-050 / ADR-022
+        return ClaudeCodeCliModel(config, environ)
+    if config.provider == PROVIDER_CODEX_CLI:
+        return CodexCliModel(config, environ)
     raise ModelConfigError("unknown provider")
 
 

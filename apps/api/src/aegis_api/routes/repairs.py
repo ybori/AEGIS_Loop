@@ -24,6 +24,7 @@ from sqlalchemy import and_, or_, select
 
 from aegis_adapters.base import ScannerAdapter
 from aegis_adapters.model_factory import build_model_adapter, send_digest, send_preview
+from aegis_adapters.model_remote import CLI_PROVIDERS, ModelConfig
 from aegis_core.safety import Operation, Reason, SafetyContext, evaluate
 from aegis_core.states import VerificationResult
 from aegis_core.verification import SideResult, TestOutcome, VerificationInput
@@ -39,6 +40,7 @@ from ..policy import latest_policy, to_snapshot
 from ..registration import registered_root_intact
 from ..repairs import (
     RepairError,
+    ai_calls_used,
     approve_patch,
     build_model_input,
     create_draft,
@@ -98,6 +100,26 @@ class RepairOut(BaseModel):
     status: str
     rationale: str | None
     candidate_diff: str | None = None
+
+
+def _call_budget(
+    db: DB, project_id: uuid.UUID, policy: Policy, config: ModelConfig
+) -> tuple[bool, int | None, int]:
+    """AL-050 / ADR-022: サブスクリプションの AI エージェント CLI は回数予算も必須にする。
+
+    残り = max_ai_calls − （このポリシー版以降の CLI 呼び出し回数 × 1 回あたりの単位）。
+    max_ai_calls が未設定なら None（送信は拒否される）。
+    """
+
+    if config.provider not in CLI_PROVIDERS:
+        return False, None, 1
+    units = config.per_call_budget_units
+    remaining = (
+        None
+        if config.max_ai_calls is None
+        else config.max_ai_calls - ai_calls_used(db, project_id, policy, CLI_PROVIDERS) * units
+    )
+    return True, remaining, units
 
 
 def _policy_snapshot(db: DB, project_id: uuid.UUID):  # type: ignore[no-untyped-def]
@@ -240,6 +262,7 @@ def send_repair(
         )
         / Decimal(1_000_000)
     )
+    calls_required, calls_remaining, call_units = _call_budget(db, finding.project_id, _pol, config)
     try:
         repair, proposal = send_to_model(
             db,
@@ -253,6 +276,9 @@ def send_repair(
             now=now,
             destination=destination,
             verify_content=verify_content,
+            calls_required=calls_required,
+            calls_remaining=calls_remaining,
+            call_units=call_units,
         )
     except RepairError as e:
         db.rollback()

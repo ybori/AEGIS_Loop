@@ -65,6 +65,10 @@ class ModelUsage:
     input_tokens: int
     output_tokens: int
     cost_micros: int  # 100 万分の 1 単位
+    # AL-050: ローカルの AI エージェント CLI が報告した値（記録のみ。予算判定には使わない）
+    duration_ms: int | None = None
+    num_turns: int | None = None
+    reported_cost_usd: str | None = None
 
 
 @dataclass(frozen=True)
@@ -96,6 +100,10 @@ class ModelAdapter(Protocol):
 
 class BudgetExceeded(Exception):
     pass
+
+
+CALL_BUDGET_UNKNOWN = "ai_call_budget_unknown"
+CALL_BUDGET_EXHAUSTED = "ai_call_budget_exhausted"
 
 
 class MockModel:
@@ -130,6 +138,9 @@ def check_send_approval(
     ai_enabled: bool,
     budget_remaining_micros: int | None,
     estimated_cost_micros: int,
+    calls_required: bool = False,
+    calls_remaining: int | None = None,
+    call_units: int = 1,
 ) -> None:
     """送信してよいかを判定する（AL-019 / NFR05, NFR06）。満たさなければ例外。
 
@@ -149,6 +160,13 @@ def check_send_approval(
     # 残予算 0 以下は見積もり 0 でも送らない（evaluate の BUDGET_EXHAUSTED と同じ基準）
     if budget_remaining_micros <= 0 or estimated_cost_micros > budget_remaining_micros:
         raise BudgetExceeded(Reason.BUDGET_EXHAUSTED.value)
+    # AL-050 / ADR-022: 料金が分からないサブスクリプション（ローカルの AI エージェント CLI）は
+    # 金額に加えて回数で上限を設ける。上限が未設定・使い切りなら送らない
+    if calls_required:
+        if calls_remaining is None:
+            raise BudgetExceeded(CALL_BUDGET_UNKNOWN)
+        if calls_remaining < max(1, call_units):
+            raise BudgetExceeded(CALL_BUDGET_EXHAUSTED)
 
 
 def assert_proposal_safe(proposal: ModelProposal) -> ModelProposal:

@@ -24,5 +24,6 @@ ADR-001〜006 は [04-references.md](../04-references.md) に記載の初期決�
 | [ADR-018](ADR-018-interprocedural-analysis.md) | 関数・ファイルをまたぐ追跡（ラッパー推定 + 生成規則。Opengrep は保留） | 提案（レビュー待ち・実装済み） | AL-012 AL-040 |
 | [ADR-019](ADR-019-opengrep-interfile.md) | Opengrep による関数・ファイルをまたぐ taint 追跡（ADR-018 の保留事項の決定） | 提案（レビュー待ち・実装済み・既定無効） | AL-012 AL-040 |
 | [ADR-020](ADR-020-verification-first-and-external-findings.md) | 役割の明確化と外部の検出結果（SARIF）・再現テストによる判定 | 提案（レビュー待ち） | AL-044 AL-045 |
+| [ADR-022](ADR-022-agent-cli-providers.md) | ローカルの AI エージェント CLI（Claude Code / Codex）を利用者自身のサブスクで使う接続口 | 提案（レビュー待ち・実装済み・既定無効） | AL-050 |
 
 状態「提案」は人間レビュー前。採用への変更はレビュー記録とともに行う。
