@@ -95,7 +95,8 @@ def _payload(cls: str, marker: str) -> str:
     if cls == "open-redirect":
         return f"//{_REDIRECT_EVIL}/{marker}"
     if cls == "path-traversal":
-        return "../../../../../../etc/passwd"
+        # 余分な ../ はルートで頭打ちになるため、対象の深さに依らず /etc/passwd に届く。
+        return "../" * 16 + "etc/passwd"
     if cls == "command-injection":
         return f"x; echo {marker}"
     raise ValueError(f"unsupported class: {cls}")
