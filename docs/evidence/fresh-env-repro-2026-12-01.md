@@ -38,7 +38,7 @@
 能動検査の境界・検査器・無人実行の試験（`test_boundary_docker.py`、`test_active_tester_vulnlab.py`、`test_active_worker_e2e.py`、`test_active_campaign.py`）は再実行でも合格した。
 
 ## 注意（レビューで判断が必要）
-1. **ダイジェストで固定していないイメージが 2 つある**。脅威モデル TH19 は「ダイジェスト固定、可変タグ拒否」だが、
+1. （追記: AL-052 で修正済み。[記録](AL-052-image-digests.md)）**ダイジェストで固定していないイメージが 2 つある**。脅威モデル TH19 は「ダイジェスト固定、可変タグ拒否」だが、
    - `apps/api/src/aegis_api/boundary_check.py` の `PROBE_IMAGE = "busybox:1.37.0"`（隔離境界のプローブ）
    - `apps/api/src/aegis_api/active_netns.py` の `TESTER_IMAGE = "python:3.13-slim"`（能動検査器の実行イメージ）
 
