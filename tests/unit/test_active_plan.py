@@ -33,5 +33,7 @@ def test_ignores_non_dict_and_dedups_and_caps() -> None:
 
 
 def test_enumerate_is_full_grid() -> None:
+    from aegis_adapters.active_tester import ACTIVE_CLASSES
+
     specs = enumerate_specs([("/a", "q"), ("/b", "id")])
-    assert len(specs) == 10  # 2 箇所 × 5 クラス
+    assert len(specs) == 2 * len(ACTIVE_CLASSES)  # 2 箇所 × 全クラス
