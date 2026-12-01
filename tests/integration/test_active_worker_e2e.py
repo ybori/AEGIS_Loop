@@ -10,6 +10,8 @@ import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "fixtures"))
 
@@ -27,6 +29,8 @@ from aegis_core.safety import (  # noqa: E402
     Reason,
     SafetyContext,
 )
+
+pytestmark = pytest.mark.safety
 
 NOW = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
 ENDPOINTS = [

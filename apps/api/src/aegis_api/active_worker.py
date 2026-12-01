@@ -14,10 +14,10 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from aegis_adapters.active_campaign import CampaignResult, run_active_campaign
+from aegis_adapters.active_campaign import CampaignResult, CampaignTester, run_active_campaign
 from aegis_adapters.active_plan import enumerate_specs, plan_to_specs
 from aegis_adapters.active_sarif import active_findings_to_sarif
-from aegis_adapters.active_tester import ActiveFinding, ProbeSpec, run_active_tester
+from aegis_adapters.active_tester import ProbeSpec, run_active_probes
 from aegis_core.campaign import CampaignLimits, LeaseError, acquire_lease, release_lease
 from aegis_core.safety import BoundaryStatus, Reason, SafetyContext
 
@@ -46,12 +46,15 @@ def run_unattended_active_audit(
     active_leases: Mapping[str, str],
     plan_candidates: Sequence[object] | None = None,
     cancel: Callable[[], bool] = lambda: False,
-    tester: Callable[[str, Sequence[ProbeSpec]], list[ActiveFinding]] = run_active_tester,
+    tester: CampaignTester = run_active_probes,
 ) -> AuditOutcome:
     """無人能動検査を 1 対象分まとめて回す。リース保持中の対象は開始しない。
 
     tester は既定で同一プロセスの固定検査器。隔離ラボでは対象 netns 内で動かす実装
-    （aegis_api.active_netns.run_active_tester_in_netns）を渡す。
+    （aegis_api.active_netns.run_active_probes_in_netns）を渡す。
+
+    AL-056: 対象に届かなかった送信は campaign の sends_unreached / unreached_specs に残る。
+    確認済み所見が 0 件でも、campaign.all_sends_reached が偽なら「検査して所見なし」ではない。
     """
 
     # 二重実行防止: 対象ごとの排他リース。
