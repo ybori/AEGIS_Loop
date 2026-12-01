@@ -12,8 +12,17 @@ const securityHeaders = [
   { key: "X-Frame-Options", value: "DENY" },
 ];
 
+// 画面と API を同じオリジン（127.0.0.1:3000）に見せるため、/api/v1 をループバックの API へ転送する（AL-046）。
+// CSP の connect-src 'self' と SameSite=Strict の Cookie を保ったまま API を呼べる。転送先はループバック固定で、
+// ポートだけを数字で上書きできる（AEGIS_API_PORT）。API 側の接続元・Host・Origin・CSRF の検査はそのまま効く。
+const apiPortEnv = process.env.AEGIS_API_PORT ?? "";
+const API_PORT = /^[0-9]{2,5}$/.test(apiPortEnv) ? apiPortEnv : "8765";
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  async rewrites() {
+    return [{ source: "/api/v1/:path*", destination: `http://127.0.0.1:${API_PORT}/api/v1/:path*` }];
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

@@ -3,7 +3,7 @@ import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
-import { SEVERITY_LABEL, type Finding, type FindingList, type ProjectList } from "@/lib/types";
+import { SEVERITY_LABEL, sourceLabel, type Finding, type FindingList, type ProjectList } from "@/lib/types";
 import { Loading, ErrorBox, Empty } from "@/components/States";
 import { useViewer } from "@/lib/viewer";
 
@@ -24,7 +24,7 @@ function FindingsInner() {
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <h1 style={{ fontSize: 22, margin: 0 }}>見つかった問題</h1>
           {projects.data && projects.data.items.length > 0 && (
-            <select value={current ?? ""} onChange={(e) => setProject(e.target.value)}>
+            <select aria-label="プロジェクト" value={current ?? ""} onChange={(e) => setProject(e.target.value)}>
               {projects.data.items.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
           )}
@@ -38,6 +38,7 @@ function FindingsInner() {
             <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               <span className={`chip sev-${f.severity}`}>{SEVERITY_LABEL[f.severity] ?? f.severity}</span>
               <span className="chip" style={{ background: "#f1f1ee", color: "#3d4047" }}>{f.category_label}</span>
+              <SourceBadge f={f} />
             </span>
             <strong>{f.headline}</strong>
             <span className="muted" style={{ fontSize: 13 }}>{f.status}</span>
@@ -46,6 +47,15 @@ function FindingsInner() {
       </section>
       {selected && <Detail finding={selected} onDone={() => { setSelected(null); findings.reload(); }} />}
     </main>
+  );
+}
+
+function SourceBadge({ f }: { f: Finding }) {
+  const external = f.source === "external";
+  return (
+    <span className={`chip ${external ? "src-external" : "src-aegis"}`} title={external ? "外部の検査ツールや人のレビューから取り込んだ指摘" : "AEGIS の固定検査で見つけた指摘"}>
+      <span className="visually-hidden">見つけたところ: </span>{sourceLabel(f)}
+    </span>
   );
 }
 
@@ -75,6 +85,7 @@ function Detail({ finding, onDone }: { finding: Finding; onDone: () => void }) {
   return (
     <aside className="card" style={{ flex: "1 1 380px", minWidth: 0, display: "flex", flexDirection: "column", gap: 14 }}>
       <h2 style={{ margin: 0, fontSize: 18 }}>{finding.headline}</h2>
+      <p style={{ margin: 0 }}><SourceBadge f={finding} /></p>
       <p className="muted" style={{ margin: 0 }}>分類: {finding.category_label} / 深刻度: {SEVERITY_LABEL[finding.severity] ?? finding.severity} / 現在: {finding.status}</p>
       {viewer === "reader" ? (
         <div className="card" style={{ background: "var(--bg)" }}>

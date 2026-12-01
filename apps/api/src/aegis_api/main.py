@@ -16,6 +16,7 @@ from fastapi import FastAPI
 
 from aegis_core.explanations import ExplanationLibrary
 from aegis_core.safety import BoundaryStatus
+from aegis_core.verification_texts import VerificationTexts
 
 from .boundaries import measure_static_boundary
 from .clock import Clock, utc_now
@@ -73,6 +74,7 @@ def create_app(
     app.state.session_factory = make_session_factory(engine)
     app.state.login_failures = deque[datetime]()
     app.state.explanations = _load_explanations()
+    app.state.verification_texts = _load_verification_texts()
     app.state.static_boundary = (
         static_boundary if static_boundary is not None else measure_static_boundary(settings)
     )
@@ -105,6 +107,15 @@ def _load_explanations() -> ExplanationLibrary:
     if directory.is_dir():
         return ExplanationLibrary.load(directory)
     return ExplanationLibrary({})
+
+
+def _load_verification_texts() -> VerificationTexts | None:
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[4]
+    path = root / "config" / "explanations" / "verification-reasons.json"
+    # 禁止語・欠落があれば例外で起動しない。ファイルが無い配置では確認結果の説明 API が 503
+    return VerificationTexts.load(path) if path.is_file() else None
 
 
 def _reap_orphans_on_start(app: FastAPI) -> None:

@@ -15,7 +15,7 @@ from aegis_core.states import FindingStatus, Severity
 from ..db.models import Finding
 from ..deps import DB, CurrentSession, Now
 from ..errors import ApiError
-from ..explanation_service import render_for_finding
+from ..explanation_service import finding_source, render_for_finding
 from ..pagination import Cursor, Limit, decode_cursor, encode_cursor
 from ..review import ReviewError, decide
 
@@ -35,10 +35,14 @@ class FindingOut(BaseModel):
     risk_expires_at: datetime | None
     headline: str
     category_label: str
+    # 指摘の出どころ（AL-046 / ADR-020 §2）: aegis（固定検査）か external（SARIF 取り込み）
+    source: str
+    source_name: str | None
 
     @classmethod
     def of(cls, f: Finding, lib: ExplanationLibrary) -> FindingOut:
         exp = render_for_finding(f, lib)
+        source, source_name = finding_source(f)
         return cls(
             id=f.id,
             project_id=f.project_id,
@@ -52,6 +56,8 @@ class FindingOut(BaseModel):
             risk_expires_at=f.risk_expires_at,
             headline=exp.headline,
             category_label=exp.category_label,
+            source=source,
+            source_name=source_name,
         )
 
 

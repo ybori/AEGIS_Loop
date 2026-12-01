@@ -1,6 +1,7 @@
 // API クライアント。CSRF トークン（Cookie aegis_csrf）をヘッダーに載せ、
 // 変更操作では Origin を送る。秘密は保持しない。
-const BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://127.0.0.1:8765";
+// 既定は同じオリジン（next.config.ts の転送で 127.0.0.1 の API へ届く。AL-046）。
+const BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";
 
 export class ApiError extends Error {
   code: string;

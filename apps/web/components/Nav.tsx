@@ -7,6 +7,8 @@ const LINKS = [
   { href: "/", label: "今週のまとめ" },
   { href: "/projects", label: "プロジェクト" },
   { href: "/findings", label: "見つかった問題" },
+  { href: "/repairs", label: "修正の確認" },
+  { href: "/import", label: "外部の指摘を取り込む" },
   { href: "/audit", label: "記録・設定" },
 ];
 
@@ -20,7 +22,7 @@ export function Nav() {
         {LINKS.map((l) => {
           const active = l.href === "/" ? path === "/" : path.startsWith(l.href);
           return (
-            <Link key={l.href} href={l.href} style={{ padding: "10px 12px", borderRadius: 6, textDecoration: "none", background: active ? "var(--accent-weak)" : "transparent", color: active ? "var(--accent)" : "var(--muted)", fontWeight: active ? 600 : 400 }}>
+            <Link key={l.href} href={l.href} aria-current={active ? "page" : undefined} style={{ padding: "10px 12px", borderRadius: 6, textDecoration: "none", background: active ? "var(--accent-weak)" : "transparent", color: active ? "var(--accent)" : "var(--muted)", fontWeight: active ? 600 : 400 }}>
               {l.label}
             </Link>
           );
