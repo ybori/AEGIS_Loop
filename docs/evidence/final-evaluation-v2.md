@@ -90,3 +90,20 @@ cve2 / realcode2（[benchmark-independent2.md](benchmark-independent2.md)）は�
 realcode で見えた改善（誤検出 6→1）は、独立データでは再現しなかった。wagtail の 3 件は確認関数を通した後の値だが、
 確認の書き方が合成フィクスチャと異なるため無害化として認識されない。realcode を見て行った調整がそのデータ特有の書き方に
 合っていたことを示す。cve2 / realcode2 を見て規則を直すと次の評価に使えなくなるため、ここでは直していない。
+
+## 追記 3: 独立データ（cve2 / realcode2）での Opengrep（ADR-019）の効果（2026-12-01）
+cve2 / realcode2 は Opengrep の規則設計では参照していない（チーム E は該当ファイルを読んでいない）。
+
+| データセット | Opengrep なし（既定） | Opengrep あり |
+|---|---|---|
+| cve2 勧告単位の再現率 | 5/38（検出可能 0.227） | 5/38（変化なし） |
+| cve2 箇所単位 | 12/75 | 12/75（変化なし） |
+| cve2 未ラベルの指摘 | 281 | 283 |
+| realcode2 指摘数 | 40 | 48（+8） |
+
+増えた 8 件は統合担当（Claude）が事後判定し、すべて誤検出:
+- warehouse `admin/views/prohibited_email_domains.py:65`、`prohibited_user_names.py:76`、`vulnerabilities.py:216`（sql）: SQLAlchemy の ORM で組み立てた問い合わせで、文字列から SQL を作っていない。
+- wagtail `admin/views/generic/models.py:501, 1283, 1777`、`admin/views/reports/base.py:36`（redirect）: `request.path` に自前のクエリを付けた自サイト内の移動。
+- wagtail `admin/views/generic/workflow.py:157`（redirect）: `reverse()` で作った内部 URL への移動。
+
+**結論**: 関数・ファイルをまたぐ追跡（Opengrep）は、独立データでは検出を増やさず誤検出だけを増やした。既定無効（ADR-019）を維持する。
