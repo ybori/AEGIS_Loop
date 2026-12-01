@@ -63,3 +63,17 @@ path-traversal 1/2（改善で +1）、sql-injection 1/2、ssti 1/2。command-in
 - 修正の判定（16/16、攻撃 11 種を防御）と、検査できないものを合格にしない性質は維持されている。
 - 次の改善候補: オープンリダイレクト規則の絞り込み（モデル・`reverse()`・確認関数を無害化扱い）、Opengrep による本格的な関数・ファイル間追跡（ADR-018 の次段）、
   実在の脆弱性の書き方に基づくルール（cloudpickle/joblib、lxml の既定値、シェルなし Popen の引数注入）。いずれも効果の測定には新しい独立データが必要。
+
+## 追記: オープンリダイレクト規則の絞り込み（2026-12-01）
+モデル（`save()` の戻り値・ORM の取得結果・`get_object_or_404`）、固定の宛先に付けるクエリ（`"?..." % x`、`urlencode`、django-hosts の `reverse`）、
+`url_has_allowed_host_and_scheme` / `is_safe_url` で確認した値を無害化として扱うよう変更した。陰性・陽性の合成フィクスチャで回帰テストを追加。
+
+| データセット | 変更前 | 変更後 |
+|---|---|---|
+| dev | TP 110 / FP 19 | TP 110 / FP 19（変化なし） |
+| heldout | TP 51 / FP 8 | TP 51 / FP 8（変化なし） |
+| cve（勧告単位） | 11/27 | 11/27（変化なし） |
+| realcode（指摘数 / オープンリダイレクトの誤検出） | 76 / 6 | 71 / 1 |
+
+注意: この変更は realcode の誤検出を見て行ったため、realcode での改善は楽観的な値。効果の確認には新しい独立データ（作成中）を使う。
+残る 1 件（pythondotorg `apps/agreements/views/terms.py:154`）は独自のクラスメソッドで作ったモデルへの redirect。

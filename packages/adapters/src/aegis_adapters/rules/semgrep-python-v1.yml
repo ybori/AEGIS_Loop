@@ -503,6 +503,32 @@ rules:
           - pattern: flask.request.referrer
           - pattern: request.META.get("HTTP_REFERER", ...)
           - pattern: request.META["HTTP_REFERER"]
+          # モデル（保存結果・ORM の取得結果）への redirect は get_absolute_url で内部 URL になる
+          - pattern: $OBJ.save(...)
+          - pattern: $MODEL.objects.$Q(...)
+          - pattern: django.shortcuts.get_object_or_404(...)
+          - pattern: django.shortcuts.get_list_or_404(...)
+          # 固定の宛先に付けるクエリ・断片（ホストは変わらない）
+          - patterns:
+              - pattern-either:
+                  - pattern: $FRAG % $X
+                  - pattern: $FRAG.format(...)
+                  - pattern: $FRAG + $X
+              - metavariable-regex:
+                  metavariable: $FRAG
+                  regex: ^[rRbBuU]?["'][?&#]
+          - pattern: urllib.parse.urlencode(...)
+          - pattern: django_hosts.resolvers.reverse(...)
+          # 許可したホストかを確かめた後の値
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      if django.utils.http.url_has_allowed_host_and_scheme($T, ...):
+                        ...
+                  - pattern-inside: |
+                      if django.utils.http.is_safe_url($T, ...):
+                        ...
+              - pattern: $T
     pattern-sinks:
       - patterns:
           - pattern-either:

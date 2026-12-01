@@ -274,3 +274,17 @@ def test_rules_v2_detected_without_false_positives(repo_root: Path) -> None:
     }
     assert got == EXPECTED_V2
     assert not [o for o in result.observations if o.relative_path in NEGATIVE_V2]
+
+
+@docker
+def test_open_redirect_ignores_models_fixed_hosts_and_checked_urls(repo_root: Path) -> None:
+    """実コード検証の誤検出（モデル・reverse の URL・確認済みの next）への対策の回帰。"""
+    snapshot = repo_root / "fixtures" / "semgrep-cases"
+    result = SemgrepScanner(DockerRunner()).scan(ScanRequest(snapshot, "python-static-v1", "p"))
+    assert result.status is ScannerRunStatus.SUCCESS
+    got = {
+        (o.rule_id, o.relative_path, o.line)
+        for o in result.observations
+        if o.relative_path in ("app/positive_redirect.py", "app/negative_redirect.py")
+    }
+    assert got == {("aegis.python.open-redirect", "app/positive_redirect.py", 7)}
