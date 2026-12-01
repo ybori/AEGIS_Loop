@@ -25,6 +25,7 @@ extend-exclude = [
     "fixtures/synthetic-app",
     "fixtures/semgrep-cases",
     "fixtures/interfile-cases",
+    "fixtures/codemap-cases",
 ]
 line-length = 100
 target-version = "py313"

@@ -10,3 +10,8 @@
 
 Semgrep 固定ルールの回帰用合成ケース（`app/positive.py` は全行検出、`app/negative.py` は検出 0 件）。実行しない。
 PyGoat 検証（docs/evidence/OSS-pygoat-validation.md）で判明した検出漏れの再発防止。
+
+## codemap-cases
+
+AL-048（ADR-021 §K）のコードの地図・経路の切り出しの単体試験用の合成コード（Flask・Django/DRF・FastAPI・GraphQL・Celery・LLM ツール・
+ファイルをまたぐラッパー・別名・再帰）。実行しない。行の目印は `# MARK:<name>`。
