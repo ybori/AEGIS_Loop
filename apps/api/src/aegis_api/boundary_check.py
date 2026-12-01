@@ -27,7 +27,10 @@ from aegis_core.isolation import (
 from aegis_core.safety import BoundaryKind
 
 # 検証に使う最小イメージ（busybox）。実スキャナーとは別に境界だけを測る。
-PROBE_IMAGE = "busybox:1.37.0"
+# 境界判定の安全部品なので、可変タグではなくダイジェストで固定する（AL-052 / TH19）。
+# busybox:1.37.0 のマルチアーキ index（2026-12-01 に docker.io から取得・
+# `docker buildx imagetools inspect` で確認）。
+PROBE_IMAGE = "busybox@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec"
 
 _HARDENING = (
     "--network",
