@@ -15,7 +15,8 @@
   "Take the first 3 candidates per class that pass Q1-Q4; at most one target per repository across the whole set (a candidate whose repository was already selected is skipped).",
   "Q1-Q4 are the same as in cve-targets.json: Q1 fix commit and parent fetchable and a real diff; Q2 vulnerable code in Python source or a server-side template and its location identifiable from the fix diff (or, when the fix does not touch it, named in the advisory text); Q3 the advisory describes an instance of the assigned class; Q4 a license file exists at the vulnerable commit.",
   "Scoring scope (include): the parent directory of each labeled file; if that directory holds more than 60,000 non-empty .py/.html lines at the vulnerable commit (crude count, tests included), the labeled file(s) themselves.",
-  "The rule was fixed before any candidate code was read and before any scanner was run; labels were committed before the first scan."
+  "The rule was fixed before any candidate code was read and before any scanner was run; labels were committed before the first scan.",
+  "Post-freeze scope note (2026-12-01, before any result was read): the first baseline run stopped because nicegui/elements/plotly/dist/index.js.map (11 MB vendored build output) exceeds the product's per-file export limit; directories named dist/ were added to exclude_dir_names (build artefacts, like static/ in realcode). No labeled location is under dist/."
  ],
  "cwe_class_map": {
   "CWE-78": "command-injection",
@@ -156,7 +157,9 @@
   "hardcoded-secret": "only 2 candidates",
   "ssti": "5 candidates; 2 qualify"
  },
- "exclude_dir_names": [],
+ "exclude_dir_names": [
+  "dist"
+ ],
  "targets": [
   {
    "name": "limnoria",

@@ -29,9 +29,14 @@ config/benchmark/cve-targets.json・ground-truth-cve.json を使う。他の指�
 config/benchmark/triage-realcode.json の人手判定（true-issue / acceptable / false-positive）と
 (target, path, line, rule_id) の完全一致で突き合わせる。未判定の指摘があれば失敗として報告する。
 
+第 2 の独立セット（--set cve2 / realcode2、docs/evidence/benchmark-independent2.md）: 既存セットと
+勧告・リポジトリが重ならない対象で、それぞれ cve / realcode と同じ機構で採点する
+（config/benchmark/cve2-targets.json・ground-truth-cve2.json・triage-realcode2.json）。
+凍結後にルールが変わって新しく出た指摘は、判定ファイルに無いため untriaged として報告される。
+
 使い方:
     uv run python scripts/benchmark_oss.py --out /tmp/bench.json
-        [--set dev|heldout|cve|realcode] [--fix-check] [--workdir DIR] [--clone-only]
+        [--set dev|heldout|cve|realcode|cve2|realcode2] [--fix-check] [--workdir DIR] [--clone-only]
         [--with-bandit] [--wrapper-sinks default|on|off]
 """
 
@@ -56,6 +61,13 @@ HELDOUT_TRUTH = ROOT / "config" / "benchmark" / "ground-truth-heldout.json"
 CVE_TARGETS = ROOT / "config" / "benchmark" / "cve-targets.json"
 CVE_TRUTH = ROOT / "config" / "benchmark" / "ground-truth-cve.json"
 REALCODE_TRIAGE = ROOT / "config" / "benchmark" / "triage-realcode.json"
+CVE2_TARGETS = ROOT / "config" / "benchmark" / "cve2-targets.json"
+CVE2_TRUTH = ROOT / "config" / "benchmark" / "ground-truth-cve2.json"
+REALCODE2_TRIAGE = ROOT / "config" / "benchmark" / "triage-realcode2.json"
+# 採点方式ごとのセット。advisory: 実在の勧告（再現率・修正検出）、triage: 実コード（人手判定）。
+ADVISORY_SETS = ("cve", "cve2")
+TRIAGE_SETS: dict[str, Path] = {"realcode": REALCODE_TRIAGE, "realcode2": REALCODE2_TRIAGE}
+SET_NAMES = ("dev", "heldout", *ADVISORY_SETS, *TRIAGE_SETS)
 VERDICTS = ("true-issue", "acceptable", "false-positive")
 LINE_TOLERANCE = 3
 
@@ -464,9 +476,18 @@ def apply_triage(findings: Sequence[Finding], items: Sequence[TriageItem]) -> di
     stale = [i for k, i in index.items() if k not in keys]
     total = len(findings)
     complete = not untriaged
+    per_target: dict[str, dict[str, int]] = {}
+    for f in findings:
+        row = per_target.setdefault(
+            f.target, {"findings": 0, "untriaged": 0} | dict.fromkeys(VERDICTS, 0)
+        )
+        row["findings"] += 1
+        item = index.get((f.target, f.path, f.line, f.rule_id))
+        row[item.verdict if item is not None else "untriaged"] += 1
     return {
         "findings": total,
         "counts": counts,
+        "per_target": dict(sorted(per_target.items())),
         "untriaged": [asdict(f) for f in untriaged],
         "stale": [asdict(i) for i in stale],
         "precision_strict": _ratio(counts["true-issue"], total) if complete else None,
@@ -671,12 +692,18 @@ def print_report(summary: dict[str, Any], show_fp: bool = True) -> None:
 
 
 def _select(name: str) -> tuple[tuple[Target, ...], Path | None]:
+    """セット名 → (対象, 正解ファイル)。triage 方式のセットは正解ファイルを持たない。"""
+
     if name == "heldout":
         return load_targets(), HELDOUT_TRUTH
     if name == "cve":
         return load_targets(CVE_TARGETS), CVE_TRUTH
-    if name == "realcode":
-        return load_targets(REALCODE_TRIAGE), None
+    if name == "cve2":
+        return load_targets(CVE2_TARGETS), CVE2_TRUTH
+    if name in TRIAGE_SETS:
+        return load_targets(TRIAGE_SETS[name]), None
+    if name != "dev":
+        raise ValueError(f"unknown set: {name}")
     return TARGETS, GROUND_TRUTH
 
 
@@ -687,13 +714,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--clone-only", action="store_true", help="取得のみ（正解作成用）")
     ap.add_argument(
         "--set",
-        choices=("dev", "heldout", "cve", "realcode"),
+        choices=SET_NAMES,
         default="dev",
         help="dev: ルール設計に使った 4 本（既定）、heldout: 保留データ、cve: 実 CVE、"
-        "realcode: 意図的に脆弱でない実コード（誤検出の人手判定）",
+        "realcode: 意図的に脆弱でない実コード（誤検出の人手判定）、"
+        "cve2 / realcode2: 第 2 の独立セット（benchmark-independent2.md）",
     )
     ap.add_argument(
-        "--fix-check", action="store_true", help="cve のみ: 当たった指摘が修正コミットで消えるか"
+        "--fix-check",
+        action="store_true",
+        help="cve / cve2 のみ: 当たった指摘が修正コミットで消えるか",
     )
     ap.add_argument(
         "--with-bandit",
@@ -709,8 +739,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = ap.parse_args(argv)
     wrapper_flag = {"default": None, "on": True, "off": False}[args.wrapper_sinks]
     targets, truth_path = _select(args.set)
-    if args.fix_check and args.set != "cve":
-        raise SystemExit("--fix-check requires --set cve")
+    if args.fix_check and args.set not in ADVISORY_SETS:
+        raise SystemExit("--fix-check requires --set cve or cve2")
 
     tmp: tempfile.TemporaryDirectory[str] | None = None
     if args.workdir is None:
@@ -752,13 +782,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         summary["targets"] = target_meta
         summary["ground_truth_items"] = len(truths)
         summary["findings_in_scope"] = len(findings)
-        if args.set == "realcode":
-            summary["triage"] = apply_triage(findings, load_triage())
+        if args.set in TRIAGE_SETS:
+            summary["triage"] = apply_triage(findings, load_triage(TRIAGE_SETS[args.set]))
             summary["findings"] = [asdict(f) for f in findings]
             print(json.dumps({k: v for k, v in summary["triage"].items()}, indent=1))
         else:
-            print_report(summary, show_fp=args.set != "cve")
-        if args.set == "cve":
+            print_report(summary, show_fp=args.set not in ADVISORY_SETS)
+        if args.set in ADVISORY_SETS:
             # 他の指摘は未ラベル（誤検出とは限らない）。FP としてではなく件数として出す。
             summary["unlabeled_findings"] = summary.pop("false_positives")
             summary["advisory_recall"] = advisory_recall(res)

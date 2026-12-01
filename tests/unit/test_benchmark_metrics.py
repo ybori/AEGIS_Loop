@@ -282,3 +282,95 @@ def test_realcode_triage_file_is_well_formed() -> None:
     for i in items:
         assert B.target_in_scope(by_name[i.target], i.path)
         assert i.reason
+
+
+def test_apply_triage_per_target_counts_untriaged_separately() -> None:
+    items = [
+        B.TriageItem("t", "a.py", 1, "r", "acceptable"),
+        B.TriageItem("u", "b.py", 2, "r", "false-positive"),
+    ]
+    found = [_fr("a.py", 1, "r"), _fr("a.py", 5, "r"), _fr("b.py", 2, "r", target="u")]
+    per = B.apply_triage(found, items)["per_target"]
+    assert per["t"] == {
+        "findings": 2,
+        "untriaged": 1,
+        "true-issue": 0,
+        "acceptable": 1,
+        "false-positive": 0,
+    }
+    assert per["u"]["false-positive"] == 1 and per["u"]["untriaged"] == 0
+
+
+def test_select_second_independent_sets() -> None:
+    targets, truth = B._select("cve2")
+    assert truth == B.CVE2_TRUTH and len(targets) >= 30
+    targets, truth = B._select("realcode2")
+    assert truth is None and {t.name for t in targets} == {"warehouse", "netbox", "wagtail"}
+    assert set(B.SET_NAMES) == {"dev", "heldout", "cve", "realcode", "cve2", "realcode2"}
+    try:
+        B._select("nope")
+    except ValueError:
+        return
+    raise AssertionError("unknown set accepted")
+
+
+def _repos(path: Path) -> set[str]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return {e["url"].rstrip("/").lower() for e in data["targets"] if e["url"] != "self"}
+
+
+def test_second_sets_are_disjoint_from_all_existing_sets() -> None:
+    old = (
+        {t.url.lower() for t in B.TARGETS}
+        | _repos(B.HELDOUT_TARGETS)
+        | _repos(B.CVE_TARGETS)
+        | _repos(B.REALCODE_TRIAGE)
+    )
+    cve2, rc2 = _repos(B.CVE2_TARGETS), _repos(B.REALCODE2_TRIAGE)
+    assert not cve2 & old and not rc2 & old and not cve2 & rc2
+    old_raw = json.loads(B.CVE_TARGETS.read_text(encoding="utf-8"))
+    old_adv = {e["advisory"] for e in old_raw["targets"]}
+    old_adv |= {e["advisory"] for e in old_raw["skipped_candidates"]}
+    new = json.loads(B.CVE2_TARGETS.read_text(encoding="utf-8"))
+    assert not {e["advisory"] for e in new["targets"]} & old_adv
+    # 選定窓: 既存セット（公開 2020–2025）と重ならない
+    assert all(not ("2020" <= e["published"][:4] <= "2025") for e in new["targets"])
+
+
+def test_cve2_files_are_well_formed() -> None:
+    targets = B.load_targets(B.CVE2_TARGETS)
+    by_name = {t.name: t for t in targets}
+    assert len(by_name) == len(targets) and 30 <= len(targets) <= 40
+    assert len({t.url.lower() for t in targets}) == len(targets)  # 1 リポジトリ 1 対象
+    raw = json.loads(B.CVE2_TARGETS.read_text(encoding="utf-8"))["targets"]
+    advisories = {e["advisory"]: e for e in raw}
+    per_class: dict[str, int] = {}
+    for e in raw:
+        per_class[e["class"]] = per_class.get(e["class"], 0) + 1
+        assert e["license"]
+    assert max(per_class.values()) <= 3  # クラスあたり最大 3 件
+    for t in targets:
+        assert t.include and len(t.commit) == 40 and len(t.fix_commit) == 40
+        assert t.commit != t.fix_commit
+    data = json.loads(B.CVE2_TRUTH.read_text(encoding="utf-8"))
+    for item in data["items"]:
+        t = by_name[item["target"]]
+        assert item["commit"] == t.commit
+        assert advisories[item["advisory"]]["name"] == t.name
+        assert advisories[item["advisory"]]["class"] == item["class"]
+        assert isinstance(item["detectable"], bool) and item["line"] > 0 and item["note"]
+        assert B.target_in_scope(t, item["path"])
+    truths = B.load_truth(B.CVE2_TRUTH)
+    assert {t.advisory for t in truths} == set(advisories)  # 全アドバイザリに正解がある
+
+
+def test_realcode2_triage_file_is_well_formed() -> None:
+    targets = B.load_targets(B.REALCODE2_TRIAGE)
+    by_name = {t.name: t for t in targets}
+    assert all(len(t.commit) == 40 and t.include for t in targets)
+    items = B.load_triage(B.REALCODE2_TRIAGE)
+    keys = [(i.target, i.path, i.line, i.rule_id) for i in items]
+    assert items and len(keys) == len(set(keys))  # 1 指摘 1 判定
+    for i in items:
+        assert B.target_in_scope(by_name[i.target], i.path)
+        assert i.reason
