@@ -4,7 +4,20 @@
 初期版は単一利用者・Next.js/FastAPI・Docker 対応の検証用アプリに限定する。
 任意外部 URL に対する自律攻撃、侵入・悪用コード生成、実データの抽出、本番自動変更は対象外。
 
-> 状態: 開発前ドラフト（引き継ぎパック v1.0, 2026-11-30）から開発を開始。P0 の安全ゲートを通過するまで実アプリを起動・検査しない。
+> 状態: 開発中（未リリース）。P0 の安全ゲートを通過するまで実アプリを起動・検査しない。
+
+## 何をするツールか（ADR-020）
+AEGIS Loop の中心は **「セキュリティ修正が本当に効いたことを、隔離した環境で独立に確かめる」** こと。
+
+1. 指摘を集める: AEGIS の固定検査（Semgrep 固定ルール・Gitleaks ほか）に加えて、外部の検査ツール・人のレビュー・AI が見つけたものを
+   SARIF で取り込む（AL-044）。
+2. 修正案を承認する: 人が差分を確認して承認する（AI の提案も同じ流れ。AI 出力は実行しない）。
+3. 独立に確かめる: 承認時のコミットの隔離コピーに差分を当て、元と修正後を別々に再検査し、固定テストと再現テスト（`security_tests/`、AL-045）で判定する。
+   検査できない・テストが動かない・偽装の疑いがあるものは「検証済み」にしない。
+
+**検出の網羅性には限りがある**。独立した実在の脆弱性（計 65 件）での静的検出の再現率は勧告単位で 13〜41% だった
+（[最終評価](docs/evidence/final-evaluation-v2.md)、[独立データ](docs/evidence/benchmark-independent2.md)）。
+「指摘 0 件＝安全」とは判断できない。他の検査ツールや人のレビューと併用し、AEGIS は修正の確認に使うことを前提にしている。
 
 ## ライセンス
 Apache-2.0（[LICENSE](LICENSE)）。依存ライセンス一覧: [docs/licenses-python.md](docs/licenses-python.md) / [docs/licenses-node.md](docs/licenses-node.md)。
@@ -22,7 +35,7 @@ Apache-2.0（[LICENSE](LICENSE)）。依存ライセンス一覧: [docs/licenses
 | [docs/adr/](docs/adr/) | ADR（技術検証の決定記録） |
 | [docs/security/threat-model.md](docs/security/threat-model.md) | 脅威モデル・安全ポリシー・権限表 |
 | [docs/evidence/](docs/evidence/) | 各 Issue の検証・実行記録 |
-| [docs/issues/ISSUES.md](docs/issues/ISSUES.md) | 開発チケット対応表（AL-001〜031）、[issues.csv](docs/issues/issues.csv)、個別チケット |
+| [docs/issues/ISSUES.md](docs/issues/ISSUES.md) | 開発チケット対応表、[issues.csv](docs/issues/issues.csv)、個別チケット |
 | [AGENTS.md](AGENTS.md) | AI 開発エージェント向け指示・Definition of Done |
 
 読む順番: 01 → 02 → 03 → 04 → AGENTS.md → docs/issues。着手は AL-001 から。
