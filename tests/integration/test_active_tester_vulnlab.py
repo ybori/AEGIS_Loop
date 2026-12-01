@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "tests" / "fixtures"))
 
 from vulnlab.app import VulnLab, ground_truth  # noqa: E402
 
-from aegis_adapters.active_tester import ProbeSpec, run_active_tester  # noqa: E402
+from aegis_adapters.active_tester import ACTIVE_CLASSES, ProbeSpec, run_active_tester  # noqa: E402
 
 
 def _all_specs() -> list[ProbeSpec]:
@@ -62,12 +62,25 @@ def test_bruteforce_grid_over_discovered_endpoints() -> None:
     data = json.loads((ROOT / "tests/fixtures/vulnlab/ground_truth.json").read_text("utf-8"))
     endpoints = [(e["path"], e["param"]) for e in data["vulnerable"] + data["safe_twins"]]
     specs = enumerate_specs(endpoints)
-    assert len(specs) == len(endpoints) * 5
+    assert len(specs) == len(endpoints) * len(ACTIVE_CLASSES)
     with VulnLab() as lab:
         findings = run_active_tester(lab.base_url, specs)
     found = {(f.path, f.cls) for f in findings}
     gt = {(v["path"], v["class"]) for v in ground_truth()}
     assert gt <= found, f"missed: {gt - found}"
     assert not [f for f in findings if f.path.endswith("_safe")]
-    # 脆弱 5 件ちょうど（過検出なし）。
-    assert len(findings) == 5
+    # 脆弱な件数ちょうど（過検出なし）。
+    assert len(findings) == len(ground_truth())
+
+
+def test_ssti_and_xxe_detected_and_safe_twins_clean() -> None:
+    specs = [
+        ProbeSpec("/ssti_vuln", "tpl", "ssti"),
+        ProbeSpec("/xml_vuln", "doc", "xxe"),
+        ProbeSpec("/ssti_safe", "tpl", "ssti"),
+        ProbeSpec("/xml_safe", "doc", "xxe"),
+    ]
+    with VulnLab() as lab:
+        findings = run_active_tester(lab.base_url, specs)
+    found = {(f.path, f.cls) for f in findings}
+    assert found == {("/ssti_vuln", "ssti"), ("/xml_vuln", "xxe")}

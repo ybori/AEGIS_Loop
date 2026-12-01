@@ -8,7 +8,8 @@
    ループバックにだけ到達。境界プローブが全成功したときのみ VERIFIED（AL-009 の方式を能動検査へ拡張）。
 2. **固定の能動検査器** `active_tester`: クラスごとに固定ペイロードを送り固定オラクルで判定する DAST-lite。
    対応クラス: reflected-xss, sql-injection（エラーベース）, open-redirect, path-traversal,
-   command-injection（反射）。確認できたものだけを返す。AI 出力・任意 URL は使わない。
+   command-injection（反射）, ssti（テンプレート評価: {{191*193}}→36863）, xxe（外部実体でローカル
+   ファイル読み出し、隔離網なので file: のみ）。確認できたものだけを返す。AI 出力・任意 URL は使わない。
 3. **AI 攻撃計画 → 固定狙い撃ち** `active_plan`（AL-036）: AI は (path, param, class) の候補だけを出す。
    送信も判定も固定検査器。AI の文字列はペイロード・コマンド・宛先にしない。無効候補は捨てる。
 

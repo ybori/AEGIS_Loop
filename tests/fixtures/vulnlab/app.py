@@ -25,6 +25,31 @@ def _q(path_qs: str, name: str) -> str:
     return (parse_qs(urlparse(path_qs).query).get(name, [""]) or [""])[0]
 
 
+def _expand_entities(doc: str, *, resolve_system: bool) -> str:
+    """意図的に脆弱な最小の XML 実体展開（合成フィクスチャ）。
+
+    標準ライブラリの XML パーサは外部実体を既定で解決しないため、XXE を再現するための
+    自前の展開器。resolve_system=True のときだけ SYSTEM "file://…" をファイル内容に置換する。
+    安全版（False）は SYSTEM 実体を解決せず空に落とす。
+    """
+
+    import re
+
+    m = re.search(r'<!ENTITY\s+(\w+)\s+SYSTEM\s+"file://([^"]+)"\s*>', doc)
+    if not m:
+        return doc
+    name, path = m.group(1), m.group(2)
+    if resolve_system:
+        try:
+            value = Path(path).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            value = ""
+    else:
+        value = ""  # 安全版: 外部実体を解決しない
+    body = re.sub(r"<!DOCTYPE.*?\]>", "", doc, flags=re.DOTALL)
+    return body.replace(f"&{name};", value)
+
+
 class _Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a: object) -> None:  # 静かに
         pass
@@ -104,6 +129,27 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 timeout=5,
             ).stdout
             self._send(200, f"<pre>{html.escape(out)}</pre>")
+        elif route == "/ssti_vuln":
+            tpl = _q(self.path, "tpl")
+            import re
+
+            # {{式}} をサーバ側で評価する（意図的な SSTI）。算術のみでも評価されれば積が出る。
+            out = re.sub(
+                r"\{\{(.+?)\}\}",
+                lambda m: str(eval(m.group(1), {"__builtins__": {}}, {})),  # noqa: S307
+                tpl,
+            )
+            # 出力はエスケープ（この endpoint の脆弱性は SSTI のみ。反射 XSS は別で扱う）
+            self._send(200, f"<html><body>{html.escape(out)}</body></html>")
+        elif route == "/ssti_safe":
+            tpl = _q(self.path, "tpl")
+            self._send(200, f"<html><body>{html.escape(tpl)}</body></html>")
+        elif route == "/xml_vuln":
+            doc = _q(self.path, "doc")
+            self._send(200, _expand_entities(doc, resolve_system=True), ctype="text/plain")
+        elif route == "/xml_safe":
+            doc = _q(self.path, "doc")
+            self._send(200, _expand_entities(doc, resolve_system=False), ctype="text/plain")
         elif route == "/":
             self._send(200, "<html><body>vulnlab</body></html>")
         else:

@@ -23,7 +23,14 @@ ACTIVE_CLASSES = (
     "open-redirect",
     "path-traversal",
     "command-injection",
+    "ssti",
+    "xxe",
 )
+
+# SSTI の判定に使う、偶然一致しにくい算術（評価されれば積が本文に出る）。
+_SSTI_A = 191
+_SSTI_B = 193
+_SSTI_PRODUCT = str(_SSTI_A * _SSTI_B)  # "36863"
 
 # SQL エラーの指紋（エラーベース SQLi の判定）。
 _SQL_ERRORS = (
@@ -99,6 +106,16 @@ def _payload(cls: str, marker: str) -> str:
         return "../" * 16 + "etc/passwd"
     if cls == "command-injection":
         return f"x; echo {marker}"
+    if cls == "ssti":
+        # テンプレートとして評価されれば積（36863）が出る。素の文字列なら式のまま残る。
+        return f"{{{{{_SSTI_A}*{_SSTI_B}}}}}"  # "{{191*193}}"
+    if cls == "xxe":
+        # 外部実体が解決されればローカルファイルの中身が本文に出る（隔離網なので file: のみ）。
+        return (
+            '<?xml version="1.0"?>'
+            '<!DOCTYPE r [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>'
+            "<r>&xxe;</r>"
+        )
     raise ValueError(f"unsupported class: {cls}")
 
 
@@ -129,6 +146,15 @@ def _hit(cls: str, marker: str, resp: _Resp) -> str | None:
     if cls == "command-injection":
         if marker in body and "echo" not in body:
             return "injected shell command output reflected in response"
+        return None
+    if cls == "ssti":
+        # 評価された積が出て、かつ式がそのまま残っていなければテンプレート注入。
+        if _SSTI_PRODUCT in body and f"{_SSTI_A}*{_SSTI_B}" not in body:
+            return "template expression was evaluated server-side"
+        return None
+    if cls == "xxe":
+        if _PASSWD_SIG in body:
+            return "external XML entity resolved to local file contents"
         return None
     return None
 

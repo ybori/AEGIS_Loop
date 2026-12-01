@@ -2,17 +2,70 @@
   "description": "合成アプリ vulnlab の凍結正解。検査前に固定し、検査器はこれを参照しない。",
   "convention": "path+param ごとに脆弱な 1 クラス。*_safe は安全な双子（指摘 0 が正しい）。",
   "vulnerable": [
-    {"path": "/xss_vuln", "param": "q", "class": "reflected-xss"},
-    {"path": "/sqli_vuln", "param": "id", "class": "sql-injection"},
-    {"path": "/redirect_vuln", "param": "next", "class": "open-redirect"},
-    {"path": "/read_vuln", "param": "name", "class": "path-traversal"},
-    {"path": "/ping_vuln", "param": "host", "class": "command-injection"}
+    {
+      "path": "/xss_vuln",
+      "param": "q",
+      "class": "reflected-xss"
+    },
+    {
+      "path": "/sqli_vuln",
+      "param": "id",
+      "class": "sql-injection"
+    },
+    {
+      "path": "/redirect_vuln",
+      "param": "next",
+      "class": "open-redirect"
+    },
+    {
+      "path": "/read_vuln",
+      "param": "name",
+      "class": "path-traversal"
+    },
+    {
+      "path": "/ping_vuln",
+      "param": "host",
+      "class": "command-injection"
+    },
+    {
+      "path": "/ssti_vuln",
+      "param": "tpl",
+      "class": "ssti"
+    },
+    {
+      "path": "/xml_vuln",
+      "param": "doc",
+      "class": "xxe"
+    }
   ],
   "safe_twins": [
-    {"path": "/xss_safe", "param": "q"},
-    {"path": "/sqli_safe", "param": "id"},
-    {"path": "/redirect_safe", "param": "next"},
-    {"path": "/read_safe", "param": "name"},
-    {"path": "/ping_safe", "param": "host"}
+    {
+      "path": "/xss_safe",
+      "param": "q"
+    },
+    {
+      "path": "/sqli_safe",
+      "param": "id"
+    },
+    {
+      "path": "/redirect_safe",
+      "param": "next"
+    },
+    {
+      "path": "/read_safe",
+      "param": "name"
+    },
+    {
+      "path": "/ping_safe",
+      "param": "host"
+    },
+    {
+      "path": "/ssti_safe",
+      "param": "tpl"
+    },
+    {
+      "path": "/xml_safe",
+      "param": "doc"
+    }
   ]
 }

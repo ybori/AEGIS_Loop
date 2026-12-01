@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "fixtures"))
 
-from vulnlab.app import VulnLab, ground_truth  # noqa: E402
+from vulnlab.app import VulnLab  # noqa: E402
 
 from aegis_adapters.sarif import parse_sarif  # noqa: E402
 from aegis_api.active_worker import run_unattended_active_audit  # noqa: E402
@@ -89,7 +89,9 @@ def test_full_chain_bruteforce_confirmed_findings_import() -> None:
     }
     # 安全な双子は確認済みにならない。
     assert all(not o.relative_path.endswith("_safe") for o in parsed.observations)
-    assert len(parsed.observations) == len(ground_truth())
+    # ENDPOINTS に含めた脆弱 endpoint の数ちょうど（この e2e は 5 クラスの部分集合）。
+    vuln_in_scope = {p for p, _ in ENDPOINTS if p.endswith("_vuln")}
+    assert len(parsed.observations) == len(vuln_in_scope) == 5
 
 
 def test_ai_plan_narrows_probes_same_confirmed_set() -> None:
