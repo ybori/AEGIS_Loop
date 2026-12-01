@@ -3,6 +3,8 @@
 AI が提案した差分を適用する前に検証する。方針:
 - unified diff のみ受け付け、変更対象ファイルを抽出する。
 - 禁止パス（テスト・CI・設定・秘密・ロックファイル・固定テストマニフェスト等）の変更を拒否。
+- リポジトリ直下の標準ライブラリ名のファイル（`pprint.py`・`json/__init__.py` 等）の
+  変更を拒否（AL-057）。
 - サイズ上限（変更行数・ファイル数）を超える差分を拒否。
 - 新規ファイル追加・削除・リネームは MVP では拒否（既存ファイルの最小修正のみ）。
 - 差分ハッシュを計算し、承認はこのハッシュ・対象コミット・ポリシー版に紐付く（内容が変われば失効）。
@@ -14,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import sys
 from dataclasses import dataclass
 
 # 禁止パス（これらを変更する差分は適用しない）。前方一致・サフィックスで判定。
@@ -48,8 +51,11 @@ FORBIDDEN_SUFFIXES: tuple[str, ...] = (
     ".env",
     ".pth",
 )
+# 比較は `name.lower()` で行うため、登録も小文字に正規化する（AL-057 / L-5: 大文字の
+# "Dockerfile" / "Makefile" が一致せず、禁止されていなかった）。
 FORBIDDEN_NAMES: frozenset[str] = frozenset(
-    {
+    n.lower()
+    for n in {
         "pyproject.toml",
         "setup.py",
         "setup.cfg",
@@ -81,6 +87,12 @@ FORBIDDEN_NAMES: frozenset[str] = frozenset(
         "usercustomize.py",
     }
 )
+# 標準ライブラリのモジュール名（小文字）。リポジトリ直下の `<名前>.py` と `<名前>/__init__.py` は
+# 隔離テスト実行の sys.path で標準ライブラリと同じ名前空間に並ぶ。実行スクリプトは標準ライブラリを
+# 先に読む（AL-057 / M-4）が、多層防御として差分での変更も拒否する。
+# 入れ子のファイル・.py 以外は対象外。名前の一覧は検証するインタープリタ（3.13）のもので、
+# この環境に無いモジュール名（winreg 等）も含む。
+_STDLIB_MODULE_NAMES: frozenset[str] = frozenset(n.lower() for n in sys.stdlib_module_names)
 # テストを弱める変更の検出（ざっくり）。該当行の追加を疑う。
 _WEAKEN_TERMS = (
     r"\bxfail\b",
@@ -125,12 +137,28 @@ class PatchRejected(Exception):
         self.message = message
 
 
+def _shadows_stdlib(norm: str) -> bool:
+    """リポジトリ直下で標準ライブラリのモジュール名になるファイルか（AL-057）。"""
+
+    parts = norm.split("/")
+    if len(parts) == 1:
+        stem, dot, suffix = parts[0].rpartition(".")
+        return bool(dot) and suffix.lower() == "py" and stem.lower() in _STDLIB_MODULE_NAMES
+    return (
+        len(parts) == 2
+        and parts[1].lower() == "__init__.py"
+        and parts[0].lower() in _STDLIB_MODULE_NAMES
+    )
+
+
 def _is_forbidden(path: str) -> bool:
     norm = path.replace("\\", "/")
     name = norm.rsplit("/", 1)[-1]
     if norm.startswith("/") or ".." in norm.split("/"):
         return True
     if name.lower() in FORBIDDEN_NAMES:
+        return True
+    if _shadows_stdlib(norm):
         return True
     if any(norm.startswith(p) for p in FORBIDDEN_PREFIXES):
         return True
