@@ -269,6 +269,24 @@ def export_packets(slices: Sequence[Slice], snaps: Mapping[str, Path], out_dir: 
     return len(index)
 
 
+# --- SARIF 書き出し（AL-051） ---------------------------------------------------------
+
+
+def write_sarif(report: AuditReport, out: Path, min_confidence: str) -> None:
+    """対象ごとに SARIF を書く（取り込みは対象のプロジェクトごとに行うため）。"""
+
+    from aegis_adapters.audit_sarif import hypotheses_to_sarif
+
+    by_target: dict[str, list[Any]] = {}
+    for h in report.hypotheses:
+        by_target.setdefault(h.slice_id.split("/", 1)[0], []).append(h)
+    out.mkdir(parents=True, exist_ok=True)
+    for target, hs in sorted(by_target.items()):
+        doc = hypotheses_to_sarif(hs, min_confidence=min_confidence)
+        (out / f"{target}.sarif").write_text(json.dumps(doc, indent=1), encoding="utf-8")
+    print(f"wrote unverified SARIF for {len(by_target)} targets to {out}")
+
+
 # --- 採点 ---------------------------------------------------------------------------------
 
 
@@ -348,6 +366,12 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
     ap.add_argument("--max-slices", type=int, default=0)
     ap.add_argument("--budget-micros", type=int, default=0)
     ap.add_argument("--yes", action="store_true", help="表示した送信先・見積もりを承認する")
+    ap.add_argument(
+        "--emit-sarif",
+        type=Path,
+        help="仮説を未検証の SARIF として対象ごとに書き出す（AL-051、外部取り込み用）",
+    )
+    ap.add_argument("--sarif-min-confidence", choices=("low", "med", "high"), default="med")
     args = ap.parse_args(argv)
 
     # 実モデルが無ければ、取得・検査の前に拒否する（数値を出さない）
@@ -434,6 +458,8 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
 
         truths = bo.load_truth(truth_path) if truth_path is not None else []
         ai_findings = hypotheses_to_findings(report, tmap)
+        if args.emit_sarif is not None:
+            write_sarif(report, args.emit_sarif, args.sarif_min_confidence)
         names = [t.name for t in targets]
         summary: dict[str, Any] = {
             "set": args.set,
