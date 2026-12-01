@@ -57,6 +57,19 @@ REQUIRED_PROBES: Mapping[BoundaryKind, frozenset[ProbeName]] = {
             ProbeName.EGRESS_PINNED_TO_TARGET,
         }
     ),
+    # 能動検査コンテナラボ（ADR-024）。対象を network=none で起動し検査器を対象の netns に
+    # 参加させる。入力マウントは読み取り専用を要求しない（検査器は書けてよい）が、外部・ホスト・
+    # メタデータへ到達できず、宛先が対象アプリに固定されていることを必須にする。
+    BoundaryKind.DYNAMIC_CONTAINER: frozenset(
+        {
+            ProbeName.NO_EXTERNAL_NETWORK,
+            ProbeName.NO_HOST_LOOPBACK,
+            ProbeName.NO_CLOUD_METADATA,
+            ProbeName.DROPPED_PRIVILEGES,
+            ProbeName.EPHEMERAL_CLEANUP,
+            ProbeName.EGRESS_PINNED_TO_TARGET,
+        }
+    ),
 }
 
 

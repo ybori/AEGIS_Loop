@@ -54,3 +54,30 @@ def test_dynamic_vm_requires_egress_pin() -> None:
     # egress 固定が success でも他が欠ければ VERIFIED にならない
     partial = (ProbeResult(ProbeName.EGRESS_PINNED_TO_TARGET, passed=True),)
     assert evaluate_boundary(BoundaryKind.DYNAMIC_VM, partial).status() is BoundaryStatus.UNVERIFIED
+
+
+def test_dynamic_container_requires_egress_and_network_probes() -> None:
+    from aegis_core.isolation import REQUIRED_PROBES
+
+    req = REQUIRED_PROBES[BoundaryKind.DYNAMIC_CONTAINER]
+    assert ProbeName.EGRESS_PINNED_TO_TARGET in req
+    assert ProbeName.NO_EXTERNAL_NETWORK in req
+    assert ProbeName.NO_HOST_LOOPBACK in req
+    assert ProbeName.NO_CLOUD_METADATA in req
+    # 入力の読み取り専用は能動検査コンテナでは必須にしない（検査器は書けてよい）。
+    assert ProbeName.READONLY_INPUT not in req
+
+
+def test_dynamic_container_unverified_until_all_probes_pass() -> None:
+    from aegis_core.isolation import REQUIRED_PROBES, evaluate_boundary
+
+    req = sorted(REQUIRED_PROBES[BoundaryKind.DYNAMIC_CONTAINER])
+    partial = tuple(ProbeResult(n, passed=True) for n in req[:-1])
+    assert (
+        evaluate_boundary(BoundaryKind.DYNAMIC_CONTAINER, partial).status()
+        is BoundaryStatus.UNVERIFIED
+    )
+    full = tuple(ProbeResult(n, passed=True) for n in req)
+    assert (
+        evaluate_boundary(BoundaryKind.DYNAMIC_CONTAINER, full).status() is BoundaryStatus.VERIFIED
+    )

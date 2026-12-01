@@ -118,3 +118,70 @@ def test_partial_marker_output_not_verified() -> None:
 def test_dynamic_vm_never_verified_without_backend() -> None:
     rep = check_dynamic_vm_boundary(FakeRunner())
     assert rep.status() is BoundaryStatus.FAILED
+
+
+# --- 能動検査コンテナラボ（AL-034 / ADR-024）: 偽ランナーで Docker 非依存 ---
+
+from aegis_api.boundary_check import (  # noqa: E402
+    _TARGET_PORT,
+    LabRunner,
+    check_dynamic_container_boundary,
+)
+from aegis_core.isolation import ProbeName  # noqa: E402
+
+
+@dataclass
+class FakeLab(LabRunner):
+    """封じ込めプローブは既定で合格（到達ブロック）、対象へは到達可能とみなす。
+
+    breached に部分文字列が含まれる封じ込めプローブは「到達成功＝違反」で不合格にする。
+    target_down=True のとき egress プローブ（対象到達）が不合格になる。
+    """
+
+    breached: frozenset[str] = field(default_factory=frozenset)
+    target_down: bool = False
+
+    def probe(self, test_cmd: str, *, want: str):  # type: ignore[no-untyped-def]
+        from aegis_core.isolation import ProbeResult as PR
+
+        if want == "reachable":
+            passed = not self.target_down
+            return PR(ProbeName.EGRESS_PINNED_TO_TARGET, passed=passed, detail="fake")
+        violated = any(b in test_cmd for b in self.breached)
+        return PR(ProbeName.EGRESS_PINNED_TO_TARGET, passed=not violated, detail="fake")
+
+
+def test_container_lab_verified_when_contained_and_target_reachable() -> None:
+    rep = check_dynamic_container_boundary(FakeLab())
+    assert rep.status() is BoundaryStatus.VERIFIED
+
+
+def test_container_lab_failed_if_external_reachable() -> None:
+    rep = check_dynamic_container_boundary(FakeLab(breached=frozenset({"example.com"})))
+    assert rep.status() is BoundaryStatus.FAILED
+
+
+def test_container_lab_failed_if_metadata_reachable() -> None:
+    rep = check_dynamic_container_boundary(FakeLab(breached=frozenset({"169.254.169.254"})))
+    assert rep.status() is BoundaryStatus.FAILED
+
+
+def test_container_lab_failed_if_host_reachable() -> None:
+    rep = check_dynamic_container_boundary(FakeLab(breached=frozenset({"host.docker.internal"})))
+    assert rep.status() is BoundaryStatus.FAILED
+
+
+def test_container_lab_failed_if_target_unreachable() -> None:
+    # 対象へ到達できない＝ egress 固定が機能していない（ラボとして無効）。
+    rep = check_dynamic_container_boundary(FakeLab(target_down=True))
+    assert rep.status() is BoundaryStatus.FAILED
+
+
+def test_container_lab_no_marker_is_failed() -> None:
+    class Blind(LabRunner):
+        def probe(self, test_cmd: str, *, want: str):  # type: ignore[no-untyped-def]
+            return None
+
+    rep = check_dynamic_container_boundary(Blind())
+    assert rep.status() is BoundaryStatus.FAILED
+    assert _TARGET_PORT > 0

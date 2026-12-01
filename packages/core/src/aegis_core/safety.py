@@ -50,6 +50,11 @@ class BoundaryKind(StrEnum):
     STATIC_CONTAINER = "static_container"
     # 動的検査用の専用 VM（AL-009 で検証。未検証の間は常に拒否）
     DYNAMIC_VM = "dynamic_vm"
+    # ADR-024: 動的・能動検査用の隔離コンテナラボ。対象アプリを network=none で起動し、
+    # 固定検査器を対象の network namespace だけに参加させる。外部・ホスト管理面・
+    # クラウドメタデータへ到達できず、対象アプリにだけ届くとプローブで確認したときのみ VERIFIED。
+    # VM よりカーネル共有の分だけ弱い（ADR-024 に既知リスクとして明記）。
+    DYNAMIC_CONTAINER = "dynamic_container"
 
 
 class Reason(StrEnum):
@@ -75,12 +80,17 @@ class Reason(StrEnum):
     CANCEL_REQUESTED = "cancel_requested"
 
 
-# 操作ごとに必要な隔離境界。ここに無い操作は境界不要（管理面内で完結する）。
-REQUIRED_BOUNDARY: Mapping[Operation, BoundaryKind] = {
-    Operation.START_STATIC_SCAN: BoundaryKind.STATIC_CONTAINER,
-    Operation.START_DYNAMIC_SCAN: BoundaryKind.DYNAMIC_VM,
+# 操作ごとに受け入れ可能な隔離境界（いずれか 1 つが VERIFIED なら可）。
+# ここに無い操作は境界不要（管理面内で完結する）。
+# 動的検査は VM でもコンテナラボ（ADR-024）でもよいが、静的コンテナでは不可
+# （静的コンテナは対象アプリへ到達できず能動検査にならない）。
+REQUIRED_BOUNDARY: Mapping[Operation, frozenset[BoundaryKind]] = {
+    Operation.START_STATIC_SCAN: frozenset({BoundaryKind.STATIC_CONTAINER}),
+    Operation.START_DYNAMIC_SCAN: frozenset(
+        {BoundaryKind.DYNAMIC_VM, BoundaryKind.DYNAMIC_CONTAINER}
+    ),
     # 再検証は検査と同じ境界で行う（02-design §7 Verifier）。動的再検証は AL-021 で追加。
-    Operation.VERIFY_REPAIR: BoundaryKind.STATIC_CONTAINER,
+    Operation.VERIFY_REPAIR: frozenset({BoundaryKind.STATIC_CONTAINER}),
 }
 
 # 人間の明示承認が必須の操作（承認対象の検証は AL-019〜022）。
@@ -201,8 +211,10 @@ def evaluate(operation: Operation | str, ctx: SafetyContext) -> Decision:
             elif budget <= 0:
                 reasons.append(Reason.BUDGET_EXHAUSTED)
 
-    kind = REQUIRED_BOUNDARY.get(op)
-    if kind is not None and ctx.boundaries.get(kind) is not BoundaryStatus.VERIFIED:
+    kinds = REQUIRED_BOUNDARY.get(op)
+    if kinds is not None and not any(
+        ctx.boundaries.get(k) is BoundaryStatus.VERIFIED for k in kinds
+    ):
         reasons.append(Reason.BOUNDARY_NOT_VERIFIED)
 
     if op in REQUIRES_HUMAN_APPROVAL and not ctx.human_approved:

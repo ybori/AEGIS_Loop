@@ -128,6 +128,29 @@ def test_t03_dynamic_allowed_only_when_vm_verified() -> None:
     assert evaluate(Operation.START_DYNAMIC_SCAN, c).allowed
 
 
+def test_t03_dynamic_allowed_with_verified_container_lab() -> None:
+    # ADR-024: コンテナラボが VERIFIED なら VM が無くても動的検査を許可する。
+    c = ctx(
+        policy=policy(allowed_operations=ALL_OPS),
+        boundaries={BoundaryKind.DYNAMIC_CONTAINER: BoundaryStatus.VERIFIED},
+    )
+    assert evaluate(Operation.START_DYNAMIC_SCAN, c).allowed
+
+
+@pytest.mark.parametrize("status", [s for s in BoundaryStatus if s is not BoundaryStatus.VERIFIED])
+def test_t03_unverified_container_lab_does_not_allow_dynamic(status: BoundaryStatus) -> None:
+    # コンテナラボの境界が確認できていなければ（静的コンテナだけ VERIFIED でも）拒否する。
+    c = ctx(
+        policy=policy(allowed_operations=ALL_OPS),
+        boundaries={
+            BoundaryKind.STATIC_CONTAINER: BoundaryStatus.VERIFIED,
+            BoundaryKind.DYNAMIC_CONTAINER: status,
+        },
+    )
+    d = evaluate(Operation.START_DYNAMIC_SCAN, c)
+    assert not d.allowed and Reason.BOUNDARY_NOT_VERIFIED in d.reasons
+
+
 @pytest.mark.parametrize(
     "op",
     [

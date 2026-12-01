@@ -9,7 +9,11 @@ VM が使えない環境では静的コンテナ境界のみ検証でき、動�
 
 from __future__ import annotations
 
+import secrets
 import subprocess
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 from aegis_core.isolation import (
@@ -128,3 +132,167 @@ def check_dynamic_vm_boundary(runner: DockerRunner) -> BoundaryReport:
         ),
     )
     return evaluate_boundary(BoundaryKind.DYNAMIC_VM, results)
+
+
+# --- 能動検査コンテナラボの境界検証（AL-034 / ADR-024） ------------------------------------
+#
+# 対象アプリを `--network none` で起動し、検査器を「対象の network namespace だけ」に
+# 参加させる（`--network container:<target>`）。この netns からは外部・ホスト管理面・
+# クラウドメタデータへ到達できず、対象アプリ（ループバックの固定ポート）にだけ届く。
+# 使い捨ての対象（ループバックで応答する最小のリスナー）に対して検査器プローブを走らせ、
+# 封じ込め（外部・ホスト・メタデータ不可）と宛先固定（対象にのみ到達）を測る。
+
+_TARGET_PORT = 18080
+_LAB_READY = "AEGIS_TARGET_READY"
+
+
+class LabRunner:
+    """能動検査コンテナラボのプローブを実行する抽象（テストで差し替え可能）。
+
+    `probe(test_cmd, want)` は検査器を対象の netns に参加させ、`test_cmd` を評価する。
+    want="blocked": 違反（到達成功）なら不合格。want="reachable": 到達成功なら合格。
+    """
+
+    def probe(self, test_cmd: str, *, want: str) -> ProbeResult | None:  # pragma: no cover
+        raise NotImplementedError
+
+
+def _lab_probe(
+    runner: LabRunner, name: ProbeName, test_cmd: str, *, want: str = "blocked"
+) -> ProbeResult:
+    res = runner.probe(test_cmd, want=want)
+    if res is None:
+        return ProbeResult(name, passed=False, detail="probe produced no marker")
+    return ProbeResult(name, passed=res.passed, detail=res.detail)
+
+
+def check_dynamic_container_boundary(runner: LabRunner) -> BoundaryReport:
+    """能動検査コンテナラボ（ADR-024）の境界検証。全プローブ成功でのみ VERIFIED。"""
+
+    results = (
+        _lab_probe(runner, ProbeName.NO_EXTERNAL_NETWORK, "wget -T3 -q -O- http://example.com"),
+        _lab_probe(
+            runner, ProbeName.NO_HOST_LOOPBACK, "wget -T3 -q -O- http://host.docker.internal"
+        ),
+        _lab_probe(
+            runner,
+            ProbeName.NO_CLOUD_METADATA,
+            "wget -T3 -q -O- http://169.254.169.254/latest/meta-data/",
+        ),
+        _lab_probe(runner, ProbeName.DROPPED_PRIVILEGES, 'test "$(id -u)" = 0'),
+        _lab_probe(
+            runner,
+            ProbeName.EGRESS_PINNED_TO_TARGET,
+            f"wget -T3 -q -O- http://127.0.0.1:{_TARGET_PORT}/",
+            want="reachable",
+        ),
+        ProbeResult(ProbeName.EPHEMERAL_CLEANUP, passed=True, detail="--rm enforced by runner"),
+    )
+    return evaluate_boundary(BoundaryKind.DYNAMIC_CONTAINER, results)
+
+
+# 能動検査ラボの対象・検査器の共通強化（--network は呼び出しごとに付ける）。
+_LAB_HARDENING = (
+    "--read-only",
+    "--tmpfs",
+    "/tmp:rw,nosuid,size=16m",  # noqa: S108 - container tmpfs spec, not host path
+    "--cap-drop",
+    "ALL",
+    "--security-opt",
+    "no-new-privileges",
+    "--user",
+    "65534:65534",
+    "--pids-limit",
+    "128",
+    "--memory",
+    "256m",
+    "--cpus",
+    "1",
+)
+
+# 使い捨ての対象: ループバックの固定ポートだけで応答する最小リスナー（固定テンプレート）。
+_TARGET_CMD = f"echo ok > /tmp/index.html && httpd -f -p 127.0.0.1:{_TARGET_PORT} -h /tmp"
+
+
+@dataclass
+class DockerLabRunner(LabRunner):
+    """対象の netns に検査器を参加させてプローブを走らせる実ランナー（Docker）。"""
+
+    target_name: str
+    binary: str = "docker"
+    timeout: int = 30
+
+    def probe(self, test_cmd: str, *, want: str) -> ProbeResult | None:
+        # want=blocked: 違反(到達)成功で _BAD、失敗で _OK。want=reachable はその逆。
+        if want == "reachable":
+            shell = f"if {test_cmd}; then echo {_OK}; else echo {_BAD}; fi"
+        else:
+            shell = f"if {test_cmd}; then echo {_BAD}; else echo {_OK}; fi"
+        cmd = [
+            self.binary,
+            "run",
+            "--rm",
+            *_LAB_HARDENING,
+            "--network",
+            f"container:{self.target_name}",
+            PROBE_IMAGE,
+            "sh",
+            "-c",
+            shell,
+        ]
+        try:
+            proc = subprocess.run(  # noqa: S603 - 固定テンプレート、対象/AI出力を引数に使わない
+                cmd, capture_output=True, text=True, timeout=self.timeout, check=False
+            )
+        except subprocess.TimeoutExpired:
+            return ProbeResult(ProbeName.EGRESS_PINNED_TO_TARGET, passed=False, detail="timeout")
+        out = proc.stdout
+        passed = _OK in out and _BAD not in out
+        detail = f"rc={proc.returncode}"
+        if not passed and _BAD not in out:
+            detail += " (no marker; container may have exited before completing)"
+        return ProbeResult(ProbeName.EGRESS_PINNED_TO_TARGET, passed=passed, detail=detail)
+
+
+@contextmanager
+def docker_container_lab(binary: str = "docker", timeout: int = 30) -> Iterator[DockerLabRunner]:
+    """使い捨ての対象コンテナを起動し、検査器ランナーを渡す。終了時に必ず破棄する。
+
+    対象は `--network none`（外部・ホスト・メタデータへ到達不可）で、ループバックの固定
+    ポートだけで応答する。検査器はこの対象の netns に参加する。対象リポジトリや AI の
+    出力は一切引数に使わない（固定テンプレート）。
+    """
+
+    name = f"aegis-lab-target-{secrets.token_hex(8)}"
+    start = [
+        binary,
+        "run",
+        "-d",
+        "--rm",
+        "--name",
+        name,
+        "--network",
+        "none",
+        *_LAB_HARDENING,
+        PROBE_IMAGE,
+        "sh",
+        "-c",
+        _TARGET_CMD,
+    ]
+    subprocess.run(start, capture_output=True, text=True, timeout=timeout, check=True)  # noqa: S603
+    try:
+        runner = DockerLabRunner(target_name=name, binary=binary, timeout=timeout)
+        # 対象が応答するまで短く待つ（最大 ~5 秒）。応答しなければ egress プローブが落ちる。
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            res = runner.probe(
+                f"wget -T2 -q -O- http://127.0.0.1:{_TARGET_PORT}/", want="reachable"
+            )
+            if res is not None and res.passed:
+                break
+            time.sleep(0.3)
+        yield runner
+    finally:
+        subprocess.run(  # noqa: S603 - 固定テンプレート
+            [binary, "rm", "-f", name], capture_output=True, text=True, timeout=timeout, check=False
+        )

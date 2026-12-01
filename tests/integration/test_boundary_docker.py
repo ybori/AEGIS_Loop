@@ -12,8 +12,10 @@ import pytest
 from aegis_api.boundary_check import (
     PROBE_IMAGE,
     DockerRunner,
+    check_dynamic_container_boundary,
     check_dynamic_vm_boundary,
     check_static_container_boundary,
+    docker_container_lab,
 )
 from aegis_core.safety import BoundaryStatus
 
@@ -60,3 +62,34 @@ def test_real_static_boundary_is_verified() -> None:
 @docker
 def test_real_dynamic_vm_boundary_not_verified() -> None:
     assert check_dynamic_vm_boundary(DockerRunner()).status() is not BoundaryStatus.VERIFIED
+
+
+def _ensure_probe_image() -> None:
+    assert DOCKER is not None
+    present = (
+        subprocess.run(  # noqa: S603
+            [DOCKER, "image", "inspect", PROBE_IMAGE], capture_output=True, timeout=30, check=False
+        ).returncode
+        == 0
+    )
+    if not present:
+        pull = subprocess.run(  # noqa: S603
+            [DOCKER, "pull", "-q", PROBE_IMAGE], capture_output=True, timeout=120, check=False
+        )
+        if pull.returncode != 0:
+            pytest.skip("probe image unavailable (registry rate limit?)")
+
+
+@docker
+def test_real_container_lab_boundary_is_verified() -> None:
+    """ADR-024: 実 Docker で能動検査コンテナラボの境界が VERIFIED になる。
+
+    対象を network=none で起動し検査器を対象の netns に参加させると、外部・ホスト・
+    メタデータへ到達できず、対象のループバックにだけ届くことを確認する。
+    """
+
+    _ensure_probe_image()
+    with docker_container_lab() as lab:
+        report = check_dynamic_container_boundary(lab)
+    failed = [r.name.value for r in report.failed()]
+    assert report.status() is BoundaryStatus.VERIFIED, f"failed probes: {failed}"

@@ -1,0 +1,52 @@
+# AL-034/035/036 実測: コンテナ隔離の能動検査（ADR-024）
+
+関連: ADR-024, ADR-012, AL-009, FR19/FR20/FR21。実施日 2026-12-01。数値はこの環境での実測。
+
+## 何を作ったか
+1. **コンテナ隔離ラボ**（`BoundaryKind.DYNAMIC_CONTAINER`）: 対象アプリを `--network none` で起動し、
+   固定検査器を対象の network namespace だけに参加させる。外部・ホスト・メタデータへ到達不可、対象の
+   ループバックにだけ到達。境界プローブが全成功したときのみ VERIFIED（AL-009 の方式を能動検査へ拡張）。
+2. **固定の能動検査器** `active_tester`: クラスごとに固定ペイロードを送り固定オラクルで判定する DAST-lite。
+   対応クラス: reflected-xss, sql-injection（エラーベース）, open-redirect, path-traversal,
+   command-injection（反射）。確認できたものだけを返す。AI 出力・任意 URL は使わない。
+3. **AI 攻撃計画 → 固定狙い撃ち** `active_plan`（AL-036）: AI は (path, param, class) の候補だけを出す。
+   送信も判定も固定検査器。AI の文字列はペイロード・コマンド・宛先にしない。無効候補は捨てる。
+
+## 隔離の実測（実 Docker）
+`check_dynamic_container_boundary` が VERIFIED。検査器を対象 netns に入れると、外部(example.com)・
+ホスト(host.docker.internal)・メタデータ(169.254.169.254) へ到達不可、対象(127.0.0.1:18080)へ到達可、
+非 root。`tests/integration/test_boundary_docker.py::test_real_container_lab_boundary_is_verified`。
+
+## 検出の実測（合成アプリ）
+正解を凍結した合成アプリに対し、検査前に正解を見ずに検査器をかけた。
+
+| 的 | 方式 | 送信数 | 再現率 | 安全箇所への誤検出 |
+|---|---|---|---|---|
+| vulnlab（脆弱 5 / 安全双子 5） | 固定検査器・直接狙い撃ち | 10 | 5/5 | 0 |
+| vulnlab | 総当たり（全 path+param × 全クラス, 50 送信） | 50 | 5/5 | 0 |
+| realistic（脆弱 3 / 安全 2、名前は脆弱性を示さない） | 総当たり（25 送信） | 25 | 3/3 | 0 |
+| realistic | **AI 計画 → 固定検査器**（盲検プランナー 1 体） | 3 | 3/3 | 0 |
+
+- `tests/integration/test_active_tester_vulnlab.py`、`docs/evidence/data/al036-active-plan-realistic.json`。
+- 盲検プランナーは realistic.py のソースだけを見て（正解は見せず）、脆弱な 3 箇所を当て、安全な 2 箇所
+  （パラメータ化クエリ・基準ディレクトリ内に限定したパス）を正しく除外した。計画は 25 送信を 3 に絞った。
+
+## 肝心の安全性: 誤判定は「仮説」止まり
+AI が安全な endpoint に誤ったクラスを提案しても、固定オラクルが確認できなければ**指摘にならない**
+（確認済み 0 を実測）。静的 AI レビュー（AL-049）の指摘は当たり率が低いが、能動検査は「実際に悪用が
+成立したときだけ確認済み」とする。したがって能動検査の確認済みは誤検出が構造的に低い。
+
+## 制限・残リスク（正直に）
+- **コンテナは VM よりカーネル共有の分だけ脱出耐性が弱い**（ADR-024 に明記）。ネットワーク到達は対象のみに固定。
+- **合成アプリは小さく易しい**。クラスも黒箱で確度高く判定できる 5 種に限る。SSRF・保存型 XSS・多段の
+  認可欠陥など、黒箱オラクルが無いものは対象外（静的 AI レビュー側で拾う）。実アプリでの再現率は未測定。
+- AI 計画の精度（どの箇所にどのクラスか）は、realistic での 1 例では完璧だったが、一般には静的 AI
+  レビューと同程度に揺れるはず。計画が外しても固定オラクルが真偽を決めるので、誤検出は増えない（見逃しは増えうる）。
+- 検査器が送るのは良性のマーカー/単一引用符/相対パス/echo で、破壊的動作はしない。対象は使い捨て。
+- Aikido 等の製品との直接比較は、同一の的が無いため未実施。公平な比較には同じ凍結データが要る。
+
+## 再現
+```bash
+uv run pytest tests/integration/test_boundary_docker.py tests/integration/test_active_tester_vulnlab.py
+uv run pytest tests/unit/test_active_plan.py tests/unit/test_boundary_check.py tests/unit/test_safety_policy.py
+```
