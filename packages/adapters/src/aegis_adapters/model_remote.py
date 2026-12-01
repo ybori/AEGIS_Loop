@@ -394,10 +394,18 @@ def usage_from(
 ) -> ModelUsage:
     """応答の使用量（あれば）から ModelUsage を作る。無ければ保守的な見積もりを使う。"""
 
+    return usage_from_estimate(config, estimate_input_tokens(model_input), in_tok, out_tok)
+
+
+def usage_from_estimate(
+    config: ModelConfig, estimated_input_tokens: int, in_tok: object, out_tok: object
+) -> ModelUsage:
+    """usage_from の汎用版（入力の概算トークン数を直接渡す。AL-049 の監査レビューでも使う）。"""
+
     def _ok(v: object) -> bool:
         return isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 10_000_000
 
-    i = in_tok if isinstance(in_tok, int) and _ok(in_tok) else estimate_input_tokens(model_input)
+    i = in_tok if isinstance(in_tok, int) and _ok(in_tok) else estimated_input_tokens
     o = out_tok if isinstance(out_tok, int) and _ok(out_tok) else config.max_output_tokens
     return ModelUsage(
         provider=config.provider,
@@ -430,3 +438,20 @@ class RemoteModelBase:
         return cost_micros(
             self.config, estimate_input_tokens(model_input), self.config.max_output_tokens
         )
+
+    def estimate_text_cost_micros(self, system: str, user: str) -> int:
+        """任意の固定システムプロンプト + 利用者メッセージの見積もり（AL-049）。上限側に寄せる。"""
+
+        return cost_micros(
+            self.config,
+            estimate_tokens(system) + estimate_tokens(user),
+            self.config.max_output_tokens,
+        )
+
+    def complete_text(self, system: str, user: str) -> tuple[str, ModelUsage]:
+        """固定システムプロンプトと利用者メッセージを送り、本文テキストと使用量を返す（AL-049）。
+
+        本文は未信頼データ。解析・検証は呼び出し側の責務。ツール定義は送らない。
+        """
+
+        raise NotImplementedError
