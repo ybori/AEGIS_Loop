@@ -1,0 +1,1322 @@
+[
+ {
+  "target": "mcp-context-forge",
+  "class": "idor/authz",
+  "path": "mcpgateway/services/a2a_service.py",
+  "line": 1079,
+  "confidence": "med",
+  "rationale": "get_agent_by_name looks up an agent purely by name and returns converted agent data without any visibility/team/owner check (unlike get_agent, which calls _check_agent_access). Any caller reaching this path can read private/team agents of other users by guessing names.",
+  "source_description": "agent_name supplied by API caller",
+  "sink_description": "db.execute(select(DbA2AAgent).where(name==agent_name)) result returned without _check_agent_access"
+ },
+ {
+  "target": "mcp-context-forge",
+  "class": "idor/authz",
+  "path": "mcpgateway/services/a2a_service.py",
+  "line": 1110,
+  "confidence": "low",
+  "rationale": "get_agent_card builds an AgentCard (endpoint_url, skills, description) for any enabled agent by name with no visibility/team scoping, leaking private agents' internal endpoint URLs to any caller of the agent-card endpoint.",
+  "source_description": "agent_name from well-known agent card request path",
+  "sink_description": "card containing agent.endpoint_url returned without access check"
+ },
+ {
+  "target": "mcp-context-forge",
+  "class": "idor/authz",
+  "path": "mcpgateway/services/a2a_server_service.py",
+  "line": 298,
+  "confidence": "low",
+  "rationale": "resolve_task_mapping looks up a task mapping by server_id and server_task_id without checking caller access to the server or task, unlike get_server_agent_card/resolve_server_agent which call _check_server_access. Could allow cross-tenant task lookup/manipulation if exposed.",
+  "source_description": "server_id / server_task_id from A2A request",
+  "sink_description": "DbServerTaskMapping returned without ownership/visibility check"
+ },
+ {
+  "target": "mcp-context-forge",
+  "class": "idor/authz",
+  "path": "mcpgateway/services/a2a_service.py",
+  "line": 1484,
+  "confidence": "low",
+  "rationale": "set_agent_state (and delete_agent) only performs the owner permission check when user_email is truthy; if a caller passes None (e.g. some API/token path without email), any agent can be enabled/disabled or deleted without authorization. Fail-open authorization design.",
+  "source_description": "agent_id from API; user_email may be None",
+  "sink_description": "agent.enabled modified / db.delete(agent) without permission check when user_email falsy"
+ },
+ {
+  "target": "mcp-context-forge",
+  "class": "idor/authz",
+  "path": "mcpgateway/services/a2a_service.py",
+  "line": 2513,
+  "confidence": "low",
+  "rationale": "reset_metrics deletes metrics for any agent id (or all agents) with no authorization or ownership check at service layer.",
+  "source_description": "agent_id from API caller",
+  "sink_description": "delete(A2AAgentMetric) for arbitrary/all agents"
+ },
+ {
+  "target": "mcp-context-forge",
+  "class": "auth-logic",
+  "path": "mcpgateway/services/catalog_service.py",
+  "line": 348,
+  "confidence": "low",
+  "rationale": "register_catalog_server creates gateways with visibility='public' and no owner/team, so any user allowed to register a catalog server (possibly with their own API key as auth_token) creates a globally visible gateway; credentials supplied by one user become usable by all.",
+  "source_description": "catalog_id and request.api_key from user",
+  "sink_description": "DbGateway created with visibility public and no owner_email/team_id"
+ },
+ {
+  "target": "django",
+  "class": "sql-injection",
+  "path": "django/db/models/sql/compiler.py",
+  "line": 443,
+  "confidence": "low",
+  "rationale": "When an ordering term contains '.', the table part is quoted but the column part is interpolated verbatim into RawSQL. If an application passes user-controlled values to order_by() and upstream validation does not reject dotted names, arbitrary SQL can be injected into ORDER BY.",
+  "source_description": "order_by() field names possibly derived from request params",
+  "sink_description": "RawSQL('%s.%s' % (quote_name(table), col)) with unquoted col"
+ },
+ {
+  "target": "django",
+  "class": "sql-injection",
+  "path": "django/db/models/sql/query.py",
+  "line": 2583,
+  "confidence": "low",
+  "rationale": "values() with names matching extra_select entries wraps raw extra SQL into RawSQL; alias names go through check_alias but extra SQL is raw. Low-confidence; only exploitable if apps pass user input into extra().",
+  "source_description": "QuerySet.extra/values arguments",
+  "sink_description": "RawSQL(*extra) selected"
+ },
+ {
+  "target": "docling-core",
+  "class": "yaml-load",
+  "path": "docling_core/types/doc/document.py",
+  "line": 4357,
+  "confidence": "med",
+  "rationale": "load_from_yaml uses yaml.load with FullLoader instead of SafeLoader. FullLoader permits construction of some Python objects and has had code-execution bypasses in older PyYAML; loading an untrusted YAML document is unsafe.",
+  "source_description": "YAML file content provided to load_from_yaml",
+  "sink_description": "yaml.load(f, Loader=yaml.FullLoader)"
+ },
+ {
+  "target": "docling-core",
+  "class": "path-traversal",
+  "path": "docling_core/types/doc/document.py",
+  "line": 4143,
+  "confidence": "low",
+  "rationale": "Image URIs from a loaded (untrusted) document are turned into local filesystem paths without restriction to an artifacts dir; downstream operations on these paths (reading/deleting images on disk) may access arbitrary files.",
+  "source_description": "item.image.uri file:// or Path from deserialized document JSON/YAML",
+  "sink_description": "Path(unquote(uri.path)) used as on-disk image path"
+ },
+ {
+  "target": "ragas",
+  "class": "ssrf",
+  "path": "src/ragas/prompt/multi_modal_prompt.py",
+  "line": 202,
+  "confidence": "med",
+  "rationale": "download_and_encode_image calls urllib.request.urlopen on a URL taken from prompt content with no scheme/host allowlist; urlopen also supports file:// so attacker-controlled input can fetch internal services or local files and have contents sent to the LLM.",
+  "source_description": "image URL strings in multimodal prompt input (user/dataset data)",
+  "sink_description": "urllib.request.urlopen(url)"
+ },
+ {
+  "target": "ragas",
+  "class": "path-traversal",
+  "path": "src/ragas/prompt/multi_modal_prompt.py",
+  "line": 198,
+  "confidence": "med",
+  "rationale": "encode_image_to_base64 opens any local file path supplied in prompt content and base64-encodes it for sending to the LLM, allowing arbitrary local file read/exfiltration when input is untrusted.",
+  "source_description": "image path strings in multimodal prompt input",
+  "sink_description": "open(file_path, 'rb').read()"
+ },
+ {
+  "target": "ragas",
+  "class": "path-traversal",
+  "path": "src/ragas/prompt/mixin.py",
+  "line": 121,
+  "confidence": "low",
+  "rationale": "load_prompts joins user-provided language into a filename without validation; a language like '../../x' can traverse outside the prompts directory.",
+  "source_description": "language parameter",
+  "sink_description": "os.path.join(path, f'{prompt_name}_{language}.json') then load"
+ },
+ {
+  "target": "mnemosyne",
+  "class": "idor/authz",
+  "path": "mnemosyne/core/sync.py",
+  "line": 988,
+  "confidence": "low",
+  "rationale": "push_changes applies DELETE events for any attacker-chosen memory_id (forget() or raw DELETE) with no check that the pushing device/session owns the memory. Any client able to reach /sync/push (or the server running without api_key) can delete or overwrite (CREATE/UPDATE via remember with memory_id) arbitrary memories across sessions.",
+  "source_description": "JSON body 'events' of POST /sync/push (event.memory_id, operation, payload)",
+  "sink_description": "DELETE FROM main.working_memory WHERE id = ? / self._mnemosyne.forget(ev.memory_id)"
+ },
+ {
+  "target": "mnemosyne",
+  "class": "idor/authz",
+  "path": "mnemosyne/core/sync.py",
+  "line": 841,
+  "confidence": "low",
+  "rationale": "pull_changes returns every event in memory_events (including plaintext payloads with memory content) regardless of session, bank or device; the device_id argument from the request is accepted but never used for filtering, so any authenticated sync client reads all memories.",
+  "source_description": "POST /sync/pull body fields since/limit/device_id",
+  "sink_description": "SELECT * FROM memory_events ... returned to client"
+ },
+ {
+  "target": "mnemosyne",
+  "class": "auth-logic",
+  "path": "mnemosyne/core/sync_server.py",
+  "line": 372,
+  "confidence": "low",
+  "rationale": "The sync server is started with api_key/jwt_secret optional (CLI flags default None). If neither is given, _check_auth likely permits all requests, exposing push (write/delete memories) and pull (read all) endpoints unauthenticated, notably if --host is set to a non-loopback address.",
+  "source_description": "Network clients of the HTTP sync server",
+  "sink_description": "run_sync_server(... api_key=None, jwt_secret=None ...)"
+ },
+ {
+  "target": "mnemosyne",
+  "class": "path-traversal",
+  "path": "mnemosyne/core/memory.py",
+  "line": 144,
+  "confidence": "low",
+  "rationale": "Bank name is passed to BankManager().get_bank_db_path(bank) to derive the database file path; if bank names are not validated (e.g. '../../x'), the DB file can be created/opened outside the banks directory.",
+  "source_description": "bank parameter of Mnemosyne(...) (tool/API supplied bank name)",
+  "sink_description": "BankManager().get_bank_db_path(bank) -> sqlite3.connect(path)"
+ },
+ {
+  "target": "lightrag",
+  "class": "hardcoded-secret",
+  "path": "lightrag/api/config.py",
+  "line": 58,
+  "confidence": "med",
+  "rationale": "A hardcoded default JWT signing secret is used when TOKEN_SECRET is not configured. Anyone knowing the public default can forge HS256 tokens (any username/role) accepted by validate_token, bypassing login authentication.",
+  "source_description": "Attacker-forged Bearer JWT signed with the published default secret",
+  "sink_description": "DEFAULT_TOKEN_SECRET used as auth_handler.secret for jwt.decode"
+ },
+ {
+  "target": "lightrag",
+  "class": "xss",
+  "path": "lightrag/api/lightrag_server.py",
+  "line": 2108,
+  "confidence": "low",
+  "rationale": "The 'theme' query parameter is injected into the Swagger UI HTML via _inject_swagger_theme and returned as HTMLResponse; unless the helper strictly whitelists values, a crafted theme value results in reflected XSS on /docs.",
+  "source_description": "GET /docs?theme=<value>",
+  "sink_description": "HTMLResponse(content=html) with injected theme string"
+ },
+ {
+  "target": "lightrag",
+  "class": "auth-logic",
+  "path": "lightrag/api/utils_api.py",
+  "line": 131,
+  "confidence": "low",
+  "rationale": "Whitelist check uses raw path.startswith(pattern) for prefix entries; un-normalized paths or prefix patterns without trailing separator (e.g. '/api' matching '/api-admin') can let protected routes match a whitelist prefix and skip authentication entirely.",
+  "source_description": "request.url.path",
+  "sink_description": "return (allow) on whitelist prefix match"
+ },
+ {
+  "target": "lightrag",
+  "class": "other",
+  "path": "lightrag/api/utils_api.py",
+  "line": 240,
+  "confidence": "low",
+  "rationale": "API key compared with == (non-constant-time), allowing timing side-channel guessing of the API key.",
+  "source_description": "X-API-Key header",
+  "sink_description": "api_key_header_value == api_key"
+ },
+ {
+  "target": "limnoria",
+  "class": "code-eval",
+  "path": "plugins/Math/plugin.py",
+  "line": 313,
+  "confidence": "med",
+  "rationale": "rpn concatenates an arbitrary user token (not in env) between two stack values and eval()s it. Unlike calc/icalc, no underscore/bracket filter or lambda check is applied, so a quoted argument like '+__import__(\"os\").system(\"id\")+' is evaluated; eval with a globals dict lacking __builtins__ gets builtins injected, leading to RCE by any IRC user.",
+  "source_description": "IRC message arguments to the rpn command",
+  "sink_description": "eval(s, self._mathSafeEnv, self._mathSafeEnv)"
+ },
+ {
+  "target": "limnoria",
+  "class": "code-eval",
+  "path": "plugins/Math/plugin.py",
+  "line": 223,
+  "confidence": "low",
+  "rationale": "calc eval()s user-provided expressions with a blacklist approach (regex forbidding _ and brackets, 'lambda' substring). Blacklist sandboxes are bypassable (e.g. via attribute access on objects in env, unicode/normalization), giving code execution or DoS from any IRC user.",
+  "source_description": "IRC calc command text",
+  "sink_description": "eval(text, self._mathSafeEnv, self._mathSafeEnv)"
+ },
+ {
+  "target": "limnoria",
+  "class": "code-eval",
+  "path": "plugins/Math/plugin.py",
+  "line": 260,
+  "confidence": "low",
+  "rationale": "icalc eval()s user expression with integer math and the same blacklist filter; trusted-capability users can exhaust CPU/memory or escape the blacklist sandbox.",
+  "source_description": "IRC icalc command text",
+  "sink_description": "eval(text, self._mathEnv, self._mathEnv)"
+ },
+ {
+  "target": "limnoria",
+  "class": "code-eval",
+  "path": "plugins/Math/local/convertcore.py",
+  "line": 1069,
+  "confidence": "low",
+  "rationale": "Non-linear unit equations from the units data file are eval()ed with full builtins; if the unit data can be modified, it leads to code execution.",
+  "source_description": "Unit definition data file (fromEqn/toEqn strings)",
+  "sink_description": "eval(self.unitList[0].fromEqn)"
+ },
+ {
+  "target": "langflow",
+  "class": "code-eval",
+  "path": "src/lfx/src/lfx/components/tools/python_repl.py",
+  "line": 67,
+  "confidence": "med",
+  "rationale": "global_imports is user-configurable; any module name (os, subprocess, importlib, builtins) is imported and exposed to the exec'd code. safe_builtins() only removes __import__, but explicitly allowing 'os' or 'subprocess' grants arbitrary command execution in the Python REPL tool, which can be driven by LLM/agent input.",
+  "source_description": "Component input global_imports and code provided via flow/agent",
+  "sink_description": "importlib.import_module(module) placed into exec globals"
+ },
+ {
+  "target": "langflow",
+  "class": "code-eval",
+  "path": "src/lfx/src/lfx/components/utilities/python_repl_core.py",
+  "line": 62,
+  "confidence": "med",
+  "rationale": "Same pattern: arbitrary user-specified modules are imported into the exec globals for executing user/LLM-supplied Python code; restricting builtins does not prevent exec'd code from using imported os/subprocess or reaching builtins via module attributes (e.g. os.sys.modules['builtins']).",
+  "source_description": "global_imports input and python_code input",
+  "sink_description": "importlib.import_module(module) -> exec globals"
+ },
+ {
+  "target": "langflow",
+  "class": "ssrf",
+  "path": "src/lfx/src/lfx/components/tools/wikidata_api.py",
+  "line": 32,
+  "confidence": "low",
+  "rationale": "Server performs httpx.get to self.wikidata_api_url; if this URL is a configurable component field, a flow author can make the server request internal hosts.",
+  "source_description": "Component attribute wikidata_api_url (possibly user configurable)",
+  "sink_description": "httpx.get(self.wikidata_api_url, params=params)"
+ },
+ {
+  "target": "moonraker",
+  "class": "path-traversal",
+  "path": "moonraker/components/file_manager/file_manager.py",
+  "line": 866,
+  "confidence": "med",
+  "rationale": "Upload destination is validated with dest_path.startswith(root_path) on a string without a trailing separator. A filename/path such as '../gcodes_evil/x' yields '/home/pi/printer_data/gcodes_evil/x' which still starts with '/home/pi/printer_data/gcodes', allowing writes to sibling directories sharing the root prefix. Proper check should use commonpath/relative_to.",
+  "source_description": "Multipart 'filename' and 'path' form fields from /server/files/upload (FileUploadHandler.post form_args).",
+  "sink_description": "Prefix check then shutil.move(tmp, dest_path) writes the uploaded file to an attacker-chosen location."
+ },
+ {
+  "target": "moonraker",
+  "class": "path-traversal",
+  "path": "moonraker/components/file_manager/file_manager.py",
+  "line": 971,
+  "confidence": "low",
+  "rationale": "If the destination is an existing symlink, dest_path is replaced with os.path.realpath(dest_path) and the upload is written to the symlink target, which may be outside the registered root and outside reserved-path checks (check_reserved_path was done on the unresolved path's resolve, but full_access_roots logic is bypassed for the target).",
+  "source_description": "Uploaded filename that names a symlink inside a writable root.",
+  "sink_description": "shutil.move to realpath of symlink."
+ },
+ {
+  "target": "moonraker",
+  "class": "other",
+  "path": "moonraker/components/ldap.py",
+  "line": 78,
+  "confidence": "med",
+  "rationale": "LDAP search filter is built by string interpolation of the login username (and via user_filter.replace('USERNAME', username)) without escaping LDAP special characters (*, (, ), \\). An attacker can inject filter syntax (e.g. 'admin)(|(uid=*') to alter the search, enumerate users, or select a different entry before rebind/group validation.",
+  "source_description": "username supplied to the login endpoint by an unauthenticated client.",
+  "sink_description": "conn.search(self.base_dn, ldfilt, ...) with unescaped filter (LDAP injection)."
+ },
+ {
+  "target": "moonraker",
+  "class": "other",
+  "path": "moonraker/components/file_manager/file_manager.py",
+  "line": 816,
+  "confidence": "low",
+  "rationale": "Temporary upload file path is predictable (tempfile.gettempdir()/moonraker.upload-<loop_time>.mru) in a shared world-writable directory. A local attacker can pre-create a symlink at the predictable name causing the upload writer to clobber arbitrary files or race the content.",
+  "source_description": "Predictable temp filename derived from event loop time.",
+  "sink_description": "FileTarget(tmpname) opens and writes the temp file in /tmp."
+ },
+ {
+  "target": "moonraker",
+  "class": "xxe",
+  "path": "moonraker/components/announcements.py",
+  "line": 499,
+  "confidence": "low",
+  "rationale": "Announcement RSS feed XML fetched from a remote server (or dev file) is parsed with etree.fromstring without a hardened parser. If etree is lxml, entity resolution is enabled by default, enabling XXE/billion-laughs from a malicious or MITM'd feed.",
+  "source_description": "XML body of the announcement feed downloaded over HTTP from the moonlight asset URL.",
+  "sink_description": "etree.fromstring(xml_data)."
+ },
+ {
+  "target": "moonraker",
+  "class": "command-injection",
+  "path": "moonraker/components/update_manager/system_deploy.py",
+  "line": 196,
+  "confidence": "low",
+  "rationale": "Package names are interpolated into a command string with embedded double quotes and executed via the shell command helper. Package names containing quotes or spaces can break out of the quoted regex argument and inject additional arguments into apt-cache.",
+  "source_description": "package_list from install scripts / system dependency files of update targets.",
+  "sink_description": "shell_cmd.exec_cmd(cmd) running apt-cache with a string-built command line."
+ },
+ {
+  "target": "moonraker",
+  "class": "path-traversal",
+  "path": "moonraker/components/update_manager/net_deploy.py",
+  "line": 344,
+  "confidence": "low",
+  "rationale": "Release zip entries are extracted and then chmod'ed with permission bits taken from the archive's external_attr, letting a malicious release set setgid/world-writable bits (masked to 0o777 but still allows world-writable executables). No validation of entry names beyond zipfile defaults.",
+  "source_description": "Downloaded release archive contents.",
+  "sink_description": "zf.extract and dest.chmod with archive-controlled mode."
+ },
+ {
+  "target": "aiohttp",
+  "class": "deserialization",
+  "path": "aiohttp/cookiejar.py",
+  "line": 238,
+  "confidence": "low",
+  "rationale": "CookieJar.load falls back to unpickling the file when JSON parsing fails. Even with a restricted unpickler, loading pickles from a cookie file that may be attacker-writable risks object injection if the allow-list is too broad.",
+  "source_description": "Cookie file content at file_path supplied by the application.",
+  "sink_description": "Restricted pickle Unpickler(f).load()."
+ },
+ {
+  "target": "nltk",
+  "class": "path-traversal",
+  "path": "nltk/pathsec.py",
+  "line": 61,
+  "confidence": "med",
+  "rationale": "The system temp directory (world-writable /tmp) is unconditionally added as an allowed root of the path sandbox. Any path under /tmp (including attacker-planted pickles/resources or symlink tricks at load time) is considered trusted, weakening the NLTK_DATA sandbox.",
+  "source_description": "Resource paths passed to nltk.data.load / validate_path.",
+  "sink_description": "Allowed-roots set used to authorize file access."
+ },
+ {
+  "target": "nltk",
+  "class": "path-traversal",
+  "path": "nltk/pathsec.py",
+  "line": 109,
+  "confidence": "low",
+  "rationale": "When resolve() fails, the target falls back to the unresolved Path(raw). is_relative_to is purely lexical, so a path like '<root>/../../etc/passwd' passes the root checks without normalization.",
+  "source_description": "path_input to validate_path.",
+  "sink_description": "Unnormalized target compared with is_relative_to against allowed roots."
+ },
+ {
+  "target": "nltk",
+  "class": "path-traversal",
+  "path": "nltk/pathsec.py",
+  "line": 157,
+  "confidence": "low",
+  "rationale": "When ENFORCE is false (default), unauthorized paths only emit a warning and access proceeds, so the sandbox does not actually block traversal.",
+  "source_description": "path_input to validate_path.",
+  "sink_description": "warnings.warn instead of raising on unauthorized path."
+ },
+ {
+  "target": "indico",
+  "class": "open-redirect",
+  "path": "indico/modules/events/notes/controllers.py",
+  "line": 137,
+  "confidence": "med",
+  "rationale": "The handler redirects to an embed URL derived from a note's stored data without validating that it is a trusted/same-origin host. A note editor can set an arbitrary external URL, turning the Indico notes URL into an open redirect for phishing.",
+  "source_description": "Embed URL stored in EventNote (user-editable note content/link), looked up by note_id from the URL.",
+  "sink_description": "flask redirect(embed_url)."
+ },
+ {
+  "target": "gradio",
+  "class": "open-redirect",
+  "path": "gradio/oauth.py",
+  "line": 223,
+  "confidence": "high",
+  "rationale": "_redirect_to_target takes the _target_url query parameter and passes it unvalidated to RedirectResponse. /logout and /login/callback (real and mocked OAuth) call it, so an attacker link like /logout?_target_url=https://evil.example redirects victims off-site after login/logout on a trusted Gradio/Spaces domain.",
+  "source_description": "request.query_params['_target_url'] on /login/callback and /logout",
+  "sink_description": "RedirectResponse(target) with arbitrary absolute URL"
+ },
+ {
+  "target": "gradio",
+  "class": "path-traversal",
+  "path": "gradio/routes.py",
+  "line": 2202,
+  "confidence": "med",
+  "rationale": "undo_vibe_edit builds vibe_edit_history_dir / f\"{hash}.py\" from the request body 'hash' with no validation (expected token_hex). '../../..' sequences let an attacker read any .py file on disk and write its contents over the watched demo file (GRADIO_WATCH_DEMO_PATH), which is hot-reloaded/executed. Route has no login_check dependency.",
+  "source_description": "JSON body field 'hash' to POST /undo-vibe-edit",
+  "sink_description": "open(snapshot_file) read then write to GRADIO_WATCH_DEMO_PATH"
+ },
+ {
+  "target": "gradio",
+  "class": "code-eval",
+  "path": "gradio/routes.py",
+  "line": 2255,
+  "confidence": "med",
+  "rationale": "POST /vibe-code writes attacker-supplied body.code directly into the running demo source file, which the reload server re-executes. Only gate is blocks.vibe_mode; unlike /upload and /file these vibe routes lack Depends(login_check), so if vibe mode is reachable (shared link, 0.0.0.0) any client gets arbitrary Python execution. /vibe-edit likewise writes LLM output from user prompt (line 2180).",
+  "source_description": "VibeCodeBody.code in POST /vibe-code request body",
+  "sink_description": "f.write(body.code) into GRADIO_WATCH_DEMO_PATH which is reloaded/executed"
+ },
+ {
+  "target": "gradio",
+  "class": "auth-logic",
+  "path": "gradio/routes.py",
+  "line": 2100,
+  "confidence": "low",
+  "rationale": "Vibe editor endpoints (vibe-edit, undo-vibe-edit, vibe-code GET/POST, starter queries) are registered without dependencies=[Depends(login_check)], so app-level auth configured via launch(auth=...) does not protect them; they read and rewrite the app source code.",
+  "source_description": "Unauthenticated HTTP requests to /vibe-* routes",
+  "sink_description": "Read/write of application source file and LLM calls"
+ },
+ {
+  "target": "gradio",
+  "class": "open-redirect",
+  "path": "gradio/routes.py",
+  "line": 1054,
+  "confidence": "low",
+  "rationale": "The /file= route redirects to any http(s) URL passed in path_or_url, giving an open redirect on the Gradio host (e.g. /gradio_api/file=https://evil.example).",
+  "source_description": "path parameter path_or_url of /file={path_or_url}",
+  "sink_description": "RedirectResponse(url=path_or_url)"
+ },
+ {
+  "target": "gradio",
+  "class": "idor/authz",
+  "path": "gradio/routes.py",
+  "line": 796,
+  "confidence": "low",
+  "rationale": "deep_link accepts any session_hash and serializes that session's component state to a deep-link file, returning the id. No check that the requester owns the session, so knowing/guessing another user's session hash exposes their state.",
+  "source_description": "session_hash query parameter on /gradio_api/deep_link",
+  "sink_description": "app.state_holder[session_hash] components dumped and exposed via deep link"
+ },
+ {
+  "target": "gradio",
+  "class": "command-injection",
+  "path": "gradio/screen_recording_utils.py",
+  "line": 314,
+  "confidence": "low",
+  "rationale": "Zoom effects JSON from the /process_recording form (boundingBox, start_frame, duration) is used to build ffmpeg filter_complex text, then ff.cmd.split() is executed. Non-numeric values from attacker JSON may inject extra ffmpeg arguments/filters (argument injection, e.g. writing output files). Also create_subprocess_shell at line 256 interpolates a path into a shell string.",
+  "source_description": "form field zoom_effects (json.loads) in POST /process_recording",
+  "sink_description": "asyncio.create_subprocess_exec(*ff.cmd.split()) with filter built from user values"
+ },
+ {
+  "target": "gradio",
+  "class": "csrf",
+  "path": "gradio/routes.py",
+  "line": 595,
+  "confidence": "low",
+  "rationale": "Auth cookie is set with samesite='none', so it is sent on cross-site requests; state-changing POST endpoints (upload, queue/join, vibe routes) rely on the cookie without CSRF tokens.",
+  "source_description": "Cross-site requests from attacker page carrying victim's cookie",
+  "sink_description": "set_cookie(access-token, samesite='none')"
+ },
+ {
+  "target": "gradio",
+  "class": "other",
+  "path": "gradio/networking.py",
+  "line": 68,
+  "confidence": "low",
+  "rationale": "url_ok issues httpx.head with verify=False, disabling TLS certificate verification.",
+  "source_description": "local_url",
+  "sink_description": "httpx.head(url, verify=False)"
+ },
+ {
+  "target": "openssl-encrypt",
+  "class": "insecure-random",
+  "path": "openssl_encrypt/plugins/steganography/formats/flac.py",
+  "line": 582,
+  "confidence": "med",
+  "rationale": "Password-dependent embedding order is derived by seeding numpy's Mersenne Twister with hash(password) & 0xFFFFFFFF. This truncates the key to 32 bits (brute-forceable) and uses a non-cryptographic PRNG and Python's hash() (unsalted/not a KDF), so the stego positions are recoverable without the password.",
+  "source_description": "user steganography password",
+  "sink_description": "np.random.seed(hash(self.password) & 0xFFFFFFFF); np.random.shuffle"
+ },
+ {
+  "target": "openssl-encrypt",
+  "class": "insecure-random",
+  "path": "openssl_encrypt/plugins/steganography/formats/flac.py",
+  "line": 657,
+  "confidence": "med",
+  "rationale": "Extraction mirrors hiding using hash(password)&0xFFFFFFFF as numpy seed: 32-bit keyspace, non-CSPRNG.",
+  "source_description": "password",
+  "sink_description": "np.random.seed/shuffle for sample order"
+ },
+ {
+  "target": "openssl-encrypt",
+  "class": "insecure-random",
+  "path": "openssl_encrypt/plugins/steganography/formats/wav.py",
+  "line": 384,
+  "confidence": "med",
+  "rationale": "WAV hiding seeds numpy MT with hash(password)&0xFFFFFFFF; weak 32-bit, non-cryptographic key-derived permutation.",
+  "source_description": "password",
+  "sink_description": "np.random.seed(hash(self.password) & 0xFFFFFFFF)"
+ },
+ {
+  "target": "openssl-encrypt",
+  "class": "insecure-random",
+  "path": "openssl_encrypt/plugins/steganography/formats/wav.py",
+  "line": 451,
+  "confidence": "med",
+  "rationale": "WAV extraction uses same weak seeding.",
+  "source_description": "password",
+  "sink_description": "np.random.seed(hash(self.password) & 0xFFFFFFFF)"
+ },
+ {
+  "target": "openssl-encrypt",
+  "class": "insecure-random",
+  "path": "openssl_encrypt/plugins/steganography/formats/webp.py",
+  "line": 362,
+  "confidence": "med",
+  "rationale": "WEBP lossless hiding seeds numpy MT with hash(password)&0xFFFFFFFF.",
+  "source_description": "password",
+  "sink_description": "np.random.seed/shuffle"
+ },
+ {
+  "target": "openssl-encrypt",
+  "class": "insecure-random",
+  "path": "openssl_encrypt/plugins/steganography/formats/webp.py",
+  "line": 466,
+  "confidence": "med",
+  "rationale": "WEBP extraction uses same weak seeding.",
+  "source_description": "password",
+  "sink_description": "np.random.seed/shuffle"
+ },
+ {
+  "target": "openssl-encrypt",
+  "class": "insecure-random",
+  "path": "openssl_encrypt/plugins/steganography/formats/image.py",
+  "line": 224,
+  "confidence": "med",
+  "rationale": "Pixel order for password-protected hiding uses Python's random (Mersenne Twister) seeded with self.seed; MT is predictable and not suitable as a keyed permutation for security.",
+  "source_description": "password-derived seed",
+  "sink_description": "random.seed(self.seed); random.shuffle(pixel_indices)"
+ },
+ {
+  "target": "openssl-encrypt",
+  "class": "insecure-random",
+  "path": "openssl_encrypt/plugins/steganography/formats/image.py",
+  "line": 285,
+  "confidence": "low",
+  "rationale": "Extraction mirror of MT-based pixel shuffling.",
+  "source_description": "password-derived seed",
+  "sink_description": "random.seed/shuffle"
+ },
+ {
+  "target": "openssl-encrypt",
+  "class": "insecure-random",
+  "path": "openssl_encrypt/plugins/steganography/formats/tiff.py",
+  "line": 332,
+  "confidence": "med",
+  "rationale": "TIFF hiding uses random.seed(self.seed)+shuffle (Mersenne Twister) for keyed pixel order.",
+  "source_description": "password-derived seed",
+  "sink_description": "random.seed/shuffle"
+ },
+ {
+  "target": "openssl-encrypt",
+  "class": "insecure-random",
+  "path": "openssl_encrypt/plugins/steganography/formats/tiff.py",
+  "line": 396,
+  "confidence": "low",
+  "rationale": "TIFF extraction mirror of MT pixel order.",
+  "source_description": "password-derived seed",
+  "sink_description": "random.seed/shuffle"
+ },
+ {
+  "target": "openssl-encrypt",
+  "class": "insecure-random",
+  "path": "openssl_encrypt/plugins/steganography/core/utils.py",
+  "line": 89,
+  "confidence": "med",
+  "rationale": "Generic pseudorandom selection helper seeds the global Python random module (Mersenne Twister) for security-relevant pixel/sample selection; predictable and also mutates global RNG state.",
+  "source_description": "seed (derived from password)",
+  "sink_description": "random.seed(seed); random.sample"
+ },
+ {
+  "target": "kiwi-tcms",
+  "class": "auth-logic",
+  "path": "tcms/kiwi_auth/admin.py",
+  "line": 225,
+  "confidence": "low",
+  "rationale": "To let a user delete their own account, delete_view persistently adds the global auth.delete_user permission to request.user in the DB and removes it in finally. During that window (race with concurrent requests) the user holds delete_user for all accounts, allowing deletion of other users.",
+  "source_description": "authenticated user requesting deletion of own account",
+  "sink_description": "request.user.user_permissions.add(delete_user permission)"
+ },
+ {
+  "target": "kiwi-tcms",
+  "class": "idor/authz",
+  "path": "tcms/kiwi_auth/admin.py",
+  "line": 205,
+  "confidence": "low",
+  "rationale": "delete_view looks up any user by object_id and reveals superuser status (last superuser message) before any permission check.",
+  "source_description": "object_id URL parameter",
+  "sink_description": "User.objects.get(pk=object_id) and message before authorization"
+ },
+ {
+  "target": "glances",
+  "class": "command-injection",
+  "path": "glances/secure.py",
+  "line": 88,
+  "confidence": "med",
+  "rationale": "secure_popen splits the command string on '|' and '>' and runs each piece. Action commands from the config are rendered with live stats values such as process or container names. A name containing '|' or '>' adds an attacker-chosen command to the pipeline or redirects output to an arbitrary file, so a local user who controls a process name gets command execution as the Glances user.",
+  "source_description": "Action command templates in glances.conf, filled with stats fields that local users can influence (process name, container name, cmdline)",
+  "sink_description": "Popen of each '|'-separated sub-command built from the rendered string"
+ },
+ {
+  "target": "glances",
+  "class": "path-traversal",
+  "path": "glances/secure.py",
+  "line": 104,
+  "confidence": "low",
+  "rationale": "Text after '>' in the rendered command is used as a file path and opened for writing with no restriction. If any part of the command comes from stats values, an attacker can add '> /path' and overwrite any file the Glances process can write.",
+  "source_description": "Rendered action command string, which may contain stats values",
+  "sink_description": "open(stdout_redirect, 'w') with a path taken from the command string"
+ },
+ {
+  "target": "glances",
+  "class": "auth-logic",
+  "path": "glances/outputs/glances_restful_api.py",
+  "line": 104,
+  "confidence": "low",
+  "rationale": "When no password is configured, the MCP endpoint is fully open. CORS defaults to '*' and the TrustedHost check is optional, so a malicious web page could reach the local MCP and REST API through DNS rebinding or a cross-origin request and read system data (process list, cmdlines, environment).",
+  "source_description": "HTTP requests to the MCP path from any network peer or browser origin",
+  "sink_description": "Request passed to the MCP sub-app without authentication"
+ },
+ {
+  "target": "glances",
+  "class": "sql-injection",
+  "path": "glances/exports/glances_duckdb/__init__.py",
+  "line": 171,
+  "confidence": "low",
+  "rationale": "The CREATE TABLE statement joins creation_list column definitions into SQL without quoting. Column names come from stats keys, which can include names an attacker controls (container, interface or process names). A crafted name could inject SQL into the DuckDB statement. Only the table name is quoted.",
+  "source_description": "Stats field and key names that become column names",
+  "sink_description": "self.client.execute(create_query) built with an f-string"
+ },
+ {
+  "target": "glances",
+  "class": "sql-injection",
+  "path": "glances/exports/glances_timescaledb/__init__.py",
+  "line": 183,
+  "confidence": "low",
+  "rationale": "The column type part of each creation_list item is passed raw through sql.SQL with no escaping. Only the column name uses sql.Identifier. If an item contains spaces followed by SQL, that SQL is inserted verbatim into the CREATE TABLE statement.",
+  "source_description": "Items in creation_list derived from stats fields",
+  "sink_description": "sql.SQL(' '.join(item.split(' ')[1:])) in CREATE TABLE"
+ },
+ {
+  "target": "glances",
+  "class": "sql-injection",
+  "path": "glances/exports/glances_cassandra/__init__.py",
+  "line": 105,
+  "confidence": "low",
+  "rationale": "The keyspace, replication factor and table name are interpolated into CQL with f-strings and no quoting. These values come from the configuration file, so injection is possible only if someone can write the config.",
+  "source_description": "Cassandra keyspace, table and replication_factor values in glances.conf",
+  "sink_description": "session.execute of CREATE KEYSPACE and CREATE TABLE f-strings"
+ },
+ {
+  "target": "glances",
+  "class": "command-injection",
+  "path": "glances/plugins/ports/__init__.py",
+  "line": 367,
+  "confidence": "low",
+  "rationale": "The host taken from the ports config is passed to ping as a bare argument. A host value starting with '-' is read as a ping option (argument injection). shell=False prevents full shell injection.",
+  "source_description": "Ports plugin host and timeout values from the configuration",
+  "sink_description": "subprocess.check_call(['ping', ..., host])"
+ },
+ {
+  "target": "glances",
+  "class": "ssti",
+  "path": "glances/outputs/glances_stdout_fetch.py",
+  "line": 82,
+  "confidence": "low",
+  "rationale": "The fetch template file named on the command line is rendered with a non-sandboxed jinja2.Environment. Template code can reach Python internals and run code. Exploitation needs control of the template path or its contents.",
+  "source_description": "Template file path in args.fetch_template",
+  "sink_description": "jinja_env.from_string(...).render() without a SandboxedEnvironment"
+ },
+ {
+  "target": "glances",
+  "class": "ssrf",
+  "path": "glances/servers_list.py",
+  "line": 240,
+  "confidence": "low",
+  "rationale": "In browser mode, the server URIs come from autodiscovery (zeroconf) or config. A rogue host on the LAN that advertises a service makes the browser instance send GET requests to URLs the attacker chooses.",
+  "source_description": "Server addresses from zeroconf autodiscovery or config",
+  "sink_description": "requests.get(request_uri) to each discovered server"
+ },
+ {
+  "target": "glances",
+  "class": "code-eval",
+  "path": "glances/stats.py",
+  "line": 229,
+  "confidence": "low",
+  "rationale": "plugin_dir from the config or CLI is added to the front of sys.path and every subdirectory is imported as code. Line 212 saves a reference to sys.path, not a copy, so the 'restore' at line 244 does nothing and the directory stays first on sys.path, where it can shadow later imports. A writable plugin dir means code execution.",
+  "source_description": "plugin_dir from the config file or CLI",
+  "sink_description": "import_module(plugin + '.model') after sys.path.insert(0, path)"
+ },
+ {
+  "target": "glances",
+  "class": "path-traversal",
+  "path": "glances/logger.py",
+  "line": 38,
+  "confidence": "low",
+  "rationale": "As a fallback, the log file is a predictable name in the shared temp directory (glances-<user>.log). Another local user can create it first as a symlink, so logs are written to an attacker-chosen file or exposed.",
+  "source_description": "Shared /tmp directory that any local user can write",
+  "sink_description": "Logging FileHandler writing to tempdir/glances-<user>.log"
+ },
+ {
+  "target": "weblate",
+  "class": "path-traversal",
+  "path": "weblate/utils/views.py",
+  "line": 589,
+  "confidence": "med",
+  "rationale": "The translation download opens translation.filename from the VCS checkout without checking that it resolves inside the repository. A component repository containing a symlink at the translation file path (for example to settings.py or /etc/passwd) makes Weblate serve files from outside the repository to any user who can download.",
+  "source_description": "Contents of the remote VCS repository (symlinks) that a component maintainer or upstream controls",
+  "sink_description": "FileResponse(open(filename, 'rb')) for the download"
+ },
+ {
+  "target": "weblate",
+  "class": "path-traversal",
+  "path": "weblate/utils/views.py",
+  "line": 520,
+  "confidence": "med",
+  "rationale": "zip_download walks the translation directories and calls zipfile.write on every entry. zipfile.write follows symlinks, so a symlink committed to the repository adds an arbitrary server file to the ZIP returned to the user.",
+  "source_description": "Symlinks in the translation repository",
+  "sink_description": "zipfile.write(filename) following symlinks"
+ },
+ {
+  "target": "weblate",
+  "class": "ssti",
+  "path": "weblate/utils/render.py",
+  "line": 99,
+  "confidence": "low",
+  "rationale": "Project admins supply template strings (addon and commit message templates) that are rendered with the Django template engine and autoescape=False. The context includes lazy objects and model data. Safety depends entirely on RestrictedEngine. If any filter or tag stays exposed, data can leak or the template can be abused.",
+  "source_description": "User-configurable templates (commit messages, addon settings)",
+  "sink_description": "Template(template, engine=RestrictedEngine()).render(Context(..., autoescape=False))"
+ },
+ {
+  "target": "weblate",
+  "class": "open-redirect",
+  "path": "weblate/utils/ratelimit.py",
+  "line": 95,
+  "confidence": "low",
+  "rationale": "redirect(request.get_full_path()) sends the user to the raw request path. A path beginning with '//' (for example //evil.example/...) produces a scheme-relative Location header, which is an open redirect if routing accepts such paths.",
+  "source_description": "Request path and query string",
+  "sink_description": "redirect(request.get_full_path())"
+ },
+ {
+  "target": "weblate",
+  "class": "xss",
+  "path": "weblate/utils/markdown.py",
+  "line": 142,
+  "confidence": "low",
+  "rationale": "User-controlled markdown is rendered and wrapped in mark_safe. Each mention puts user.get_visible_name() (a user-controlled full name) into a markdown link title without escaping. Whether this is XSS depends on the renderer escaping attributes and raw HTML.",
+  "source_description": "Comment or markdown text and other users' display names",
+  "sink_description": "mark_safe(renderer.render(...))"
+ },
+ {
+  "target": "weblate",
+  "class": "other",
+  "path": "weblate/utils/tasks.py",
+  "line": 86,
+  "confidence": "low",
+  "rationale": "The settings backup writes the whole process environment (os.environ), including secrets such as database passwords and API tokens, to environment.yml in the backups directory. Those secrets are then exposed to anyone with access to the backup repository.",
+  "source_description": "Process environment variables containing secrets",
+  "sink_description": "yaml.dump(dict(os.environ)) to data_dir/backups/environment.yml"
+ },
+ {
+  "target": "dynaconf",
+  "class": "ssti",
+  "path": "dynaconf/utils/parse_conf.py",
+  "line": 219,
+  "confidence": "med",
+  "rationale": "Values marked @jinja are rendered with a module-level jinja2 Environment that is not sandboxed. If an attacker can set a setting value, for example through an environment variable (DYNACONF_*), a settings file or a remote loader, the template can reach Python objects and run arbitrary code when the setting is read.",
+  "source_description": "Setting values with the '@jinja' prefix from env vars, files or external loaders",
+  "sink_description": "jinja_env.from_string(value).render(**context)"
+ },
+ {
+  "target": "dynaconf",
+  "class": "path-traversal",
+  "path": "dynaconf/utils/inspect.py",
+  "line": 188,
+  "confidence": "low",
+  "rationale": "inspect_settings writes the full settings report, which may contain secrets, to any to_file path with no validation. If to_file comes from CLI or user input, files can be overwritten and secret values written to a chosen location.",
+  "source_description": "to_file argument (CLI --output)",
+  "sink_description": "open(to_file, 'w') and a dump of all settings"
+ },
+ {
+  "target": "pyjwt",
+  "class": "ssrf",
+  "path": "jwt/jwks_client.py",
+  "line": 130,
+  "confidence": "low",
+  "rationale": "urllib Request is built from self.uri without a scheme allowlist. If an application builds the JWKS URI from untrusted token data (for example the jku or iss claim), this fetches arbitrary internal URLs, including file:// URLs. Redirects are blocked.",
+  "source_description": "JWKS URI supplied by the application, possibly derived from token claims",
+  "sink_description": "opener.open(Request(url=self.uri))"
+ },
+ {
+  "target": "geopandas",
+  "class": "sql-injection",
+  "path": "geopandas/io/sql.py",
+  "line": 434,
+  "confidence": "high",
+  "rationale": "In _write_postgis with if_exists='append', the table name, schema and geometry column name are interpolated directly into a SQL string via f-string inside text() and executed. A table/schema/column name containing a single quote breaks out of the string literal and allows arbitrary SQL (e.g. name=\"x'); DROP TABLE y; --\"). Should use bound parameters.",
+  "source_description": "name, schema arguments of GeoDataFrame.to_postgis and the geometry column name (gdf.geometry.name), which may come from user-supplied data/config.",
+  "sink_description": "connection.execute(text(f\"SELECT Find_SRID('{schema_name}', '{name}', '{geom_name}');\"))"
+ },
+ {
+  "target": "geopandas",
+  "class": "sql-injection",
+  "path": "geopandas/io/sql.py",
+  "line": 461,
+  "confidence": "low",
+  "rationale": "SRID is interpolated into a SQL query string with an f-string. srid is normally derived from the CRS (integer), but the CRS can come from file metadata; if a non-integer value reaches here it is concatenated into SQL. Should be parameterized.",
+  "source_description": "srid derived from the GeoDataFrame CRS / database results.",
+  "sink_description": "pd.read_sql(f\"SELECT srid, auth_name FROM spatial_ref_sys WHERE srid = {srid}\", con)"
+ },
+ {
+  "target": "geopandas",
+  "class": "ssrf",
+  "path": "geopandas/io/file.py",
+  "line": 312,
+  "confidence": "low",
+  "rationale": "read_file fetches any URL it is given via urllib.request.urlopen without scheme/host restrictions (urllib also supports file:// and ftp://). If an application passes a user-controlled filename to read_file, this allows server-side requests to internal hosts.",
+  "source_description": "filename argument to geopandas.read_file.",
+  "sink_description": "urllib.request.urlopen(filename) and Request(filename, ...) at lines 300-313."
+ },
+ {
+  "target": "mem0",
+  "class": "sql-injection",
+  "path": "mem0/vector_stores/databricks.py",
+  "line": 497,
+  "confidence": "high",
+  "rationale": "delete() builds a SQL DELETE statement by interpolating vector_id inside single quotes with an f-string and executes it on the Databricks warehouse. vector_id originates from memory IDs passed by API callers (e.g. delete memory endpoint), so a quote in the id allows SQL injection.",
+  "source_description": "vector_id passed to Memory.delete / vector store delete (API caller controlled).",
+  "sink_description": "execute_statement(statement=f\"DELETE FROM ... WHERE memory_id = '{vector_id}'\")"
+ },
+ {
+  "target": "mem0",
+  "class": "sql-injection",
+  "path": "mem0/vector_stores/databricks.py",
+  "line": 538,
+  "confidence": "high",
+  "rationale": "update() concatenates payload keys and values into an UPDATE statement as {key} = '{value}' and vector_id into the WHERE clause without escaping. Payload contents (memory text, metadata, user_id etc.) are user/LLM controlled, so quotes allow SQL injection against the Delta table.",
+  "source_description": "payload dict keys/values (memory data, metadata) and vector_id from update calls.",
+  "sink_description": "update_sql executed via client.statement_execution.execute_statement at line 548."
+ },
+ {
+  "target": "mem0",
+  "class": "sql-injection",
+  "path": "mem0/vector_stores/databricks.py",
+  "line": 407,
+  "confidence": "low",
+  "rationale": "insert() builds a multi-row INSERT by string formatting values with _format_sql_value; any weakness in that custom escaping lets memory payload content inject SQL. Raw string-built SQL with user-derived payload data.",
+  "source_description": "payloads (memory text and metadata) and ids passed to insert.",
+  "sink_description": "INSERT statement string executed via execute_statement at line 411."
+ },
+ {
+  "target": "mem0",
+  "class": "deserialization",
+  "path": "mem0/vector_stores/faiss.py",
+  "line": 94,
+  "confidence": "med",
+  "rationale": "FAISS docstore is loaded with pickle.load from a file under a configurable path (default /tmp/faiss). Anyone who can write the .pkl file (e.g. shared /tmp default) gets arbitrary code execution when mem0 loads the store.",
+  "source_description": "docstore .pkl file at {path}/{collection_name}.pkl; default path under world-writable /tmp.",
+  "sink_description": "pickle.load(f)"
+ },
+ {
+  "target": "mem0",
+  "class": "path-traversal",
+  "path": "mem0/vector_stores/faiss.py",
+  "line": 110,
+  "confidence": "low",
+  "rationale": "collection_name is joined into file paths without sanitization; a collection name with ../ writes/deletes files outside the store directory (see also os.remove at 409-411).",
+  "source_description": "collection_name from configuration.",
+  "sink_description": "f\"{self.path}/{self.collection_name}.pkl\" written with open(...,'wb') and removed in delete_col."
+ },
+ {
+  "target": "mem0",
+  "class": "sql-injection",
+  "path": "mem0/vector_stores/cassandra.py",
+  "line": 381,
+  "confidence": "low",
+  "rationale": "keyspace is interpolated into a CQL string literal; also keyspace/collection_name and limit are interpolated into many CQL statements (e.g. LIMIT {limit} at line 446). If any is attacker-influenced, CQL injection results.",
+  "source_description": "keyspace/collection_name config, limit argument of list().",
+  "sink_description": "session.execute(query) with f-string CQL."
+ },
+ {
+  "target": "mem0",
+  "class": "sql-injection",
+  "path": "mem0/vector_stores/cassandra.py",
+  "line": 446,
+  "confidence": "low",
+  "rationale": "limit is interpolated directly into CQL in list(); if limit comes from an API request parameter without int validation, CQL injection is possible.",
+  "source_description": "limit argument of list() (API-controlled in server deployments).",
+  "sink_description": "self.session.execute(query) at line 448."
+ },
+ {
+  "target": "mem0",
+  "class": "sql-injection",
+  "path": "mem0/vector_stores/pgvector.py",
+  "line": 341,
+  "confidence": "low",
+  "rationale": "collection_name is interpolated both as identifier and inside a string literal in col_info; table names are not quoted/validated anywhere in pgvector store, enabling SQL injection if collection name is user controlled.",
+  "source_description": "collection_name from config.",
+  "sink_description": "cur.execute(f-string SQL) in col_info and other methods."
+ },
+ {
+  "target": "mem0",
+  "class": "sql-injection",
+  "path": "mem0/vector_stores/azure_mysql.py",
+  "line": 182,
+  "confidence": "low",
+  "rationale": "Table name inserted into backtick-quoted identifier via f-string without escaping backticks; a name containing a backtick breaks out.",
+  "source_description": "name argument / collection_name.",
+  "sink_description": "cur.execute(f\"CREATE TABLE IF NOT EXISTS `{table_name}` ...\")"
+ },
+ {
+  "target": "slippers",
+  "class": "xss",
+  "path": "slippers/templatetags/slippers.py",
+  "line": 134,
+  "confidence": "low",
+  "rationale": "On prop type errors, render_error_html output (which includes attribute values/tag names) is concatenated with mark_safe output and returned unescaped; if error HTML embeds attribute values without escaping, user data rendered as component props yields XSS.",
+  "source_description": "component attribute values resolved from template context (may contain user data).",
+  "sink_description": "output_template_section + render_error_html(...) returned as safe HTML."
+ },
+ {
+  "target": "slippers",
+  "class": "xss",
+  "path": "slippers/templatetags/slippers.py",
+  "line": 127,
+  "confidence": "low",
+  "rationale": "Rendered component output is wrapped in mark_safe; if the parent context has autoescape off or children contain unescaped content, user data is emitted as raw HTML.",
+  "source_description": "attributes and children from template context.",
+  "sink_description": "mark_safe(extract_template_parts(raw_output)[1])"
+ },
+ {
+  "target": "transformers",
+  "class": "deserialization",
+  "path": "src/transformers/trainer.py",
+  "line": 3059,
+  "confidence": "high",
+  "rationale": "_load_rng_state calls torch.load(rng_file) without weights_only=True, unlike every other torch.load in the trainer. On torch versions where weights_only defaults to False (<2.6), loading a malicious rng_state.pth from a downloaded/shared checkpoint directory executes arbitrary pickle code. safe_globals() does not force weights_only.",
+  "source_description": "resume_from_checkpoint directory (user-supplied or downloaded checkpoint) containing rng_state.pth / rng_state_<rank>.pth",
+  "sink_description": "torch.load(rng_file) full pickle unpickling"
+ },
+ {
+  "target": "transformers",
+  "class": "deserialization",
+  "path": "src/transformers/trainer.py",
+  "line": 2851,
+  "confidence": "low",
+  "rationale": "Sharded checkpoint loading from an arbitrary resume_from_checkpoint path delegates to load_sharded_checkpoint; if it uses torch.load on .bin shards without weights_only, a malicious checkpoint could execute code.",
+  "source_description": "resume_from_checkpoint directory with weights index/shards",
+  "sink_description": "load_sharded_checkpoint loading shard files"
+ },
+ {
+  "target": "pysaml2",
+  "class": "other",
+  "path": "src/saml2/userinfo/ldapinfo.py",
+  "line": 25,
+  "confidence": "med",
+  "rationale": "LDAP filter built with string formatting filter_pattern % userid without escaping LDAP special characters; a userid containing *, (, ), \\ can alter the filter (LDAP injection) and retrieve other users' attributes.",
+  "source_description": "userid (subject identifier from authentication/request)",
+  "sink_description": "self.ld.search_s with unescaped filter (line 34)"
+ },
+ {
+  "target": "pysaml2",
+  "class": "ssrf",
+  "path": "src/saml2/mdstore.py",
+  "line": 814,
+  "confidence": "low",
+  "rationale": "MDQ lookup builds URL from entity id (issuer of an incoming SAML message) via entity_transform; if transform is identity, the attacker-controlled entity id is injected into the URL path, enabling requests to arbitrary paths on the MDQ server.",
+  "source_description": "entity id from incoming SAML message used as metadata key",
+  "sink_description": "requests.get(mdx_url)"
+ },
+ {
+  "target": "pysaml2",
+  "class": "ssrf",
+  "path": "src/saml2/entity.py",
+  "line": 147,
+  "confidence": "low",
+  "rationale": "cert_file/key_file/ca_certs that start with 'http' are fetched over the network without TLS pinning and written to temp files used as trust anchors; config-controlled, but key/CA material fetched remotely (http allowed) can be tampered with.",
+  "source_description": "configuration values cert_file, key_file, ca_certs",
+  "sink_description": "requests.request('GET', _val) and using result as cert/CA"
+ },
+ {
+  "target": "pysaml2",
+  "class": "path-traversal",
+  "path": "src/saml2/cert.py",
+  "line": 112,
+  "confidence": "low",
+  "rationale": "Filenames derived from cert_info['cn'] without sanitization; cn containing ../ removes and writes arbitrary .crt/.key files; also removes files relative to cwd rather than cert_dir.",
+  "source_description": "cert_info['cn'] passed by caller",
+  "sink_description": "remove(cert_file) / open(c_f,'wt')"
+ },
+ {
+  "target": "pysaml2",
+  "class": "other",
+  "path": "src/saml2/sigver.py",
+  "line": 872,
+  "confidence": "low",
+  "rationale": "Assertion encryption defaults to des-192 (3DES) session key, a weak/deprecated cipher for SAML encryption.",
+  "source_description": "default key_type parameter",
+  "sink_description": "xmlsec encrypt --session-key des-192"
+ },
+ {
+  "target": "pysaml2",
+  "class": "other",
+  "path": "src/saml2/eptid.py",
+  "line": 22,
+  "confidence": "low",
+  "rationale": "ePTID pseudonymous identifiers computed as MD5(args||sp||secret) instead of HMAC; MD5 is weak and the construction is ad hoc.",
+  "source_description": "idp/sp identifiers and user args",
+  "sink_description": "hashlib.md5 identifier derivation"
+ },
+ {
+  "target": "web2py",
+  "class": "insecure-random",
+  "path": "gluon/tools.py",
+  "line": 3131,
+  "confidence": "med",
+  "rationale": "Two-factor authentication code generated with random.randint (Mersenne Twister, non-cryptographic); predictable outputs weaken 2FA.",
+  "source_description": "login flow generating 2FA code",
+  "sink_description": "random.randint(100000, 999999) stored as session.auth_two_factor"
+ },
+ {
+  "target": "web2py",
+  "class": "insecure-random",
+  "path": "gluon/tools.py",
+  "line": 3654,
+  "confidence": "med",
+  "rationale": "random_password uses the non-cryptographic random module (choice/sample) to generate user passwords, making them predictable.",
+  "source_description": "password reset/registration generating passwords",
+  "sink_description": "random.choice / random.sample"
+ },
+ {
+  "target": "web2py",
+  "class": "deserialization",
+  "path": "gluon/tools.py",
+  "line": 4423,
+  "confidence": "low",
+  "rationale": "pickle.loads of auth.impersonator from session; if sessions are stored client-side (cookie sessions) or session storage is tamperable, unpickling attacker data yields RCE.",
+  "source_description": "session.auth.impersonator value",
+  "sink_description": "pickle.loads(auth.impersonator)"
+ },
+ {
+  "target": "web2py",
+  "class": "ssrf",
+  "path": "gluon/tools.py",
+  "line": 5367,
+  "confidence": "low",
+  "rationale": "fetch() opens arbitrary URLs (incl. file:// via urllib) without validation; if application passes user-supplied URLs, it enables SSRF/local file read.",
+  "source_description": "url argument to fetch()",
+  "sink_description": "urlopen(urllib2.Request(url))"
+ },
+ {
+  "target": "web2py",
+  "class": "path-traversal",
+  "path": "gluon/tools.py",
+  "line": 6448,
+  "confidence": "low",
+  "rationale": "Expose joins raw request args (raw_args split on '/') onto base; relies on in_base check after os.path.exists, which leaks file existence (404 vs 401) for arbitrary paths and may be bypassable depending on in_base implementation.",
+  "source_description": "request.raw_args / request.args",
+  "sink_description": "os.path.join(self.base, *self.args) then open(filename)"
+ },
+ {
+  "target": "cai",
+  "class": "ssrf",
+  "path": "src/cai/tools/reconnaissance/shodan.py",
+  "line": 152,
+  "confidence": "low",
+  "rationale": "ip parameter (LLM/tool-controlled) is interpolated unencoded into the URL path, allowing path/query manipulation against api.shodan.io (e.g. '../', '?', '#') while sending the API key.",
+  "source_description": "ip argument of shodan_host_info function tool",
+  "sink_description": "requests.get(f'https://api.shodan.io/shodan/host/{ip}')"
+ },
+ {
+  "target": "lmdeploy",
+  "class": "deserialization",
+  "path": "lmdeploy/pytorch/disagg/conn/engine_conn.py",
+  "line": 79,
+  "confidence": "high",
+  "rationale": "recv_pyobj() unpickles data received over a ZMQ socket from a remote engine without authentication; any peer able to connect to the socket can send a malicious pickle and achieve RCE.",
+  "source_description": "network messages on p2p ZMQ socket",
+  "sink_description": "zmq recv_pyobj (pickle.loads)"
+ },
+ {
+  "target": "lmdeploy",
+  "class": "ssrf",
+  "path": "lmdeploy/pytorch/disagg/conn/proxy_conn.py",
+  "line": 277,
+  "confidence": "low",
+  "rationale": "Proxy POSTs to server_endpoint values that may originate from registration requests; unvalidated endpoints allow SSRF to internal hosts.",
+  "source_description": "server_endpoint from registered nodes/requests",
+  "sink_description": "requests.post(get_server_api(server_endpoint, ...))"
+ },
+ {
+  "target": "diffusers",
+  "class": "code-eval",
+  "path": "src/diffusers/utils/dynamic_modules_utils.py",
+  "line": 210,
+  "confidence": "med",
+  "rationale": "get_class_in_module executes a Python module that was copied from a Hub repo / community pipeline mirror (get_cached_module_file). No trust_remote_code gate is visible in this code path; loading a pipeline whose custom_pipeline/repo points at attacker-controlled code results in arbitrary code execution on import.",
+  "source_description": "custom pipeline name / repo id and module file downloaded via hf_hub_download from a remote repo",
+  "sink_description": "module_spec.loader.exec_module(module) executes the downloaded module"
+ },
+ {
+  "target": "diffusers",
+  "class": "path-traversal",
+  "path": "src/diffusers/utils/dynamic_modules_utils.py",
+  "line": 394,
+  "confidence": "med",
+  "rationale": "Relative import names are extracted by regex (`from\\s+\\.(\\S+)\\s+import`) from the untrusted module file and then used unsanitized both as a source path (os.path.join with the model dir) and as a destination under submodule_path. A name like '/../../x' or containing '..' path pieces yields reads/writes outside the cache dir (os.path.join with an absolute component discards the base). Allows arbitrary file copy/overwrite (e.g. dropping .py files that later get imported).",
+  "source_description": "contents of the remote/local custom pipeline .py file parsed by get_relative_imports/check_imports",
+  "sink_description": "shutil.copyfile(source_path, submodule_path / module_needed) with attacker-influenced path components"
+ },
+ {
+  "target": "diffusers",
+  "class": "path-traversal",
+  "path": "src/diffusers/utils/dynamic_modules_utils.py",
+  "line": 411,
+  "confidence": "low",
+  "rationale": "module_file (user / config supplied) is joined into the HF modules cache path without normalization; '../' segments let the downloaded module be written outside the commit-hash directory of the dynamic modules cache, which is on sys.path.",
+  "source_description": "module_file argument / relative imports from remote module",
+  "sink_description": "shutil.copyfile(resolved_module_file, submodule_path / module_file)"
+ },
+ {
+  "target": "diffusers",
+  "class": "code-eval",
+  "path": "src/diffusers/utils/dynamic_modules_utils.py",
+  "line": 148,
+  "confidence": "low",
+  "rationale": "check_imports imports every top-level module name found in the untrusted module file before any trust decision, so the file can trigger import of arbitrary installed modules (side effects on import, or modules placed on sys.path such as the HF modules cache).",
+  "source_description": "import statements in downloaded custom pipeline file",
+  "sink_description": "importlib.import_module(imp)"
+ },
+ {
+  "target": "diffusers",
+  "class": "path-traversal",
+  "path": "src/diffusers/utils/hub_utils.py",
+  "line": 402,
+  "confidence": "low",
+  "rationale": "Shard filenames come from the checkpoint index JSON weight_map (part of the untrusted model repo) and are joined to the model directory without rejecting absolute paths or '..'. A malicious index can point loads at arbitrary local files (e.g. pickle .bin outside the repo).",
+  "source_description": "index['weight_map'] values from model index JSON",
+  "sink_description": "os.path.join(shards_path, f) used as shard file paths to be loaded"
+ },
+ {
+  "target": "diffusers",
+  "class": "path-traversal",
+  "path": "src/diffusers/utils/hub_utils.py",
+  "line": 460,
+  "confidence": "low",
+  "rationale": "Same as local case for hub snapshots: weight_map entries joined to cached_folder without validation; '../' entries escape the snapshot dir.",
+  "source_description": "weight_map entries in downloaded index JSON",
+  "sink_description": "os.path.join(cached_folder, f)"
+ },
+ {
+  "target": "diffusers",
+  "class": "ssrf",
+  "path": "src/diffusers/utils/loading_utils.py",
+  "line": 85,
+  "confidence": "low",
+  "rationale": "load_video fetches any http(s) URL supplied by caller without host restriction; in server deployments exposing this, it enables SSRF to internal hosts. load_image has the same pattern.",
+  "source_description": "video URL string argument",
+  "sink_description": "requests.get(video, stream=True)"
+ },
+ {
+  "target": "diffusers",
+  "class": "ssrf",
+  "path": "src/diffusers/utils/loading_utils.py",
+  "line": 33,
+  "confidence": "low",
+  "rationale": "load_image fetches arbitrary http(s) URLs with requests and opens them with PIL; no allowlist.",
+  "source_description": "image URL string argument",
+  "sink_description": "requests.get(image, stream=True) / PIL.Image.open"
+ },
+ {
+  "target": "diffusers",
+  "class": "ssrf",
+  "path": "src/diffusers/utils/remote_utils.py",
+  "line": 326,
+  "confidence": "low",
+  "rationale": "remote_decode posts tensor data to a caller-supplied endpoint with no validation of scheme/host.",
+  "source_description": "endpoint argument",
+  "sink_description": "requests.post(endpoint, **kwargs)"
+ },
+ {
+  "target": "diffusers",
+  "class": "deserialization",
+  "path": "src/diffusers/utils/testing_utils.py",
+  "line": 711,
+  "confidence": "low",
+  "rationale": "load_pt downloads a file from an arbitrary URL and torch.load's it; weights_only is a parameter that callers may set False/None, enabling pickle RCE from remote content.",
+  "source_description": "url argument fetched over HTTP",
+  "sink_description": "torch.load(BytesIO(response.content), weights_only=...)"
+ },
+ {
+  "target": "mcp-atlassian",
+  "class": "path-traversal",
+  "path": "src/mcp_atlassian/servers/confluence.py",
+  "line": 153,
+  "confidence": "high",
+  "rationale": "create_page/update_page MCP tools accept content_file and _resolve_page_content reads any path (expanduser, no validate_safe_path/allowlist) and publishes it as a Confluence page. Unlike attachment download paths, no traversal guard is applied, so a prompt-injected LLM client can exfiltrate ~/.ssh keys, .env, etc. to Confluence.",
+  "source_description": "content_file parameter of create_page / update_page MCP tools",
+  "sink_description": "Path(content_file).expanduser().read_text() sent as page body"
+ },
+ {
+  "target": "mcp-atlassian",
+  "class": "path-traversal",
+  "path": "src/mcp_atlassian/jira/attachments.py",
+  "line": 386,
+  "confidence": "med",
+  "rationale": "upload_attachment opens and uploads any file_path; unlike download paths it does not call validate_safe_path, allowing arbitrary local file read/exfiltration to a Jira issue via the MCP tool.",
+  "source_description": "file_path supplied by MCP tool caller",
+  "sink_description": "open(file_path) and jira.add_attachment(filename=file_path)"
+ },
+ {
+  "target": "mcp-atlassian",
+  "class": "path-traversal",
+  "path": "src/mcp_atlassian/confluence/attachments.py",
+  "line": 638,
+  "confidence": "low",
+  "rationale": "Direct upload opens a caller-provided file_path with no visible safe-path validation, enabling local file exfiltration to Confluence attachments.",
+  "source_description": "file_path from upload attachment tool",
+  "sink_description": "open(file_path, 'rb') then upload"
+ },
+ {
+  "target": "mcp-atlassian",
+  "class": "ssrf",
+  "path": "src/mcp_atlassian/jira/attachments.py",
+  "line": 51,
+  "confidence": "low",
+  "rationale": "Attachment URL taken from API response/caller is fetched with the authenticated Jira session without checking it is on the configured Jira host, potentially leaking credentials to another host or reaching internal services.",
+  "source_description": "attachment.url from issue data or tool argument",
+  "sink_description": "self.jira._session.get(url, stream=True)"
+ },
+ {
+  "target": "mcp-atlassian",
+  "class": "ssrf",
+  "path": "src/mcp_atlassian/jira/forms_api.py",
+  "line": 139,
+  "confidence": "low",
+  "rationale": "issue_key and form_id are interpolated unencoded into the Forms API URL path; values containing '../' or '?' can redirect the authenticated request (with Basic/PAT credentials) to other API endpoints under api.atlassian.com.",
+  "source_description": "issue_key/form_id MCP tool parameters",
+  "sink_description": "requests.request(method, url=f'.../{cloud_id}/issue/{issue_key}/form/{form_id}', auth=...)"
+ },
+ {
+  "target": "pyod",
+  "class": "deserialization",
+  "path": "pyod/utils/persistence.py",
+  "line": 215,
+  "confidence": "med",
+  "rationale": "load() calls joblib.load (pickle) on the provided path; loading an untrusted model artifact yields arbitrary code execution. No integrity/signature verification of the envelope.",
+  "source_description": "path to model artifact file",
+  "sink_description": "joblib.load(path)"
+ },
+ {
+  "target": "pyod",
+  "class": "deserialization",
+  "path": "pyod/utils/persistence.py",
+  "line": 489,
+  "confidence": "low",
+  "rationale": "compat fallback path re-unpickles the same untrusted file with a custom unpickler (and legacy load_compatibility) without restricting globals.",
+  "source_description": "model artifact path",
+  "sink_description": "unpickler.load() / load_compatibility(file_handle)"
+ },
+ {
+  "target": "pyod",
+  "class": "code-eval",
+  "path": "pyod/utils/_detector_factory.py",
+  "line": 84,
+  "confidence": "low",
+  "rationale": "class_path from the knowledge base is imported and instantiated with plan params; if the KB or plan can be influenced, arbitrary module import and callable invocation with attacker kwargs is possible.",
+  "source_description": "algo['class_path'] from knowledge base JSON, plan['params']",
+  "sink_description": "importlib.import_module(module_path); cls(**params)"
+ },
+ {
+  "target": "webob",
+  "class": "path-traversal",
+  "path": "src/webob/static.py",
+  "line": 140,
+  "confidence": "med",
+  "rationale": "DirectoryApp checks os.path.isdir(path) and serves the index page BEFORE the path.startswith(self.path) containment check, so a request with '../' in path_info resolving to a directory outside the root serves that directory's index file.",
+  "source_description": "req.path_info from HTTP request",
+  "sink_description": "self.index(req, path) -> make_fileapp(index_path) outside root"
+ },
+ {
+  "target": "webob",
+  "class": "path-traversal",
+  "path": "src/webob/static.py",
+  "line": 150,
+  "confidence": "med",
+  "rationale": "Containment check uses plain string prefix path.startswith(self.path) without a trailing separator, so sibling directories sharing the prefix (e.g. /srv/static vs /srv/static-private) are reachable via '../static-private/file'.",
+  "source_description": "req.path_info",
+  "sink_description": "make_fileapp(path) for path outside intended root"
+ }
+]
