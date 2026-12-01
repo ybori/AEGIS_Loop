@@ -94,6 +94,61 @@ def _repro_reasons(vin: VerificationInput) -> tuple[list[VerificationReason], bo
 
 
 @dataclass(frozen=True)
+class ActiveFixInput:
+    """能動検査（動的）での修正の再検証入力（AL-037 / ADR-020, ADR-024）。
+
+    固定検査器が同じ ProbeSpec を、修正前（baseline）と修正後（candidate）の隔離対象に対して
+    再生した結果。確認済み所見のキー集合（path/param/class）で比較する。
+    """
+
+    target_key: tuple[str, str, str]
+    baseline_confirmed: frozenset[tuple[str, str, str]]
+    candidate_confirmed: frozenset[tuple[str, str, str]]
+    probe_manifest_digest_baseline: str
+    probe_manifest_digest_candidate: str
+    patch_approved: bool
+
+
+def verify_active_fix(vin: ActiveFixInput) -> Verdict:
+    """能動検査で「悪用が成立しなくなった」ことの判定。PASS は全条件を満たすときだけ。
+
+    再現テスト（ADR-020 §3）と同じ意味づけ: 修正前に悪用が再現し修正後は再現せず、同じ
+    プローブを再生し、新たな悪用成立が無く、差分が承認済み。能動検査の確認は固定オラクルが
+    「実際に成立した」ものだけなので、ここも固定ツールの再生結果だけで判断する（AI 出力は不使用）。
+    """
+
+    reasons: list[VerificationReason] = []
+    if not vin.patch_approved:
+        reasons.append(VerificationReason.PATCH_NOT_APPROVED)
+    # 同じプローブを再生していなければ比較にならない（検査を弱めていないことの担保）。
+    if (
+        not vin.probe_manifest_digest_baseline
+        or vin.probe_manifest_digest_baseline != vin.probe_manifest_digest_candidate
+    ):
+        reasons.append(VerificationReason.REPRO_MANIFEST_MISMATCH)
+    # 修正前に対象の悪用が成立していなければ「直った」とは言えない（不明扱い）。
+    if vin.target_key not in vin.baseline_confirmed:
+        reasons.append(VerificationReason.REPRO_DOES_NOT_REPRODUCE)
+    # 修正後も対象の悪用が成立するなら直っていない（確定的な不合格）。
+    if vin.target_key in vin.candidate_confirmed:
+        reasons.append(VerificationReason.REPRO_STILL_FAILS)
+    # 修正後に、修正前に無かった新たな悪用成立があれば不可（穴のすり替え防止）。
+    new_confirmed = vin.candidate_confirmed - vin.baseline_confirmed - {vin.target_key}
+    if new_confirmed:
+        reasons.append(VerificationReason.NEW_FINDINGS)
+
+    if reasons:
+        indeterminate = {
+            VerificationReason.REPRO_MANIFEST_MISMATCH,
+            VerificationReason.REPRO_DOES_NOT_REPRODUCE,
+        }
+        definite = [r for r in reasons if r not in indeterminate]
+        result = VerificationResult.FAIL if definite else VerificationResult.UNKNOWN
+        return Verdict(result=result, reasons=tuple(dict.fromkeys(reasons)))
+    return Verdict(result=VerificationResult.PASS, reasons=(VerificationReason.OK,))
+
+
+@dataclass(frozen=True)
 class Verdict:
     result: VerificationResult
     reasons: tuple[VerificationReason, ...]

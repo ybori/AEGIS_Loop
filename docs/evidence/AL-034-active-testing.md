@@ -69,3 +69,13 @@ uv run pytest tests/unit/test_active_plan.py tests/unit/test_boundary_check.py t
 検証ループを経る方針は不変。実測（`tests/integration/test_active_worker_e2e.py`）: 合成アプリで
 総当たりが確認済み 5 件を SARIF 化し取り込み往復、安全双子は確認済みにならない。AI 計画は送信を
 35→2 に絞り同じ確認済み集合。別キー保持中の対象はリースで開始しない（CAMPAIGN_LEASE_HELD）。
+
+## 追記: 能動検査での修正の再検証（ADR-020 を動的に拡張）
+`core.verification.verify_active_fix`（純粋）と `adapters.active_reverify.reverify_active_fix` を追加。
+同じ ProbeSpec 群を修正前・修正後の隔離対象に固定検査器で再生し、確認済み所見の集合を比較する。
+PASS は次を全て満たすときだけ: 差分が承認済み・同じプローブを再生（ダイジェスト一致）・修正前に対象の
+悪用が成立・修正後は成立しない・新たな悪用成立が無い（穴のすり替え防止）。ADR-020 §3 の再現テストと
+同じ意味づけで、判定は固定ツールの再生結果だけに依る（AI 出力は使わない）。実測
+（`tests/integration/test_active_reverify.py`、`tests/unit/test_verify_active_fix.py`）: 脆弱なままなら
+REPRO_STILL_FAILS で FAIL、安全な双子に差し替えると PASS、まだ悪用できないものは
+REPRO_DOES_NOT_REPRODUCE で UNKNOWN、新たな悪用が増えれば NEW_FINDINGS で FAIL。
