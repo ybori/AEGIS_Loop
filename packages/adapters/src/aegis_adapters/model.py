@@ -27,13 +27,18 @@ class ModelInput:
     rule_id: str
 
     def redacted(self) -> ModelInput:
-        """送信前に全フィールドを再マスクする（多重防御）。"""
+        """送信前に全フィールドを再マスクする（多重防御）。
+
+        AL-059: ルール ID と相対パスも含め、文字列の項目はすべて同じマスク（redact_text）を通す。
+        プレビュー・承認ダイジェスト・送信本文はどれもこの戻り値から作るため、人が承認した内容と
+        実際に送る内容は一致する。
+        """
 
         return ModelInput(
             finding_summary=redact_text(self.finding_summary),
             code_excerpt=redact_text(self.code_excerpt),
-            relative_path=self.relative_path,
-            rule_id=self.rule_id,
+            relative_path=redact_text(self.relative_path),
+            rule_id=redact_text(self.rule_id),
         )
 
     def preview(self) -> str:

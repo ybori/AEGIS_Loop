@@ -445,7 +445,7 @@ def parse_proposal_text(text: str, usage: ModelUsage) -> ModelProposal:
 def usage_from(
     config: ModelConfig, model_input: ModelInput, in_tok: object, out_tok: object
 ) -> ModelUsage:
-    """応答の使用量（あれば）から ModelUsage を作る。無ければ保守的な見積もりを使う。"""
+    """応答の使用量と保守的な見積もりの大きい方で ModelUsage を作る（AL-059）。"""
 
     return usage_from_estimate(config, estimate_input_tokens(model_input), in_tok, out_tok)
 
@@ -453,13 +453,21 @@ def usage_from(
 def usage_from_estimate(
     config: ModelConfig, estimated_input_tokens: int, in_tok: object, out_tok: object
 ) -> ModelUsage:
-    """usage_from の汎用版（入力の概算トークン数を直接渡す。AL-049 の監査レビューでも使う）。"""
+    """usage_from の汎用版（入力の概算トークン数を直接渡す。AL-049 の監査レビューでも使う）。
+
+    AL-059: 提供元が報告する使用量は信用しない。入力・出力それぞれ「手元の見積もり」と
+    「報告値」の大きい方で計上する（0 や過少な報告で予算が減らない状態を作らない）。
+    入力の見積もりは文字数からの概算（estimate_tokens）、出力の見積もりは要求した出力上限
+    （max_output_tokens。送信前の予算判定と同じ値）。報告値が不正・欠落なら見積もりだけで計上する。
+    """
 
     def _ok(v: object) -> bool:
         return isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 10_000_000
 
-    i = in_tok if isinstance(in_tok, int) and _ok(in_tok) else estimated_input_tokens
-    o = out_tok if isinstance(out_tok, int) and _ok(out_tok) else config.max_output_tokens
+    reported_in = in_tok if isinstance(in_tok, int) and _ok(in_tok) else 0
+    reported_out = out_tok if isinstance(out_tok, int) and _ok(out_tok) else 0
+    i = max(estimated_input_tokens, reported_in)
+    o = max(config.max_output_tokens, reported_out)
     return ModelUsage(
         provider=config.provider,
         model=config.model,
