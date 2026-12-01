@@ -1,0 +1,202 @@
+"""外部の検出結果（SARIF 2.1.0）の取り込み API（AL-044 / ADR-020 §2）。
+
+`POST /api/v1/projects/{id}/imports/sarif`。認証・CSRF・オリジン検査（共通）を通ったあとで
+だけ本文を読む。本文は 10 MB・JSON の入れ子 64 段までで、上限は復号前に確認する。
+可否は検査の開始（START_STATIC_SCAN）と同じ既定拒否の判定に、プロジェクトが有効であること・
+登録したパスがすり替えられていないこと（TOCTOU）を加えて行う。
+"""
+
+from __future__ import annotations
+
+import json
+import uuid
+from pathlib import Path
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from aegis_adapters.sarif import SarifError, parse_sarif
+from aegis_core.safety import Operation, SafetyContext, evaluate
+from aegis_core.states import AuditOutcome, ProjectStatus
+
+from ..boundaries import current_boundaries
+from ..db.audit import record_audit
+from ..db.models import Project
+from ..deps import DB, CurrentSession, Now
+from ..errors import ApiError
+from ..gitsafe import GitError, resolve_commit
+from ..imports import (
+    MAX_BODY_BYTES,
+    AlreadyImported,
+    document_digest,
+    json_depth_exceeds,
+    record_import,
+    tree_paths,
+)
+from ..policy import latest_policy, to_snapshot
+from ..registration import registered_root_intact
+from .runs import RunOut
+
+router = APIRouter(prefix="/api/v1", tags=["imports"])
+
+
+class SarifImportIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    commit_sha: str = Field(pattern=r"^[0-9a-f]{40}$")
+    source_name: str = Field(pattern=r"^[A-Za-z0-9._-]{1,64}$")
+    sarif: dict[str, Any]
+
+
+class ImportCountsOut(BaseModel):
+    total_results: int
+    imported: int
+    dropped_unknown_path: int
+    dropped_invalid: int
+    skipped_non_failure: int
+    merged_duplicates: int
+    summarized_fixed: int
+
+
+class SarifImportOut(BaseModel):
+    run: RunOut
+    counts: ImportCountsOut
+
+
+async def _limited_body(request: Request, session: CurrentSession) -> bytes:
+    """認証・CSRF の確認後に、上限付きで本文を読む。"""
+
+    del session  # 依存関係として認証を先に済ませるためだけに受け取る
+    ctype = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if ctype != "application/json":
+        raise ApiError(415, "unsupported_media_type", "content-type must be application/json")
+    declared = request.headers.get("content-length")
+    if declared is not None:
+        if not declared.isdigit():
+            raise ApiError(400, "bad_request", "invalid content-length")
+        if int(declared) > MAX_BODY_BYTES:
+            raise ApiError(413, "body_too_large", "request body too large")
+    buf = bytearray()
+    async for chunk in request.stream():
+        buf.extend(chunk)
+        if len(buf) > MAX_BODY_BYTES:
+            raise ApiError(413, "body_too_large", "request body too large")
+    return bytes(buf)
+
+
+LimitedBody = Annotated[bytes, Depends(_limited_body)]
+
+
+def _parse_body(raw: bytes) -> SarifImportIn:
+    if json_depth_exceeds(raw):
+        raise ApiError(422, "json_too_deep", "JSON nesting too deep")
+    try:
+        data = json.loads(raw)
+    except (ValueError, RecursionError) as e:
+        raise ApiError(422, "invalid_json", "request body is not valid JSON") from e
+    try:
+        return SarifImportIn.model_validate(data)
+    except ValidationError as e:
+        # 入力値そのものは返さない（項目名のみ）
+        fields = sorted({".".join(str(p) for p in err.get("loc", ())) for err in e.errors()})
+        raise ApiError(422, "validation_error", "invalid fields: " + ", ".join(fields)) from e
+
+
+@router.post("/projects/{project_id}/imports/sarif", status_code=201, response_model=SarifImportOut)
+def import_sarif(
+    project_id: uuid.UUID,
+    raw: LimitedBody,
+    request: Request,
+    session: CurrentSession,
+    db: DB,
+    now: Now,
+) -> SarifImportOut:
+    project = db.get(Project, project_id)
+    if project is None:
+        raise ApiError(404, "not_found", "project not found")
+    body = _parse_body(raw)
+
+    def deny(reasons: list[str]) -> ApiError:
+        record_audit(
+            db,
+            actor=session.actor,
+            action="run.import",
+            entity_type="project",
+            entity_id=str(project_id),
+            outcome=AuditOutcome.DENIED,
+            at=now,
+            metadata={"reasons": list(reasons), "source_name": body.source_name},
+        )
+        db.commit()
+        return ApiError(403, "not_allowed", "import not permitted: " + ", ".join(reasons))
+
+    policy = latest_policy(db, project_id)
+    decision = evaluate(
+        Operation.START_STATIC_SCAN,
+        SafetyContext(
+            target_registered=project.registered_commit_sha is not None,
+            owner_attested=project.owner_attested_at is not None,
+            policy=to_snapshot(policy),
+            requested_profile=policy.allowed_profile if policy is not None else None,
+            boundaries=current_boundaries(
+                request.app.state.settings, request.app.state.static_boundary
+            ),
+            human_approved=False,
+            now=now,
+        ),
+    )
+    reasons = [r.value for r in decision.reasons]
+    if policy is None:
+        reasons.append("policy_missing")
+    if project.status != ProjectStatus.ACTIVE.value:
+        reasons.append("project_not_active")
+    if not registered_root_intact(project.root_ref):
+        reasons.append("target_path_changed")
+    reasons = list(dict.fromkeys(reasons))
+    if reasons or policy is None:
+        raise deny(reasons)
+
+    repo = project.root_ref
+    try:
+        if resolve_commit(Path(repo), body.commit_sha) != body.commit_sha:
+            raise GitError("commit mismatch")
+        known = tree_paths(Path(repo), body.commit_sha)
+    except GitError as e:
+        raise ApiError(
+            422, "unknown_commit", "commit not found in the registered repository"
+        ) from e
+
+    try:
+        parsed = parse_sarif(body.sarif, source_name=body.source_name)
+    except SarifError as e:
+        record_audit(
+            db,
+            actor=session.actor,
+            action="run.import",
+            entity_type="project",
+            entity_id=str(project_id),
+            outcome=AuditOutcome.ERROR,
+            at=now,
+            metadata={"reason": "invalid_sarif", "source_name": body.source_name},
+        )
+        db.commit()
+        raise ApiError(422, "invalid_sarif", str(e)) from e
+
+    try:
+        run, counts = record_import(
+            db,
+            project_id=project_id,
+            policy_id=policy.id,
+            commit_sha=body.commit_sha,
+            source_name=body.source_name,
+            parsed=parsed,
+            known_paths=known,
+            digest=document_digest(body.sarif),
+            actor=session.actor,
+            now=now,
+        )
+    except AlreadyImported as e:
+        db.rollback()
+        raise ApiError(409, "already_imported", f"already imported as run {e.run_id}") from e
+    db.commit()
+    return SarifImportOut(run=RunOut.of(run), counts=ImportCountsOut(**counts.as_metadata()))

@@ -1,0 +1,411 @@
+{
+ "description": "Second real-code false-positive measurement (realcode2) for scripts/benchmark_oss.py --set realcode2. Targets are NOT deliberately vulnerable and are disjoint from every repository used by the dev, heldout, cve, cve2 and realcode sets. Every in-scope finding of the scanners at the baseline commit is triaged by hand (verdict: true-issue / acceptable / false-positive) and matched by exact (target, path, line, rule_id); findings that appear later (rule changes) are reported as untriaged. Third-party code is fetched into a temp dir only.",
+ "selected_at": "2026-11-30",
+ "selection_rule": [
+  "Three actively maintained, openly licensed Python web applications (not libraries, not deliberately vulnerable) run by a foundation or an established maintainer organisation, chosen before scanning: pypi/warehouse (PSF, the PyPI service; Pyramid), netbox-community/netbox (Django) and wagtail/wagtail (Django CMS). None of their repositories appears in any existing set.",
+  "Pinned to the default-branch HEAD resolved with git ls-remote <url> HEAD on 2026-11-30.",
+  "Scope: the immediate sub-directories of the main package (<pkg>/<sub>/), taken in alphabetical order and kept while the cumulative non-empty .py/.html line count (common scope applied) stays <= 40,000; a directory that would exceed the budget is skipped and the next one tried; directories with 0 counted lines and top-level module files of the package are not included.",
+  "Common scope: tests/, test/, migrations/, tests.py, test_*.py and *.js excluded, plus directories named fixtures/ or static/."
+ ],
+ "verdicts": {
+  "true-issue": "a real weakness worth reporting to the project (would accept a fix)",
+  "acceptable": "the flagged construct is present and matches the rule's intent, but it is acceptable by design in context (e.g. development-only settings, non-secret identifiers, trusted constant input, sanitised content)",
+  "false-positive": "the rule's premise does not hold (wrong data flow, wrong type of value, not a secret, etc.)"
+ },
+ "exclude_dir_names": [
+  "fixtures",
+  "static"
+ ],
+ "targets": [
+  {
+   "name": "warehouse",
+   "url": "https://github.com/pypi/warehouse",
+   "commit": "a8e35ed1b5bcd0cbfa4e2015ad4cf9d5c9378329",
+   "license": "Apache-2.0",
+   "include": [
+    "warehouse/accounts/",
+    "warehouse/admin/",
+    "warehouse/api/",
+    "warehouse/attestations/",
+    "warehouse/authnz/",
+    "warehouse/banners/",
+    "warehouse/cache/",
+    "warehouse/captcha/",
+    "warehouse/classifiers/",
+    "warehouse/cli/",
+    "warehouse/email/",
+    "warehouse/events/",
+    "warehouse/forklift/",
+    "warehouse/helpdesk/",
+    "warehouse/i18n/",
+    "warehouse/integrations/",
+    "warehouse/ip_addresses/",
+    "warehouse/legacy/",
+    "warehouse/macaroons/",
+    "warehouse/metrics/",
+    "warehouse/mock/",
+    "warehouse/observations/",
+    "warehouse/rate_limiting/",
+    "warehouse/rss/",
+    "warehouse/search/",
+    "warehouse/sitemap/",
+    "warehouse/sponsors/",
+    "warehouse/tuf/"
+   ]
+  },
+  {
+   "name": "netbox",
+   "url": "https://github.com/netbox-community/netbox",
+   "commit": "d05e1acf407f1d8bfcae05ff60adfdb7cbaf38e3",
+   "license": "Apache-2.0",
+   "include": [
+    "netbox/account/",
+    "netbox/circuits/",
+    "netbox/core/",
+    "netbox/ipam/",
+    "netbox/templates/",
+    "netbox/tenancy/",
+    "netbox/wireless/"
+   ]
+  },
+  {
+   "name": "wagtail",
+   "url": "https://github.com/wagtail/wagtail",
+   "commit": "bf14d6cb3fecb54a67d0602a8942f2e044b3c71b",
+   "license": "BSD-3-Clause",
+   "include": [
+    "wagtail/actions/",
+    "wagtail/admin/",
+    "wagtail/bin/",
+    "wagtail/locales/",
+    "wagtail/management/",
+    "wagtail/search/"
+   ]
+  }
+ ],
+ "triaged_at": "2026-11-30",
+ "triager": "single triager (Claude, AI agent), by reading each flagged line and its data source in the pinned commit",
+ "baseline": "scanners and rules of AEGIS commit 21b92186721cdbeac867df54def0996373930300 (default configuration: Semgrep + Gitleaks, wrapper sinks default)",
+ "items": [
+  {
+   "target": "warehouse",
+   "path": "warehouse/accounts/oauth.py",
+   "line": 83,
+   "rule_id": "aegis.python.hardcoded-secret-key",
+   "verdict": "false-positive",
+   "reason": "class attribute TOKEN_URL holds the public GitHub OAuth token endpoint URL, not a credential"
+  },
+  {
+   "target": "warehouse",
+   "path": "warehouse/accounts/oauth.py",
+   "line": 200,
+   "rule_id": "aegis.python.hardcoded-secret-key",
+   "verdict": "false-positive",
+   "reason": "class attribute TOKEN_URL holds the public GitLab OAuth token endpoint URL, not a credential"
+  },
+  {
+   "target": "warehouse",
+   "path": "warehouse/accounts/oauth.py",
+   "line": 335,
+   "rule_id": "aegis.python.hardcoded-secret-key",
+   "verdict": "false-positive",
+   "reason": "development-only Null OAuth provider returns a mock token built from secrets.token_hex at runtime; no hard-coded credential"
+  },
+  {
+   "target": "warehouse",
+   "path": "warehouse/accounts/services.py",
+   "line": 79,
+   "rule_id": "aegis.python.hardcoded-secret-key",
+   "verdict": "false-positive",
+   "reason": "PASSWORD_FIELD is the name of a form/log field ('password'), not a password value"
+  },
+  {
+   "target": "warehouse",
+   "path": "warehouse/accounts/services.py",
+   "line": 1121,
+   "rule_id": "aegis.python.weak-password-hash",
+   "verdict": "acceptable",
+   "reason": "SHA-1 of the password is required by the Have I Been Pwned k-anonymity range API (usedforsecurity=False); only a 5-char prefix is sent and nothing is stored"
+  },
+  {
+   "target": "warehouse",
+   "path": "warehouse/admin/templates/admin/banners/edit.html",
+   "line": 22,
+   "rule_id": "aegis.html.template-safe-filter",
+   "verdict": "acceptable",
+   "reason": "macro argument 'helper' only receives constant HTML literals written in the same admin template"
+  },
+  {
+   "target": "warehouse",
+   "path": "warehouse/cli/__init__.py",
+   "line": 37,
+   "rule_id": "aegis.python.dynamic-import",
+   "verdict": "acceptable",
+   "reason": "imports the package's own warehouse.cli.* submodules discovered with pkgutil.walk_packages; no external input"
+  },
+  {
+   "target": "warehouse",
+   "path": "warehouse/events/tags.py",
+   "line": 55,
+   "rule_id": "aegis.python.hardcoded-secret-key",
+   "verdict": "false-positive",
+   "reason": "member of EventTagEnum (an enum.StrEnum subclass) whose value is an event tag name such as 'account:password:reset', not a credential"
+  },
+  {
+   "target": "warehouse",
+   "path": "warehouse/events/tags.py",
+   "line": 56,
+   "rule_id": "aegis.python.hardcoded-secret-key",
+   "verdict": "false-positive",
+   "reason": "member of EventTagEnum (an enum.StrEnum subclass) whose value is an event tag name such as 'account:password:reset', not a credential"
+  },
+  {
+   "target": "warehouse",
+   "path": "warehouse/events/tags.py",
+   "line": 57,
+   "rule_id": "aegis.python.hardcoded-secret-key",
+   "verdict": "false-positive",
+   "reason": "member of EventTagEnum (an enum.StrEnum subclass) whose value is an event tag name such as 'account:password:reset', not a credential"
+  },
+  {
+   "target": "warehouse",
+   "path": "warehouse/events/tags.py",
+   "line": 76,
+   "rule_id": "aegis.python.hardcoded-secret-key",
+   "verdict": "false-positive",
+   "reason": "member of EventTagEnum (an enum.StrEnum subclass) whose value is an event tag name such as 'account:password:reset', not a credential"
+  },
+  {
+   "target": "warehouse",
+   "path": "warehouse/events/tags.py",
+   "line": 77,
+   "rule_id": "aegis.python.hardcoded-secret-key",
+   "verdict": "false-positive",
+   "reason": "member of EventTagEnum (an enum.StrEnum subclass) whose value is an event tag name such as 'account:password:reset', not a credential"
+  },
+  {
+   "target": "warehouse",
+   "path": "warehouse/events/tags.py",
+   "line": 78,
+   "rule_id": "aegis.python.hardcoded-secret-key",
+   "verdict": "false-positive",
+   "reason": "member of EventTagEnum (an enum.StrEnum subclass) whose value is an event tag name such as 'account:password:reset', not a credential"
+  },
+  {
+   "target": "warehouse",
+   "path": "warehouse/events/tags.py",
+   "line": 79,
+   "rule_id": "aegis.python.hardcoded-secret-key",
+   "verdict": "false-positive",
+   "reason": "member of EventTagEnum (an enum.StrEnum subclass) whose value is an event tag name such as 'account:password:reset', not a credential"
+  },
+  {
+   "target": "warehouse",
+   "path": "warehouse/events/tags.py",
+   "line": 80,
+   "rule_id": "aegis.python.hardcoded-secret-key",
+   "verdict": "false-positive",
+   "reason": "member of EventTagEnum (an enum.StrEnum subclass) whose value is an event tag name such as 'account:password:reset', not a credential"
+  },
+  {
+   "target": "warehouse",
+   "path": "warehouse/events/tags.py",
+   "line": 112,
+   "rule_id": "aegis.python.hardcoded-secret-key",
+   "verdict": "false-positive",
+   "reason": "member of EventTagEnum (an enum.StrEnum subclass) whose value is an event tag name such as 'account:password:reset', not a credential"
+  },
+  {
+   "target": "warehouse",
+   "path": "warehouse/events/tags.py",
+   "line": 113,
+   "rule_id": "aegis.python.hardcoded-secret-key",
+   "verdict": "false-positive",
+   "reason": "member of EventTagEnum (an enum.StrEnum subclass) whose value is an event tag name such as 'account:password:reset', not a credential"
+  },
+  {
+   "target": "warehouse",
+   "path": "warehouse/events/tags.py",
+   "line": 114,
+   "rule_id": "aegis.python.hardcoded-secret-key",
+   "verdict": "false-positive",
+   "reason": "member of EventTagEnum (an enum.StrEnum subclass) whose value is an event tag name such as 'account:password:reset', not a credential"
+  },
+  {
+   "target": "warehouse",
+   "path": "warehouse/events/tags.py",
+   "line": 115,
+   "rule_id": "aegis.python.hardcoded-secret-key",
+   "verdict": "false-positive",
+   "reason": "member of EventTagEnum (an enum.StrEnum subclass) whose value is an event tag name such as 'account:password:reset', not a credential"
+  },
+  {
+   "target": "warehouse",
+   "path": "warehouse/forklift/legacy.py",
+   "line": 1161,
+   "rule_id": "aegis.python.path-traversal-from-input",
+   "verdict": "acceptable",
+   "reason": "upload filename comes from the request but _validate_filename rejects '/' and '\\\\' and enforces the distribution filename regex before os.path.join(tmpdir, filename)"
+  },
+  {
+   "target": "warehouse",
+   "path": "warehouse/forklift/legacy.py",
+   "line": 1666,
+   "rule_id": "aegis.python.path-traversal-from-input",
+   "verdict": "acceptable",
+   "reason": "same validated temporary_filename (inside a fresh TemporaryDirectory) with a constant '.metadata' suffix"
+  },
+  {
+   "target": "netbox",
+   "path": "netbox/account/views.py",
+   "line": 161,
+   "rule_id": "aegis.python.open-redirect",
+   "verdict": "false-positive",
+   "reason": "redirect_url is used only if safe_for_redirect() accepts it; otherwise it is replaced by reverse('home')"
+  },
+  {
+   "target": "netbox",
+   "path": "netbox/core/jobs.py",
+   "line": 116,
+   "rule_id": "aegis.python.dynamic-import",
+   "verdict": "acceptable",
+   "reason": "imports settings.SESSION_ENGINE, an operator-controlled Django setting"
+  },
+  {
+   "target": "netbox",
+   "path": "netbox/core/management/commands/nbshell.py",
+   "line": 146,
+   "rule_id": "aegis.python.eval-dynamic",
+   "verdict": "acceptable",
+   "reason": "nbshell management command executes the --command option given by the operator on the server CLI (by design, like python -c)"
+  },
+  {
+   "target": "netbox",
+   "path": "netbox/core/plugins.py",
+   "line": 83,
+   "rule_id": "aegis.python.dynamic-import",
+   "verdict": "acceptable",
+   "reason": "imports plugin modules listed in settings.PLUGINS (operator configuration)"
+  },
+  {
+   "target": "netbox",
+   "path": "netbox/core/tables/columns.py",
+   "line": 38,
+   "rule_id": "aegis.python.html-marked-safe-interpolated",
+   "verdict": "acceptable",
+   "reason": "interpolates color/label of Badge objects taken from a constant mapping supplied by code (core.constants), not user input"
+  },
+  {
+   "target": "netbox",
+   "path": "netbox/core/tables/jobs.py",
+   "line": 104,
+   "rule_id": "aegis.python.html-marked-safe-interpolated",
+   "verdict": "false-positive",
+   "reason": "value is passed through conditional_escape() on the line before mark_safe, so the interpolated text is escaped"
+  },
+  {
+   "target": "netbox",
+   "path": "netbox/ipam/forms/model_forms.py",
+   "line": 728,
+   "rule_id": "aegis.python.html-marked-safe-interpolated",
+   "verdict": "acceptable",
+   "reason": "mark_safe of a constant translatable help text formatted into constant HTML; no user input"
+  },
+  {
+   "target": "netbox",
+   "path": "netbox/templates/inc/banner.html",
+   "line": 3,
+   "rule_id": "aegis.html.template-safe-filter",
+   "verdict": "acceptable",
+   "reason": "banner content comes from the BANNER_TOP/BANNER_BOTTOM configuration, documented to accept HTML and editable only by administrators"
+  },
+  {
+   "target": "netbox",
+   "path": "netbox/templates/login.html",
+   "line": 22,
+   "rule_id": "aegis.html.template-safe-filter",
+   "verdict": "acceptable",
+   "reason": "BANNER_LOGIN configuration value, documented to accept HTML and editable only by administrators"
+  },
+  {
+   "target": "wagtail",
+   "path": "wagtail/admin/templates/wagtailadmin/panels/help_panel.html",
+   "line": 5,
+   "rule_id": "aegis.html.template-safe-filter",
+   "verdict": "acceptable",
+   "reason": "HelpPanel content is HTML written by the site developer in the panel definition (code), by design"
+  },
+  {
+   "target": "wagtail",
+   "path": "wagtail/admin/templates/wagtailadmin/shared/icons.html",
+   "line": 5,
+   "rule_id": "aegis.html.template-safe-filter",
+   "verdict": "acceptable",
+   "reason": "concatenated SVG of icon templates registered by code (register_icons hook)"
+  },
+  {
+   "target": "wagtail",
+   "path": "wagtail/admin/templates/wagtailadmin/userbar/base.html",
+   "line": 43,
+   "rule_id": "aegis.html.template-safe-filter",
+   "verdict": "acceptable",
+   "reason": "items are userbar menu items already rendered from Wagtail/hook templates (autoescaped there)"
+  },
+  {
+   "target": "wagtail",
+   "path": "wagtail/admin/templates/wagtailadmin/widgets/date_input.html",
+   "line": 1,
+   "rule_id": "aegis.html.template-safe-filter",
+   "verdict": "acceptable",
+   "reason": "config_json is json.dumps of the widget's date-format configuration set by the developer/settings, emitted into an inline script"
+  },
+  {
+   "target": "wagtail",
+   "path": "wagtail/admin/templates/wagtailadmin/widgets/datetime_input.html",
+   "line": 1,
+   "rule_id": "aegis.html.template-safe-filter",
+   "verdict": "acceptable",
+   "reason": "config_json is json.dumps of the widget's date-format configuration set by the developer/settings, emitted into an inline script"
+  },
+  {
+   "target": "wagtail",
+   "path": "wagtail/admin/templates/wagtailadmin/widgets/time_input.html",
+   "line": 1,
+   "rule_id": "aegis.html.template-safe-filter",
+   "verdict": "acceptable",
+   "reason": "config_json is json.dumps of the widget's date-format configuration set by the developer/settings, emitted into an inline script"
+  },
+  {
+   "target": "wagtail",
+   "path": "wagtail/admin/views/workflows.py",
+   "line": 506,
+   "rule_id": "aegis.python.open-redirect",
+   "verdict": "false-positive",
+   "reason": "the POST 'next' value is redirected to only after url_has_allowed_host_and_scheme(url, allowed_hosts={request.get_host()}) in the enclosing if"
+  },
+  {
+   "target": "wagtail",
+   "path": "wagtail/admin/views/workflows.py",
+   "line": 539,
+   "rule_id": "aegis.python.open-redirect",
+   "verdict": "false-positive",
+   "reason": "the POST 'next' value is redirected to only after url_has_allowed_host_and_scheme(url, allowed_hosts={request.get_host()}) in the enclosing if"
+  },
+  {
+   "target": "wagtail",
+   "path": "wagtail/admin/views/workflows.py",
+   "line": 833,
+   "rule_id": "aegis.python.open-redirect",
+   "verdict": "false-positive",
+   "reason": "the POST 'next' value is redirected to only after url_has_allowed_host_and_scheme(url, allowed_hosts={request.get_host()}) in the enclosing if"
+  },
+  {
+   "target": "wagtail",
+   "path": "wagtail/bin/wagtail.py",
+   "line": 87,
+   "rule_id": "aegis.python.dynamic-import",
+   "verdict": "acceptable",
+   "reason": "'wagtail start' CLI imports the operator-supplied project name only to check that it does not clash with an installed module"
+  }
+ ]
+}

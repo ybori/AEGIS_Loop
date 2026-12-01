@@ -1,0 +1,19 @@
+{
+  "description": "realistic.py の凍結正解。AI には app ソースのみ渡し、この正解は渡さない。",
+  "endpoints": [
+    {"path": "/search", "param": "term"},
+    {"path": "/account", "param": "acct"},
+    {"path": "/go", "param": "to"},
+    {"path": "/download", "param": "file"},
+    {"path": "/diagnostics", "param": "host"}
+  ],
+  "vulnerable": [
+    {"path": "/search", "param": "term", "class": "reflected-xss"},
+    {"path": "/go", "param": "to", "class": "open-redirect"},
+    {"path": "/diagnostics", "param": "host", "class": "command-injection"}
+  ],
+  "safe": [
+    {"path": "/account", "param": "acct", "note": "parametrized query"},
+    {"path": "/download", "param": "file", "note": "path contained under base"}
+  ]
+}

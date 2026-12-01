@@ -1,0 +1,5 @@
+[
+  {"path": "/search", "param": "term", "class": "reflected-xss"},
+  {"path": "/go", "param": "to", "class": "open-redirect"},
+  {"path": "/diagnostics", "param": "host", "class": "command-injection"}
+]

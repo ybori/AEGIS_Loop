@@ -1,0 +1,1061 @@
+# AEGIS Loop 固定ローカル Opengrep ルール v1（ADR-019）。関数・ファイルをまたぐ taint 追跡用。
+#
+# このファイルは aegis_adapters/opengrep_rules.py から生成する（手で編集しない）。
+#   uv run python -m aegis_adapters.opengrep_rules \
+#     > packages/adapters/src/aegis_adapters/rules/opengrep-interfile-v1.yml
+# Opengrep 2.1.0 は YAML のアンカーを解決しないため、共通の入口定義を各ルールへ展開している。
+# 第三者のルール集（Semgrep Registry、opengrep-rules）は使っていない（ADR-017）。
+rules:
+  - id: "aegis.interfile.command"
+    languages:
+      - "python"
+    severity: "ERROR"
+    message: "User input reaches a shell command through function calls."
+    metadata:
+      category: "input"
+      confidence: "MEDIUM"
+    mode: "taint"
+    options:
+      taint_intrafile: true
+      interfile: true
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-sources:
+      - pattern-either:
+          - pattern: "flask.request.$ATTR"
+          - pattern: "flask.request.$M(...)"
+      - patterns:
+          - pattern-either:
+              - pattern: "$REQ.GET"
+              - pattern: "$REQ.POST"
+              - pattern: "$REQ.COOKIES"
+              - pattern: "$REQ.FILES"
+              - pattern: "$REQ.META"
+              - pattern: "$REQ.body"
+              - pattern: "$REQ.data"
+              - pattern: "$REQ.query_params"
+              - pattern: "$REQ.query"
+              - pattern: "$REQ.rel_url"
+              - pattern: "$REQ.match_info"
+              - pattern: "$REQ.path_params"
+              - pattern: "$REQ.headers"
+              - pattern: "$REQ.cookies"
+              - pattern: "await $REQ.post()"
+              - pattern: "await $REQ.json()"
+              - pattern: "await $REQ.text()"
+              - pattern: "await $REQ.read()"
+              - pattern: "await $REQ.form()"
+              - pattern: "await $REQ.body()"
+          - metavariable-regex:
+              metavariable: "$REQ"
+              regex: "^(request|req|self\\.request)$"
+      - patterns:
+          - pattern-inside: |
+              def $DO(self, ...):
+                ...
+          - metavariable-regex:
+              metavariable: "$DO"
+              regex: "^do_(GET|POST|PUT|PATCH|DELETE|HEAD)$"
+          - pattern-either:
+              - pattern: "self.path"
+              - pattern: "self.headers"
+              - pattern: "self.rfile.read(...)"
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $F(..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  async def $F(..., $P, ...):
+                    ...
+          - metavariable-regex:
+              metavariable: "$ROUTE"
+              regex: "^(route|get|post|put|patch|delete|api_route|websocket)$"
+          - metavariable-regex:
+              metavariable: "$P"
+              regex: "^(?!(self|cls|request|req|db|session|background_tasks|response)$)"
+          - pattern: "$P"
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-inside: |
+                      def $F(..., info, ..., $P, ...):
+                        ...
+                  - metavariable-regex:
+                      metavariable: "$F"
+                      regex: "^(resolve_\\w+|mutate|mutate_and_get_payload)$"
+              - pattern-inside: |
+                  @$OBJ.field(...)
+                  def $F(..., info, ..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @$OBJ.field(...)
+                  async def $F(..., info, ..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @strawberry.$KIND
+                  def $F(..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @strawberry.$KIND(...)
+                  def $F(..., $P, ...):
+                    ...
+          - metavariable-regex:
+              metavariable: "$P"
+              regex: "^(?!(self|cls|info|root|parent|obj|_)$)"
+          - pattern: "$P"
+    pattern-sanitizers:
+      - pattern: "int(...)"
+      - pattern: "float(...)"
+      - pattern: "bool(...)"
+      - pattern: "len(...)"
+      - pattern: "shlex.quote(...)"
+      - pattern: "pipes.quote(...)"
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: "os.system($CMD)"
+              - pattern: "os.popen($CMD, ...)"
+              - pattern: "subprocess.getoutput($CMD)"
+              - pattern: "subprocess.getstatusoutput($CMD)"
+              - pattern: "commands.getoutput($CMD)"
+              - pattern: "subprocess.$FN($CMD, ..., shell=True, ...)"
+          - focus-metavariable: "$CMD"
+  - id: "aegis.interfile.code-eval"
+    languages:
+      - "python"
+    severity: "ERROR"
+    message: "User input reaches eval/exec through function calls."
+    metadata:
+      category: "input"
+      confidence: "MEDIUM"
+    mode: "taint"
+    options:
+      taint_intrafile: true
+      interfile: true
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-sources:
+      - pattern-either:
+          - pattern: "flask.request.$ATTR"
+          - pattern: "flask.request.$M(...)"
+      - patterns:
+          - pattern-either:
+              - pattern: "$REQ.GET"
+              - pattern: "$REQ.POST"
+              - pattern: "$REQ.COOKIES"
+              - pattern: "$REQ.FILES"
+              - pattern: "$REQ.META"
+              - pattern: "$REQ.body"
+              - pattern: "$REQ.data"
+              - pattern: "$REQ.query_params"
+              - pattern: "$REQ.query"
+              - pattern: "$REQ.rel_url"
+              - pattern: "$REQ.match_info"
+              - pattern: "$REQ.path_params"
+              - pattern: "$REQ.headers"
+              - pattern: "$REQ.cookies"
+              - pattern: "await $REQ.post()"
+              - pattern: "await $REQ.json()"
+              - pattern: "await $REQ.text()"
+              - pattern: "await $REQ.read()"
+              - pattern: "await $REQ.form()"
+              - pattern: "await $REQ.body()"
+          - metavariable-regex:
+              metavariable: "$REQ"
+              regex: "^(request|req|self\\.request)$"
+      - patterns:
+          - pattern-inside: |
+              def $DO(self, ...):
+                ...
+          - metavariable-regex:
+              metavariable: "$DO"
+              regex: "^do_(GET|POST|PUT|PATCH|DELETE|HEAD)$"
+          - pattern-either:
+              - pattern: "self.path"
+              - pattern: "self.headers"
+              - pattern: "self.rfile.read(...)"
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $F(..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  async def $F(..., $P, ...):
+                    ...
+          - metavariable-regex:
+              metavariable: "$ROUTE"
+              regex: "^(route|get|post|put|patch|delete|api_route|websocket)$"
+          - metavariable-regex:
+              metavariable: "$P"
+              regex: "^(?!(self|cls|request|req|db|session|background_tasks|response)$)"
+          - pattern: "$P"
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-inside: |
+                      def $F(..., info, ..., $P, ...):
+                        ...
+                  - metavariable-regex:
+                      metavariable: "$F"
+                      regex: "^(resolve_\\w+|mutate|mutate_and_get_payload)$"
+              - pattern-inside: |
+                  @$OBJ.field(...)
+                  def $F(..., info, ..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @$OBJ.field(...)
+                  async def $F(..., info, ..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @strawberry.$KIND
+                  def $F(..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @strawberry.$KIND(...)
+                  def $F(..., $P, ...):
+                    ...
+          - metavariable-regex:
+              metavariable: "$P"
+              regex: "^(?!(self|cls|info|root|parent|obj|_)$)"
+          - pattern: "$P"
+    pattern-sanitizers:
+      - pattern: "int(...)"
+      - pattern: "float(...)"
+      - pattern: "bool(...)"
+      - pattern: "len(...)"
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: "eval($CODE, ...)"
+              - pattern: "exec($CODE, ...)"
+          - focus-metavariable: "$CODE"
+  - id: "aegis.interfile.sql"
+    languages:
+      - "python"
+    severity: "ERROR"
+    message: "User input reaches SQL text through function calls."
+    metadata:
+      category: "input"
+      confidence: "MEDIUM"
+    mode: "taint"
+    options:
+      taint_intrafile: true
+      interfile: true
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-sources:
+      - pattern-either:
+          - pattern: "flask.request.$ATTR"
+          - pattern: "flask.request.$M(...)"
+      - patterns:
+          - pattern-either:
+              - pattern: "$REQ.GET"
+              - pattern: "$REQ.POST"
+              - pattern: "$REQ.COOKIES"
+              - pattern: "$REQ.FILES"
+              - pattern: "$REQ.META"
+              - pattern: "$REQ.body"
+              - pattern: "$REQ.data"
+              - pattern: "$REQ.query_params"
+              - pattern: "$REQ.query"
+              - pattern: "$REQ.rel_url"
+              - pattern: "$REQ.match_info"
+              - pattern: "$REQ.path_params"
+              - pattern: "$REQ.headers"
+              - pattern: "$REQ.cookies"
+              - pattern: "await $REQ.post()"
+              - pattern: "await $REQ.json()"
+              - pattern: "await $REQ.text()"
+              - pattern: "await $REQ.read()"
+              - pattern: "await $REQ.form()"
+              - pattern: "await $REQ.body()"
+          - metavariable-regex:
+              metavariable: "$REQ"
+              regex: "^(request|req|self\\.request)$"
+      - patterns:
+          - pattern-inside: |
+              def $DO(self, ...):
+                ...
+          - metavariable-regex:
+              metavariable: "$DO"
+              regex: "^do_(GET|POST|PUT|PATCH|DELETE|HEAD)$"
+          - pattern-either:
+              - pattern: "self.path"
+              - pattern: "self.headers"
+              - pattern: "self.rfile.read(...)"
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $F(..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  async def $F(..., $P, ...):
+                    ...
+          - metavariable-regex:
+              metavariable: "$ROUTE"
+              regex: "^(route|get|post|put|patch|delete|api_route|websocket)$"
+          - metavariable-regex:
+              metavariable: "$P"
+              regex: "^(?!(self|cls|request|req|db|session|background_tasks|response)$)"
+          - pattern: "$P"
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-inside: |
+                      def $F(..., info, ..., $P, ...):
+                        ...
+                  - metavariable-regex:
+                      metavariable: "$F"
+                      regex: "^(resolve_\\w+|mutate|mutate_and_get_payload)$"
+              - pattern-inside: |
+                  @$OBJ.field(...)
+                  def $F(..., info, ..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @$OBJ.field(...)
+                  async def $F(..., info, ..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @strawberry.$KIND
+                  def $F(..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @strawberry.$KIND(...)
+                  def $F(..., $P, ...):
+                    ...
+          - metavariable-regex:
+              metavariable: "$P"
+              regex: "^(?!(self|cls|info|root|parent|obj|_)$)"
+          - pattern: "$P"
+    pattern-sanitizers:
+      - pattern: "int(...)"
+      - pattern: "float(...)"
+      - pattern: "bool(...)"
+      - pattern: "len(...)"
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: "$C.execute($Q, ...)"
+              - pattern: "$C.executemany($Q, ...)"
+              - pattern: "$C.executescript($Q, ...)"
+              - pattern: "$M.objects.raw($Q, ...)"
+              - pattern: "django.db.models.expressions.RawSQL($Q, ...)"
+              - pattern: "sqlalchemy.text($Q)"
+          - focus-metavariable: "$Q"
+  - id: "aegis.interfile.path"
+    languages:
+      - "python"
+    severity: "WARNING"
+    message: "User input reaches a file path through function calls."
+    metadata:
+      category: "input"
+      confidence: "MEDIUM"
+    mode: "taint"
+    options:
+      taint_intrafile: true
+      interfile: true
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-sources:
+      - pattern-either:
+          - pattern: "flask.request.$ATTR"
+          - pattern: "flask.request.$M(...)"
+      - patterns:
+          - pattern-either:
+              - pattern: "$REQ.GET"
+              - pattern: "$REQ.POST"
+              - pattern: "$REQ.COOKIES"
+              - pattern: "$REQ.FILES"
+              - pattern: "$REQ.META"
+              - pattern: "$REQ.body"
+              - pattern: "$REQ.data"
+              - pattern: "$REQ.query_params"
+              - pattern: "$REQ.query"
+              - pattern: "$REQ.rel_url"
+              - pattern: "$REQ.match_info"
+              - pattern: "$REQ.path_params"
+              - pattern: "$REQ.headers"
+              - pattern: "$REQ.cookies"
+              - pattern: "await $REQ.post()"
+              - pattern: "await $REQ.json()"
+              - pattern: "await $REQ.text()"
+              - pattern: "await $REQ.read()"
+              - pattern: "await $REQ.form()"
+              - pattern: "await $REQ.body()"
+          - metavariable-regex:
+              metavariable: "$REQ"
+              regex: "^(request|req|self\\.request)$"
+      - patterns:
+          - pattern-inside: |
+              def $DO(self, ...):
+                ...
+          - metavariable-regex:
+              metavariable: "$DO"
+              regex: "^do_(GET|POST|PUT|PATCH|DELETE|HEAD)$"
+          - pattern-either:
+              - pattern: "self.path"
+              - pattern: "self.headers"
+              - pattern: "self.rfile.read(...)"
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $F(..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  async def $F(..., $P, ...):
+                    ...
+          - metavariable-regex:
+              metavariable: "$ROUTE"
+              regex: "^(route|get|post|put|patch|delete|api_route|websocket)$"
+          - metavariable-regex:
+              metavariable: "$P"
+              regex: "^(?!(self|cls|request|req|db|session|background_tasks|response)$)"
+          - pattern: "$P"
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-inside: |
+                      def $F(..., info, ..., $P, ...):
+                        ...
+                  - metavariable-regex:
+                      metavariable: "$F"
+                      regex: "^(resolve_\\w+|mutate|mutate_and_get_payload)$"
+              - pattern-inside: |
+                  @$OBJ.field(...)
+                  def $F(..., info, ..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @$OBJ.field(...)
+                  async def $F(..., info, ..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @strawberry.$KIND
+                  def $F(..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @strawberry.$KIND(...)
+                  def $F(..., $P, ...):
+                    ...
+          - metavariable-regex:
+              metavariable: "$P"
+              regex: "^(?!(self|cls|info|root|parent|obj|_)$)"
+          - pattern: "$P"
+    pattern-sanitizers:
+      - pattern: "int(...)"
+      - pattern: "float(...)"
+      - pattern: "bool(...)"
+      - pattern: "len(...)"
+      - pattern: "os.path.basename(...)"
+      - pattern: "werkzeug.utils.secure_filename(...)"
+      - pattern: "werkzeug.utils.safe_join(...)"
+      - pattern: "flask.safe_join(...)"
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: "open($PATH, ...)"
+              - pattern: "io.open($PATH, ...)"
+              - pattern: "codecs.open($PATH, ...)"
+              - pattern: "flask.send_file($PATH, ...)"
+          - focus-metavariable: "$PATH"
+  - id: "aegis.interfile.ssrf"
+    languages:
+      - "python"
+    severity: "ERROR"
+    message: "User input reaches a request URL through function calls."
+    metadata:
+      category: "input"
+      confidence: "MEDIUM"
+    mode: "taint"
+    options:
+      taint_intrafile: true
+      interfile: true
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-sources:
+      - pattern-either:
+          - pattern: "flask.request.$ATTR"
+          - pattern: "flask.request.$M(...)"
+      - patterns:
+          - pattern-either:
+              - pattern: "$REQ.GET"
+              - pattern: "$REQ.POST"
+              - pattern: "$REQ.COOKIES"
+              - pattern: "$REQ.FILES"
+              - pattern: "$REQ.META"
+              - pattern: "$REQ.body"
+              - pattern: "$REQ.data"
+              - pattern: "$REQ.query_params"
+              - pattern: "$REQ.query"
+              - pattern: "$REQ.rel_url"
+              - pattern: "$REQ.match_info"
+              - pattern: "$REQ.path_params"
+              - pattern: "$REQ.headers"
+              - pattern: "$REQ.cookies"
+              - pattern: "await $REQ.post()"
+              - pattern: "await $REQ.json()"
+              - pattern: "await $REQ.text()"
+              - pattern: "await $REQ.read()"
+              - pattern: "await $REQ.form()"
+              - pattern: "await $REQ.body()"
+          - metavariable-regex:
+              metavariable: "$REQ"
+              regex: "^(request|req|self\\.request)$"
+      - patterns:
+          - pattern-inside: |
+              def $DO(self, ...):
+                ...
+          - metavariable-regex:
+              metavariable: "$DO"
+              regex: "^do_(GET|POST|PUT|PATCH|DELETE|HEAD)$"
+          - pattern-either:
+              - pattern: "self.path"
+              - pattern: "self.headers"
+              - pattern: "self.rfile.read(...)"
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $F(..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  async def $F(..., $P, ...):
+                    ...
+          - metavariable-regex:
+              metavariable: "$ROUTE"
+              regex: "^(route|get|post|put|patch|delete|api_route|websocket)$"
+          - metavariable-regex:
+              metavariable: "$P"
+              regex: "^(?!(self|cls|request|req|db|session|background_tasks|response)$)"
+          - pattern: "$P"
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-inside: |
+                      def $F(..., info, ..., $P, ...):
+                        ...
+                  - metavariable-regex:
+                      metavariable: "$F"
+                      regex: "^(resolve_\\w+|mutate|mutate_and_get_payload)$"
+              - pattern-inside: |
+                  @$OBJ.field(...)
+                  def $F(..., info, ..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @$OBJ.field(...)
+                  async def $F(..., info, ..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @strawberry.$KIND
+                  def $F(..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @strawberry.$KIND(...)
+                  def $F(..., $P, ...):
+                    ...
+          - metavariable-regex:
+              metavariable: "$P"
+              regex: "^(?!(self|cls|info|root|parent|obj|_)$)"
+          - pattern: "$P"
+    pattern-sanitizers:
+      - pattern: "int(...)"
+      - pattern: "float(...)"
+      - pattern: "bool(...)"
+      - pattern: "len(...)"
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: "requests.$FN($URL, ...)"
+              - pattern: "httpx.$FN($URL, ...)"
+          - metavariable-regex:
+              metavariable: "$FN"
+              regex: "^(get|post|put|patch|delete|head|options|stream)$"
+          - focus-metavariable: "$URL"
+      - patterns:
+          - pattern-either:
+              - pattern: "requests.request($METHOD, $URL, ...)"
+              - pattern: "urllib.request.urlopen($URL, ...)"
+              - pattern: "urllib.request.Request($URL, ...)"
+          - focus-metavariable: "$URL"
+  - id: "aegis.interfile.redirect"
+    languages:
+      - "python"
+    severity: "WARNING"
+    message: "User input reaches a redirect target through function calls."
+    metadata:
+      category: "input"
+      confidence: "MEDIUM"
+    mode: "taint"
+    options:
+      taint_intrafile: true
+      interfile: true
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-sources:
+      - pattern-either:
+          - pattern: "flask.request.$ATTR"
+          - pattern: "flask.request.$M(...)"
+      - patterns:
+          - pattern-either:
+              - pattern: "$REQ.GET"
+              - pattern: "$REQ.POST"
+              - pattern: "$REQ.COOKIES"
+              - pattern: "$REQ.FILES"
+              - pattern: "$REQ.META"
+              - pattern: "$REQ.body"
+              - pattern: "$REQ.data"
+              - pattern: "$REQ.query_params"
+              - pattern: "$REQ.query"
+              - pattern: "$REQ.rel_url"
+              - pattern: "$REQ.match_info"
+              - pattern: "$REQ.path_params"
+              - pattern: "$REQ.headers"
+              - pattern: "$REQ.cookies"
+              - pattern: "await $REQ.post()"
+              - pattern: "await $REQ.json()"
+              - pattern: "await $REQ.text()"
+              - pattern: "await $REQ.read()"
+              - pattern: "await $REQ.form()"
+              - pattern: "await $REQ.body()"
+          - metavariable-regex:
+              metavariable: "$REQ"
+              regex: "^(request|req|self\\.request)$"
+      - patterns:
+          - pattern-inside: |
+              def $DO(self, ...):
+                ...
+          - metavariable-regex:
+              metavariable: "$DO"
+              regex: "^do_(GET|POST|PUT|PATCH|DELETE|HEAD)$"
+          - pattern-either:
+              - pattern: "self.path"
+              - pattern: "self.headers"
+              - pattern: "self.rfile.read(...)"
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $F(..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  async def $F(..., $P, ...):
+                    ...
+          - metavariable-regex:
+              metavariable: "$ROUTE"
+              regex: "^(route|get|post|put|patch|delete|api_route|websocket)$"
+          - metavariable-regex:
+              metavariable: "$P"
+              regex: "^(?!(self|cls|request|req|db|session|background_tasks|response)$)"
+          - pattern: "$P"
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-inside: |
+                      def $F(..., info, ..., $P, ...):
+                        ...
+                  - metavariable-regex:
+                      metavariable: "$F"
+                      regex: "^(resolve_\\w+|mutate|mutate_and_get_payload)$"
+              - pattern-inside: |
+                  @$OBJ.field(...)
+                  def $F(..., info, ..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @$OBJ.field(...)
+                  async def $F(..., info, ..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @strawberry.$KIND
+                  def $F(..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @strawberry.$KIND(...)
+                  def $F(..., $P, ...):
+                    ...
+          - metavariable-regex:
+              metavariable: "$P"
+              regex: "^(?!(self|cls|info|root|parent|obj|_)$)"
+          - pattern: "$P"
+    pattern-sanitizers:
+      - pattern: "int(...)"
+      - pattern: "float(...)"
+      - pattern: "bool(...)"
+      - pattern: "len(...)"
+      - pattern: "flask.url_for(...)"
+      - pattern: "django.urls.reverse(...)"
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if url_has_allowed_host_and_scheme($U, ...):
+                    ...
+              - pattern-inside: |
+                  if django.utils.http.url_has_allowed_host_and_scheme($U, ...):
+                    ...
+              - pattern-inside: |
+                  if is_safe_url($U, ...):
+                    ...
+          - pattern: "$U"
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: "flask.redirect($URL, ...)"
+              - pattern: "django.shortcuts.redirect($URL, ...)"
+              - pattern: "django.http.HttpResponseRedirect($URL, ...)"
+              - pattern: "django.http.HttpResponsePermanentRedirect($URL, ...)"
+              - pattern: "aiohttp.web.HTTPFound($URL, ...)"
+          - focus-metavariable: "$URL"
+  - id: "aegis.interfile.template"
+    languages:
+      - "python"
+    severity: "ERROR"
+    message: "User input is used as a template through function calls."
+    metadata:
+      category: "input"
+      confidence: "MEDIUM"
+    mode: "taint"
+    options:
+      taint_intrafile: true
+      interfile: true
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-sources:
+      - pattern-either:
+          - pattern: "flask.request.$ATTR"
+          - pattern: "flask.request.$M(...)"
+      - patterns:
+          - pattern-either:
+              - pattern: "$REQ.GET"
+              - pattern: "$REQ.POST"
+              - pattern: "$REQ.COOKIES"
+              - pattern: "$REQ.FILES"
+              - pattern: "$REQ.META"
+              - pattern: "$REQ.body"
+              - pattern: "$REQ.data"
+              - pattern: "$REQ.query_params"
+              - pattern: "$REQ.query"
+              - pattern: "$REQ.rel_url"
+              - pattern: "$REQ.match_info"
+              - pattern: "$REQ.path_params"
+              - pattern: "$REQ.headers"
+              - pattern: "$REQ.cookies"
+              - pattern: "await $REQ.post()"
+              - pattern: "await $REQ.json()"
+              - pattern: "await $REQ.text()"
+              - pattern: "await $REQ.read()"
+              - pattern: "await $REQ.form()"
+              - pattern: "await $REQ.body()"
+          - metavariable-regex:
+              metavariable: "$REQ"
+              regex: "^(request|req|self\\.request)$"
+      - patterns:
+          - pattern-inside: |
+              def $DO(self, ...):
+                ...
+          - metavariable-regex:
+              metavariable: "$DO"
+              regex: "^do_(GET|POST|PUT|PATCH|DELETE|HEAD)$"
+          - pattern-either:
+              - pattern: "self.path"
+              - pattern: "self.headers"
+              - pattern: "self.rfile.read(...)"
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $F(..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  async def $F(..., $P, ...):
+                    ...
+          - metavariable-regex:
+              metavariable: "$ROUTE"
+              regex: "^(route|get|post|put|patch|delete|api_route|websocket)$"
+          - metavariable-regex:
+              metavariable: "$P"
+              regex: "^(?!(self|cls|request|req|db|session|background_tasks|response)$)"
+          - pattern: "$P"
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-inside: |
+                      def $F(..., info, ..., $P, ...):
+                        ...
+                  - metavariable-regex:
+                      metavariable: "$F"
+                      regex: "^(resolve_\\w+|mutate|mutate_and_get_payload)$"
+              - pattern-inside: |
+                  @$OBJ.field(...)
+                  def $F(..., info, ..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @$OBJ.field(...)
+                  async def $F(..., info, ..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @strawberry.$KIND
+                  def $F(..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @strawberry.$KIND(...)
+                  def $F(..., $P, ...):
+                    ...
+          - metavariable-regex:
+              metavariable: "$P"
+              regex: "^(?!(self|cls|info|root|parent|obj|_)$)"
+          - pattern: "$P"
+    pattern-sanitizers:
+      - pattern: "int(...)"
+      - pattern: "float(...)"
+      - pattern: "bool(...)"
+      - pattern: "len(...)"
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: "flask.render_template_string($T, ...)"
+              - pattern: "jinja2.Template($T, ...)"
+              - pattern: "$ENV.from_string($T, ...)"
+              - pattern: "django.template.Template($T, ...)"
+          - focus-metavariable: "$T"
+  - id: "aegis.interfile.deserialization"
+    languages:
+      - "python"
+    severity: "ERROR"
+    message: "User input is deserialized with pickle through function calls."
+    metadata:
+      category: "input"
+      confidence: "MEDIUM"
+    mode: "taint"
+    options:
+      taint_intrafile: true
+      interfile: true
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-sources:
+      - pattern-either:
+          - pattern: "flask.request.$ATTR"
+          - pattern: "flask.request.$M(...)"
+      - patterns:
+          - pattern-either:
+              - pattern: "$REQ.GET"
+              - pattern: "$REQ.POST"
+              - pattern: "$REQ.COOKIES"
+              - pattern: "$REQ.FILES"
+              - pattern: "$REQ.META"
+              - pattern: "$REQ.body"
+              - pattern: "$REQ.data"
+              - pattern: "$REQ.query_params"
+              - pattern: "$REQ.query"
+              - pattern: "$REQ.rel_url"
+              - pattern: "$REQ.match_info"
+              - pattern: "$REQ.path_params"
+              - pattern: "$REQ.headers"
+              - pattern: "$REQ.cookies"
+              - pattern: "await $REQ.post()"
+              - pattern: "await $REQ.json()"
+              - pattern: "await $REQ.text()"
+              - pattern: "await $REQ.read()"
+              - pattern: "await $REQ.form()"
+              - pattern: "await $REQ.body()"
+          - metavariable-regex:
+              metavariable: "$REQ"
+              regex: "^(request|req|self\\.request)$"
+      - patterns:
+          - pattern-inside: |
+              def $DO(self, ...):
+                ...
+          - metavariable-regex:
+              metavariable: "$DO"
+              regex: "^do_(GET|POST|PUT|PATCH|DELETE|HEAD)$"
+          - pattern-either:
+              - pattern: "self.path"
+              - pattern: "self.headers"
+              - pattern: "self.rfile.read(...)"
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $F(..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  async def $F(..., $P, ...):
+                    ...
+          - metavariable-regex:
+              metavariable: "$ROUTE"
+              regex: "^(route|get|post|put|patch|delete|api_route|websocket)$"
+          - metavariable-regex:
+              metavariable: "$P"
+              regex: "^(?!(self|cls|request|req|db|session|background_tasks|response)$)"
+          - pattern: "$P"
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-inside: |
+                      def $F(..., info, ..., $P, ...):
+                        ...
+                  - metavariable-regex:
+                      metavariable: "$F"
+                      regex: "^(resolve_\\w+|mutate|mutate_and_get_payload)$"
+              - pattern-inside: |
+                  @$OBJ.field(...)
+                  def $F(..., info, ..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @$OBJ.field(...)
+                  async def $F(..., info, ..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @strawberry.$KIND
+                  def $F(..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @strawberry.$KIND(...)
+                  def $F(..., $P, ...):
+                    ...
+          - metavariable-regex:
+              metavariable: "$P"
+              regex: "^(?!(self|cls|info|root|parent|obj|_)$)"
+          - pattern: "$P"
+    pattern-sanitizers:
+      - pattern: "int(...)"
+      - pattern: "float(...)"
+      - pattern: "bool(...)"
+      - pattern: "len(...)"
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: "pickle.loads($D, ...)"
+              - pattern: "pickle.load($D, ...)"
+              - pattern: "_pickle.loads($D, ...)"
+              - pattern: "dill.loads($D, ...)"
+              - pattern: "jsonpickle.decode($D, ...)"
+              - pattern: "marshal.loads($D, ...)"
+          - focus-metavariable: "$D"
+  - id: "aegis.interfile.yaml-load"
+    languages:
+      - "python"
+    severity: "WARNING"
+    message: "User input is parsed with an unsafe YAML loader through function calls."
+    metadata:
+      category: "input"
+      confidence: "MEDIUM"
+    mode: "taint"
+    options:
+      taint_intrafile: true
+      interfile: true
+      taint_assume_safe_numbers: true
+      taint_assume_safe_booleans: true
+    pattern-sources:
+      - pattern-either:
+          - pattern: "flask.request.$ATTR"
+          - pattern: "flask.request.$M(...)"
+      - patterns:
+          - pattern-either:
+              - pattern: "$REQ.GET"
+              - pattern: "$REQ.POST"
+              - pattern: "$REQ.COOKIES"
+              - pattern: "$REQ.FILES"
+              - pattern: "$REQ.META"
+              - pattern: "$REQ.body"
+              - pattern: "$REQ.data"
+              - pattern: "$REQ.query_params"
+              - pattern: "$REQ.query"
+              - pattern: "$REQ.rel_url"
+              - pattern: "$REQ.match_info"
+              - pattern: "$REQ.path_params"
+              - pattern: "$REQ.headers"
+              - pattern: "$REQ.cookies"
+              - pattern: "await $REQ.post()"
+              - pattern: "await $REQ.json()"
+              - pattern: "await $REQ.text()"
+              - pattern: "await $REQ.read()"
+              - pattern: "await $REQ.form()"
+              - pattern: "await $REQ.body()"
+          - metavariable-regex:
+              metavariable: "$REQ"
+              regex: "^(request|req|self\\.request)$"
+      - patterns:
+          - pattern-inside: |
+              def $DO(self, ...):
+                ...
+          - metavariable-regex:
+              metavariable: "$DO"
+              regex: "^do_(GET|POST|PUT|PATCH|DELETE|HEAD)$"
+          - pattern-either:
+              - pattern: "self.path"
+              - pattern: "self.headers"
+              - pattern: "self.rfile.read(...)"
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  def $F(..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @$APP.$ROUTE(...)
+                  async def $F(..., $P, ...):
+                    ...
+          - metavariable-regex:
+              metavariable: "$ROUTE"
+              regex: "^(route|get|post|put|patch|delete|api_route|websocket)$"
+          - metavariable-regex:
+              metavariable: "$P"
+              regex: "^(?!(self|cls|request|req|db|session|background_tasks|response)$)"
+          - pattern: "$P"
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-inside: |
+                      def $F(..., info, ..., $P, ...):
+                        ...
+                  - metavariable-regex:
+                      metavariable: "$F"
+                      regex: "^(resolve_\\w+|mutate|mutate_and_get_payload)$"
+              - pattern-inside: |
+                  @$OBJ.field(...)
+                  def $F(..., info, ..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @$OBJ.field(...)
+                  async def $F(..., info, ..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @strawberry.$KIND
+                  def $F(..., $P, ...):
+                    ...
+              - pattern-inside: |
+                  @strawberry.$KIND(...)
+                  def $F(..., $P, ...):
+                    ...
+          - metavariable-regex:
+              metavariable: "$P"
+              regex: "^(?!(self|cls|info|root|parent|obj|_)$)"
+          - pattern: "$P"
+    pattern-sanitizers:
+      - pattern: "int(...)"
+      - pattern: "float(...)"
+      - pattern: "bool(...)"
+      - pattern: "len(...)"
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: "yaml.load($D, ...)"
+              - pattern: "yaml.load_all($D, ...)"
+              - pattern: "yaml.unsafe_load($D, ...)"
+              - pattern: "yaml.unsafe_load_all($D, ...)"
+          - pattern-not: "yaml.$LOAD(..., Loader=yaml.SafeLoader, ...)"
+          - pattern-not: "yaml.$LOAD(..., Loader=yaml.CSafeLoader, ...)"
+          - pattern-not: "yaml.$LOAD(..., Loader=SafeLoader, ...)"
+          - pattern-not: "yaml.$LOAD(..., Loader=CSafeLoader, ...)"
+          - focus-metavariable: "$D"

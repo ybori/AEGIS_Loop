@@ -1,0 +1,17 @@
+[project]
+name = "aegis-api"
+version = "0.0.0"
+description = "AEGIS Loop local management API"
+requires-python = ">=3.13,<3.14"
+license = "Apache-2.0"
+dependencies = ["aegis-core", "fastapi==0.165.*", "sqlalchemy==2.1.*", "alembic==1.20.*", "uvicorn==0.55.*"]
+
+[project.scripts]
+aegis = "aegis_api.cli:main"
+
+[tool.uv.sources]
+aegis-core = { workspace = true }
+
+[build-system]
+requires = ["hatchling==1.*"]
+build-backend = "hatchling.build"

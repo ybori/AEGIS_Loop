@@ -1,0 +1,1034 @@
+{
+ "109": {
+  "verdict": "REJECT",
+  "reason": "sync_server.py _check_auth/run_sync_server code not shown in shard; cannot confirm auth is permissive when api_key/jwt_secret are None."
+ },
+ "110": {
+  "verdict": "REJECT",
+  "reason": "get_bank_db_path() body not shown; cannot confirm bank name is unvalidated. Sink implementation absent from shard."
+ },
+ "111": {
+  "verdict": "REJECT",
+  "reason": "pull_changes returns all events (device_id unused) but this is by-design full replication in a single-user multi-device sync; no tenancy/ownership boundary exists to violate."
+ },
+ "112": {
+  "verdict": "REJECT",
+  "reason": "DELETE applies peer events with no owner check, but event replication is the documented function and no ownership model exists in this single-user store."
+ },
+ "113": {
+  "verdict": "REJECT",
+  "reason": "Trust-tier bypass claim needs remember() internals (how it derives trust from source/author) which are not shown; event_hash reuse alone is not sufficient to confirm."
+ },
+ "114": {
+  "verdict": "REJECT",
+  "reason": "Same as 112: remote DELETE honored by design of sync event application; no ownership boundary in the single-user model."
+ },
+ "115": {
+  "verdict": "CONFIRM",
+  "reason": "Fail-open encryption: when encryption is configured, any payload not prefixed 'gAAAAA' is parsed as plaintext JSON and applied, defeating Fernet integrity. Logic fully shown at push_changes."
+ },
+ "116": {
+  "verdict": "REJECT",
+  "reason": "LIKE pattern is bound as a parameter; only % / _ wildcard matching, not SQL injection. Class is wrong and effect is negligible on a local single-user DB."
+ },
+ "127": {
+  "verdict": "CONFIRM",
+  "reason": "DirectoryApp serves index page in the isdir branch (line 139-140) before the startswith containment check (150), and index() has no containment check; outside dir with index.html is served."
+ },
+ "128": {
+  "verdict": "CONFIRM",
+  "reason": "Same containment-order flaw: abspath(join(path,path_info)) directory branch returns index before line 150 check; a ../ dir with index_page is served outside root."
+ },
+ "129": {
+  "verdict": "REJECT",
+  "reason": "__init__ appends os.path.sep to self.path, so startswith() includes the trailing separator; the sibling-prefix bypass the hypothesis describes does not apply."
+ },
+ "253": {
+  "verdict": "REJECT",
+  "reason": "yaml.load uses FullLoader, which blocks arbitrary-constructor RCE in maintained PyYAML; exploitability would require an outdated version, an assumption not supported by the code."
+ },
+ "254": {
+  "verdict": "REJECT",
+  "reason": "_list_images_on_disk only builds and returns a list of Paths; the dangerous read/delete operation on those paths is not shown, so arbitrary file access cannot be confirmed."
+ },
+ "255": {
+  "verdict": "REJECT",
+  "reason": "render_as_image allocates a PIL image from crop_bbox dims with no bound, but this is a self-invoked visualization util; DoS claim is speculative and caller/attack context not shown."
+ },
+ "256": {
+  "verdict": "CONFIRM",
+  "reason": "Attribute value escaped with html.escape(quote=False) then wrapped in double quotes; a value containing a double-quote breaks out of the attribute -> HTML attribute injection/XSS in export."
+ },
+ "257": {
+  "verdict": "REJECT",
+  "reason": "Element text is interpolated unescaped, but this HTML-building helper plausibly expects pre-escaped/nested-HTML content; exploitability depends on unshown caller behavior."
+ },
+ "130": {
+  "verdict": "REJECT",
+  "reason": "pickle.loads of session.auth.impersonator; exploit requires the session store to be attacker-tamperable, which is not shown. web2py sessions are server-side/encrypted by default."
+ },
+ "131": {
+  "verdict": "REJECT",
+  "reason": "fetch() is a generic utility; SSRF requires a caller passing user-controlled URLs, which is not shown. No taint from untrusted input established in the code."
+ },
+ "132": {
+  "verdict": "REJECT",
+  "reason": "Expose checks in_base(filename) before serving/open and returns 401 for out-of-base paths; the reviewer concedes bypass depends on in_base impl, which is not shown. Only a minor 404/401 existence oracle."
+ },
+ "133": {
+  "verdict": "CONFIRM",
+  "reason": "2FA code generated via random.randint (Mersenne Twister, non-cryptographic) and used as the auth second factor; predictable RNG for a security token (CWE-330/338)."
+ },
+ "134": {
+  "verdict": "CONFIRM",
+  "reason": "random_password builds passwords with random.choice/random.sample (non-cryptographic MT), yielding predictable generated passwords (CWE-330/338)."
+ },
+ "107": {
+  "verdict": "REJECT",
+  "reason": "jwks_client uri is configured by the application, never derived from token claims inside pyjwt; SSRF would require app misuse, not a library flaw. Redirects blocked."
+ },
+ "108": {
+  "verdict": "REJECT",
+  "reason": "prepare_key blocks PEM/SSH/JWK public keys (the real-world case). Residual alg-confusion needs app to pass a non-PEM public key AND allow HS+RS; app must pin algorithms. Not a lib vuln."
+ },
+ "121": {
+  "verdict": "CONFIRM",
+  "reason": "delete_view persists global auth.delete_user on request.user in DB during self-delete window; concurrent same-user request for another pk can pass has_delete_permission and delete others."
+ },
+ "122": {
+  "verdict": "CONFIRM",
+  "reason": "Same real TOCTOU: temporarily DB-persisting delete_user permission grants global delete rights during the window; concurrent request can delete arbitrary users."
+ },
+ "123": {
+  "verdict": "CONFIRM",
+  "reason": "Confirm view takes next from GET and only checks startswith('/'); '//evil' and '/\\evil' pass, giving a protocol-relative open redirect. url_has_allowed_host_and_scheme not used."
+ },
+ "124": {
+  "verdict": "CONFIRM",
+  "reason": "ResetUserEmail allows any user with auth.change_user (not superuser) to set any user's email, incl superuser, to attacker address; activation/reset to new address enables account takeover."
+ },
+ "125": {
+  "verdict": "REJECT",
+  "reason": "Markup source is a superuser's own name/email (fully-trusted actor); EmailField validates email. No privilege boundary crossed, and message HTML rendering is uncertain. Not exploitable."
+ },
+ "126": {
+  "verdict": "REJECT",
+  "reason": "Fetch-before-authz only leaks whether a pk is the last superuser, and requires staff/admin access to reach delete_view. Minimal info disclosure, not a real exploitable flaw."
+ },
+ "209": {
+  "verdict": "REJECT",
+  "reason": "resolve_task_mapping lacks access check but requires a valid (server_id, server_task_id) pair; task id acts as an unguessable capability, so cross-tenant lookup is impractical. Reviewer only speculates 'if exposed'."
+ },
+ "210": {
+  "verdict": "CONFIRM",
+  "reason": "get_agent_by_name returns full agent data with no _check_agent_access, unlike get_agent which documents a visibility check; reachable name lookup leaks private/team agents."
+ },
+ "211": {
+  "verdict": "CONFIRM",
+  "reason": "get_agent_card builds card (endpoint_url, skills) for any enabled agent by name with no scoping, while sibling get_server_agent_card calls _check_server_access; leaks private agent endpoints."
+ },
+ "212": {
+  "verdict": "REJECT",
+  "reason": "user_email=None is the codebase's documented admin/no-filter convention, not an attacker-reachable path; the owner check is simply skipped for trusted admin calls."
+ },
+ "213": {
+  "verdict": "REJECT",
+  "reason": "reset_metrics has no user_email param; it is an admin maintenance op gated at the route layer. Low impact (metrics only), no evidence of untrusted reach."
+ },
+ "214": {
+  "verdict": "REJECT",
+  "reason": "Catalog servers are intentionally public ('Catalog servers should be public'); public visibility is by design, and registration is a curated/admin flow."
+ },
+ "215": {
+  "verdict": "REJECT",
+  "reason": "Reset only affects the requester's own account and requires control of that mailbox; no cross-user impact. SSO users already control their email. Design choice, limited exploitability."
+ },
+ "216": {
+  "verdict": "REJECT",
+  "reason": "Admin lockout skip is an intentional, documented, feature-flagged tradeoff (protect_all_admins) to prevent admin lockout DoS; a per-attempt timing floor remains. Not an unintended flaw."
+ },
+ "217": {
+  "verdict": "REJECT",
+  "reason": "update_token is owner-scoped (get_token with user_email) and re-enabling is_active does not remove the TokenRevocation blacklist entry, which auth checks separately. No real revocation bypass."
+ },
+ "218": {
+  "verdict": "CONFIRM",
+  "reason": "_validate_grpc_target does no DNS resolution: any non-localhost hostname returns as allowed, so a name resolving to 127.0.0.1/169.254.169.254/RFC1918 bypasses all SSRF checks. User-supplied target."
+ },
+ "219": {
+  "verdict": "CONFIRM",
+  "reason": "Host parsing (rsplit(':',1), strip []) mishandles gRPC URIs (dns:///, ipv4:, ipv6:, unix:) and unbracketed IPv6, producing a non-IP 'host' that passes validation then opens a channel to an internal target."
+ },
+ "220": {
+  "verdict": "CONFIRM",
+  "reason": "update_service fetches by id with no team/owner filter (get_service applies one); it even takes user_email but uses it only for metadata, so any user can mutate another team's service fields."
+ },
+ "221": {
+  "verdict": "CONFIRM",
+  "reason": "delete_service uses the same unscoped id lookup as update_service with no owner/team check; while get_service embeds authz, delete lets any caller remove another team's service."
+ },
+ "222": {
+  "verdict": "CONFIRM",
+  "reason": "invoke_method loads any service by id with no visibility check and invokes methods using stored grpc_metadata (possible creds) and TLS keys; cross-team invocation of private services."
+ },
+ "136": {
+  "verdict": "REJECT",
+  "reason": "exec_cmd uses shlex.split via create_subprocess_exec, no shell; package_list is admin-configured update-target metadata, not untrusted web input."
+ },
+ "137": {
+  "verdict": "REJECT",
+  "reason": "Deletes are still confined to a root; no reserved path is shown to reside inside a writable root, so the missing-parent case is not demonstrably reachable."
+ },
+ "138": {
+  "verdict": "REJECT",
+  "reason": "Requires a pre-existing attacker-controlled symlink inside a writable root; moonraker's API cannot create one, so precondition unsupported by code."
+ },
+ "139": {
+  "verdict": "REJECT",
+  "reason": "Predictable /tmp upload name is only a local co-tenant symlink race on a typically single-user device; marginal, no remote path."
+ },
+ "140": {
+  "verdict": "CONFIRM",
+  "reason": "dest_path.startswith(root_path) lacks separator; filename '../gcodes_evil/x' abspaths to sibling sharing prefix, passes check, shutil.move writes outside root."
+ },
+ "141": {
+  "verdict": "CONFIRM",
+  "reason": "Same prefix-confusion: no normpath in _parse_upload_args, only lstrip('/'); startswith check bypassed to write to sibling dirs sharing root name prefix."
+ },
+ "142": {
+  "verdict": "REJECT",
+  "reason": "etree is stdlib ElementTree (no external-entity resolution/XXE); feed source is a fixed trusted asset URL. XXE claim conditional on lxml not shown."
+ },
+ "143": {
+  "verdict": "CONFIRM",
+  "reason": "ldfilt built by f-string/replace of unauthenticated username with no LDAP escaping; classic filter injection (e.g. 'admin)(|(uid=*')."
+ },
+ "144": {
+  "verdict": "REJECT",
+  "reason": "chmod mask 0o777 strips setuid/setgid; zipfile.extract sanitizes member names; release is from admin-configured update source. World-writable only, low."
+ },
+ "145": {
+  "verdict": "REJECT",
+  "reason": "_convert_request_path applies os.path.normpath first and requires parts[0] to be an exact registered root, so '..' and prefix confusion are neutralized."
+ },
+ "146": {
+  "verdict": "CONFIRM",
+  "reason": "metascan joins user 'filename' to gcodes root with no normalization/containment check; '../' reaches any .gcode file, triggering metadata subprocess parsing out of root."
+ },
+ "250": {
+  "verdict": "REJECT",
+  "reason": "PyYAML aliases return shared node references and construction caches objects, so nested anchors form a DAG with linear memory; not a billion-laughs expansion."
+ },
+ "251": {
+  "verdict": "CONFIRM",
+  "reason": "yaml.load defaults to full Loader (python/object/apply etc) in v3.12; yaml.load(untrusted) yields arbitrary code execution, the canonical unsafe-default vuln."
+ },
+ "252": {
+  "verdict": "CONFIRM",
+  "reason": "load_all likewise defaults to full unsafe Loader, constructing arbitrary Python objects from every document in an untrusted stream."
+ },
+ "59": {
+  "verdict": "REJECT",
+  "reason": "load_sharded_checkpoint implementation is not shown in this shard; rationale is conditional ('if it uses torch.load without weights_only'), cannot confirm from code shown."
+ },
+ "60": {
+  "verdict": "CONFIRM",
+  "reason": "_load_rng_state: torch.load(rng_file) omits weights_only=True (all sibling loads set it); on torch<2.6 default False, malicious rng_state.pth in a checkpoint runs pickle code."
+ },
+ "7": {
+  "verdict": "REJECT",
+  "reason": "global_imports is operator/flow config (default 'math'); code is gated by sanitize_input+validate_code_safety+safe_builtins whose implementations are not shown. Validated input."
+ },
+ "8": {
+  "verdict": "REJECT",
+  "reason": "Same: arbitrary module import requires operator misconfiguration; validation/sandbox functions present but not shown, so bypass unproven from code."
+ },
+ "9": {
+  "verdict": "REJECT",
+  "reason": "wikidata_api_url is a hardcoded class default; component exposes only 'query' input and instantiates WikidataAPIWrapper() with no URL arg, so not attacker-controlled. No SSRF."
+ },
+ "10": {
+  "verdict": "REJECT",
+  "reason": "Intended Python-REPL tool with sanitize_input+validate_code_safety+restricted builtins; claimed sandbox bypass depends on validate_code_safety code not shown."
+ },
+ "11": {
+  "verdict": "REJECT",
+  "reason": "Same intentional code-runner with layered validation; denylist bypass asserted generically but the protective functions are not shown, input is validated."
+ },
+ "67": {
+  "verdict": "REJECT",
+  "reason": "zoom values go through float arithmetic; exec uses create_subprocess_exec not shell; the filter-string construction with raw user values is elided/not shown unsafe."
+ },
+ "68": {
+  "verdict": "CONFIRM",
+  "reason": "_redirect_to_target reads _target_url query param and passes it directly to RedirectResponse with no validation; /logout and /login/callback invoke it. Classic open redirect."
+ },
+ "69": {
+  "verdict": "REJECT",
+  "reason": "samesite=none is intentional for Spaces iframe embedding; JSON action endpoints are not simple-form CSRF-able and CORS middleware applies; no concrete high-impact CSRF shown."
+ },
+ "70": {
+  "verdict": "REJECT",
+  "reason": "Duplicate of 69; samesite=none alone is deliberate iframe config, no demonstrated unprotected state-changing endpoint reachable via forged cross-site request."
+ },
+ "71": {
+  "verdict": "REJECT",
+  "reason": "session_hash is a random client-generated capability/secret keying state_holder; not enumerable, so no practical cross-user exposure from code shown."
+ },
+ "72": {
+  "verdict": "CONFIRM",
+  "reason": "/file= route redirects to any http(s) URL in path_or_url via RedirectResponse with no allowlist; on public apps this is an open redirect on the trusted host."
+ },
+ "73": {
+  "verdict": "CONFIRM",
+  "reason": "Same /file= is_http_url_like -> RedirectResponse(path_or_url); arbitrary external redirect."
+ },
+ "74": {
+  "verdict": "CONFIRM",
+  "reason": "vibe-* routes decorators lack dependencies=[Depends(login_check)] (unlike /upload,/process_recording); only gated by vibe_mode, so app auth does not protect source read/write endpoints."
+ },
+ "75": {
+  "verdict": "CONFIRM",
+  "reason": "undo_vibe_edit builds vibe_edit_history_dir / f'{hash}.py' from request body 'hash' with no validation; relative traversal reads arbitrary .py and writes it over GRADIO_WATCH_DEMO_PATH which is hot-reloaded."
+ },
+ "76": {
+  "verdict": "CONFIRM",
+  "reason": "Same unvalidated 'hash' -> path join -> read arbitrary .py then write into reloaded demo file; no login_check."
+ },
+ "77": {
+  "verdict": "CONFIRM",
+  "reason": "POST /vibe-code writes body.code directly into GRADIO_WATCH_DEMO_PATH which the reloader executes; only vibe_mode gate, no login_check => arbitrary code exec."
+ },
+ "78": {
+  "verdict": "REJECT",
+  "reason": "verify=False is real but url_ok only probes self.local_url (localhost) for reachability; not a realistic/exploitable TLS MITM target."
+ },
+ "79": {
+  "verdict": "CONFIRM",
+  "reason": "App(..., debug=True) set unconditionally; Starlette debug returns full tracebacks (source/locals) to remote clients on unhandled exceptions, leaking internals."
+ },
+ "80": {
+  "verdict": "CONFIRM",
+  "reason": "GET /monitoring/summary returns _queue analytics with no login_check, no analytics_key, and no enable_monitoring check, while /monitoring/{key} is secret-key protected."
+ },
+ "81": {
+  "verdict": "CONFIRM",
+  "reason": "Duplicate of 77; /vibe-code writes attacker body.code into the reloaded/executed demo source with no auth dependency."
+ },
+ "172": {
+  "verdict": "REJECT",
+  "reason": "Dotted order_by RawSQL branch only triggers for developer-only extra(order_by=...); requires app to pass unvalidated user input to a trusted API. Framework-internal, no untrusted path shown."
+ },
+ "173": {
+  "verdict": "REJECT",
+  "reason": "Same extra(order_by) dotted-name path; not reachable from untrusted input through normal ORM field names."
+ },
+ "174": {
+  "verdict": "REJECT",
+  "reason": "RawSQL(*extra) only from extra() select, a developer API documented as requiring trusted SQL; no user-input path shown."
+ },
+ "175": {
+  "verdict": "REJECT",
+  "reason": "Aliases pass check_alias validation and quote_name escapes them; no demonstrated unescaped user input reaching the alias."
+ },
+ "176": {
+  "verdict": "REJECT",
+  "reason": "self.connector is an AND/OR/XOR framework constant set internally; filter(**kwargs) keys become field lookups, not connectors. No untrusted path shown."
+ },
+ "61": {
+  "verdict": "REJECT",
+  "reason": "class_path comes from the bundled/trusted knowledge-base JSON, not untrusted input; standard plugin-style import. No untrusted data flow to importlib shown."
+ },
+ "62": {
+  "verdict": "CONFIRM",
+  "reason": "load() calls joblib.load(path) (pickle) with no signature/integrity check; version checks run after unpickling, so a malicious artifact executes code on load (CWE-502)."
+ },
+ "63": {
+  "verdict": "CONFIRM",
+  "reason": "compat_load path reaches unpickler.load()/load_compatibility on the untrusted file; only BUILD is patched, full pickle opcode set (REDUCE) available => arbitrary code exec."
+ },
+ "64": {
+  "verdict": "CONFIRM",
+  "reason": "joblib.load(path) at line 215 unpickles untrusted model files without restriction; __reduce__ payloads execute."
+ },
+ "65": {
+  "verdict": "CONFIRM",
+  "reason": "_CompatNumpyUnpickler only overrides load_build; unpickler.load() runs the full pickle VM on the untrusted artifact => RCE."
+ },
+ "66": {
+  "verdict": "REJECT",
+  "reason": "Duplicate of 61; class_path sourced from trusted local algorithms.json, not demonstrated attacker-controlled input."
+ },
+ "231": {
+  "verdict": "REJECT",
+  "reason": "_get_embed_url only ever returns url_for('events.display', ...) internal URLs or None; redirect target is not user-supplied, so no open redirect."
+ },
+ "232": {
+  "verdict": "CONFIRM",
+  "reason": "RHGotoNote(RH) has no _check_access (unlike sibling handlers); any user can enumerate note_id and learn event/object mapping and slugs via the redirect Location, even for protected events."
+ },
+ "233": {
+  "verdict": "CONFIRM",
+  "reason": "RHApiCompileNotes checks can_edit_note on a single self.object but returns get_scheduled_notes(self.event) event-wide with no per-note access check, leaking notes of other protected objects."
+ },
+ "0": {
+  "verdict": "REJECT",
+  "reason": "fromEqn/toEqn come from a static embedded unitData string constant, not runtime/user input; not attacker-controllable."
+ },
+ "1": {
+  "verdict": "REJECT",
+  "reason": "calc bans _ , [] and lambda, blocking the standard dunder/subclasses escapes; env setup/regex not shown to be broken."
+ },
+ "2": {
+  "verdict": "REJECT",
+  "reason": "icalc requires the 'trusted' capability and applies the same _/[]/lambda blacklist; CPU cost is the documented, gated tradeoff."
+ },
+ "3": {
+  "verdict": "REJECT",
+  "reason": "Same as gid2: trusted-capability gated, blacklist applied; not reachable by untrusted users."
+ },
+ "4": {
+  "verdict": "CONFIRM",
+  "reason": "rpn evals '%s%s%s'%(arg1,arg,arg2) with NO _/[]/lambda filtering on arg; attacker arg enables object.__subclasses__ breakout → RCE."
+ },
+ "5": {
+  "verdict": "REJECT",
+  "reason": "calc's _/bracket/lambda blacklist blocks dunder access and subscript escapes; exploitation depends on unshown env/regex."
+ },
+ "6": {
+  "verdict": "CONFIRM",
+  "reason": "rpn builds s=arg1+arg+arg2 from unfiltered IRC arg and evals it; classic sandbox escape via dunders/subclasses → RCE."
+ },
+ "34": {
+  "verdict": "REJECT",
+  "reason": "No-password=open is documented default (same as REST API); CORS/DNS-rebinding is defense-in-depth, not a code bug."
+ },
+ "35": {
+  "verdict": "REJECT",
+  "reason": "os.path.basename strips traversal so __import__ gets a bare module name; source is trusted config section names."
+ },
+ "36": {
+  "verdict": "REJECT",
+  "reason": "keyspace/table validated by _CQL_IDENTIFIER_RE and replication_factor int()'d before the f-string; injection prevented."
+ },
+ "37": {
+  "verdict": "REJECT",
+  "reason": "Column names derive from fixed plugin field schema (keys), not untrusted stat values; builder not shown."
+ },
+ "38": {
+  "verdict": "REJECT",
+  "reason": "Type tokens come from the fixed convert_types dict plus NULL; column name uses sql.Identifier; nothing injectable."
+ },
+ "39": {
+  "verdict": "REJECT",
+  "reason": "Template file path/content is the operator's own CLI arg (--fetch-template), not untrusted input."
+ },
+ "40": {
+  "verdict": "REJECT",
+  "reason": "host comes from operator config; shell=False limits impact to ping argument injection only."
+ },
+ "41": {
+  "verdict": "CONFIRM",
+  "reason": "__secure_popen splits cmd on | and > and execs each piece; action templates carry locally-influenced stat values (process names) → cmd injection."
+ },
+ "42": {
+  "verdict": "REJECT",
+  "reason": "plugin_dir is operator config/CLI; loading plugins runs code by design; impact needs attacker-writable dir."
+ },
+ "43": {
+  "verdict": "REJECT",
+  "reason": "Duplicate of gid39; operator-supplied template path/content, not untrusted."
+ },
+ "44": {
+  "verdict": "CONFIRM",
+  "reason": "'>' in the rendered command opens an arbitrary path for writing; untrusted stat value can inject a redirect → arbitrary file overwrite."
+ },
+ "45": {
+  "verdict": "REJECT",
+  "reason": "Autodiscovery is intended; code uses discovered IP (not advertised name) and withholds creds for DYNAMIC servers; connecting to discovered servers is by design."
+ },
+ "46": {
+  "verdict": "REJECT",
+  "reason": "Predictable /tmp log only used in rare no-HOME/no-XDG fallback; low-severity hardening nit, normal paths use HOME/XDG dirs."
+ },
+ "47": {
+  "verdict": "REJECT",
+  "reason": "Same conditional /tmp fallback as gid46; symlink clobber possible only in an edge case, hardening issue not a clear exploit."
+ },
+ "48": {
+  "verdict": "REJECT",
+  "reason": "Backtick config exec is a documented feature with a disable flag; config file is operator-trusted (no cross-user boundary)."
+ },
+ "49": {
+  "verdict": "REJECT",
+  "reason": "Speculative: the obvious secret keys (password/token/secret/api_key/ssl_keyfile) ARE redacted; username/url are not secrets."
+ },
+ "50": {
+  "verdict": "REJECT",
+  "reason": "Same as gid42: plugin_dir is operator config/CLI; needs attacker-writable dir; loading plugins runs code by design."
+ },
+ "51": {
+  "verdict": "CONFIRM",
+  "reason": "Same '>' redirect-to-arbitrary-path write as gid44; reachable via templated stat values in action/AMP commands."
+ },
+ "52": {
+  "verdict": "REJECT",
+  "reason": "== compares two PBKDF2 hex digests (not the secret); not a practical timing oracle; caching is a minor concern, not exploitable."
+ },
+ "53": {
+  "verdict": "REJECT",
+  "reason": "libpq conn-string values are operator-supplied config; not untrusted, no cross-boundary injection."
+ },
+ "54": {
+  "verdict": "CONFIRM",
+  "reason": "recv_pyobj() = pickle.loads on unauthenticated ZMQ network data; isinstance check runs after unpickling → RCE for any peer."
+ },
+ "55": {
+  "verdict": "REJECT",
+  "reason": "server_endpoint are cluster engine URLs from registration (trusted infra); untrusted-source reachability not established."
+ },
+ "56": {
+  "verdict": "REJECT",
+  "reason": "p_url/d_url are registered prefill/decode engine endpoints (trusted infra), not client-supplied; SSRF source unestablished."
+ },
+ "57": {
+  "verdict": "CONFIRM",
+  "reason": "Same pickle RCE: recv_pyobj unpickles arbitrary bytes from the ZMQ PULL socket before any type check."
+ },
+ "58": {
+  "verdict": "REJECT",
+  "reason": "zmq_address derives from engine init/ids within the cluster (trusted infra); untrusted-source reachability not shown."
+ },
+ "157": {
+  "verdict": "CONFIRM",
+  "reason": "_resolve_page_content reads any content_file via expanduser/read_text with no validate_safe_path; LLM-chosen path (e.g. ~/.ssh) exfiltrated to Confluence."
+ },
+ "158": {
+  "verdict": "REJECT",
+  "reason": "issue_key/form_id path injection stays on api.atlassian.com with the user's own creds; host cannot be changed; impact minimal."
+ },
+ "159": {
+  "verdict": "CONFIRM",
+  "reason": "Direct upload opens caller-provided file_path with no validate_safe_path; LLM can exfiltrate arbitrary local files to Confluence."
+ },
+ "160": {
+  "verdict": "REJECT",
+  "reason": "url derives from the authenticated Jira API attachment metadata, not untrusted input; no tool passes an arbitrary URL."
+ },
+ "161": {
+  "verdict": "CONFIRM",
+  "reason": "upload_attachment opens any caller file_path with no validate_safe_path (download paths do validate) → arbitrary local file exfil to Jira."
+ },
+ "162": {
+  "verdict": "REJECT",
+  "reason": "Fetch/download URLs come from Jira API responses, not attacker-controlled; no tool exposes an arbitrary URL parameter."
+ },
+ "163": {
+  "verdict": "CONFIRM",
+  "reason": "Duplicate of gid161: arbitrary file_path upload with no safe-path check → local file exfiltration."
+ },
+ "164": {
+  "verdict": "REJECT",
+  "reason": "url is the Confluence API attachment download link (server-generated), not attacker-controlled; not a reachable SSRF."
+ },
+ "165": {
+  "verdict": "CONFIRM",
+  "reason": "upload_attachment reads arbitrary file_path with no validate_safe_path while downloads do validate; inconsistent check → local file exfil."
+ },
+ "166": {
+  "verdict": "REJECT",
+  "reason": "Same-host path manipulation of issue_key/form_id with the user's own credentials; cannot change host, limited impact."
+ },
+ "167": {
+  "verdict": "CONFIRM",
+  "reason": "sql.py:434 Find_SRID f-string interpolates name/schema/geom_name inside single-quote string literals, executed via text() with no escaping/binding; single quote in name breaks out. Reachable append path."
+ },
+ "168": {
+  "verdict": "CONFIRM",
+  "reason": "Same sink as 167: f-string single-quote literal interpolation of table/schema/geom names into executed SQL, no parameterization; classic breakout via quote."
+ },
+ "169": {
+  "verdict": "REJECT",
+  "reason": "srid comes from shapely.get_srid()/crs.to_epsg(), always an integer; no string path reaches the f-string. Not injectable from shown code."
+ },
+ "170": {
+  "verdict": "REJECT",
+  "reason": "read_file URL fetch is documented, intended behavior; filename is the library's primary input. Requires unsupported assumption that caller passes untrusted URL; no privilege boundary."
+ },
+ "171": {
+  "verdict": "REJECT",
+  "reason": "_psql_insert_copy is an opt-in to_sql method helper not used by to_postgis default path; identifier double-quote breakout requires special column name and reachability not shown."
+ },
+ "177": {
+  "verdict": "REJECT",
+  "reason": "CREATE TABLE backtick identifier uses table_name=name/collection_name, an operator-set config value; needs unsupported assumption that collection name is attacker-controlled."
+ },
+ "178": {
+  "verdict": "REJECT",
+  "reason": "keyspace interpolated into CQL is operator config, not request data; needs unsupported assumption of untrusted keyspace."
+ },
+ "179": {
+  "verdict": "REJECT",
+  "reason": "limit is typed int=100 in list(); CQL injection needs unsupported assumption that an unvalidated string limit is passed upstream."
+ },
+ "180": {
+  "verdict": "CONFIRM",
+  "reason": "configs.py:64 defaults path to predictable world-writable /tmp/{provider}; attacker can pre-create files (e.g. faiss pkl, chroma db) enabling tampering. Enables pickle RCE."
+ },
+ "181": {
+  "verdict": "REJECT",
+  "reason": "insert() uses _format_sql_value which escapes single quotes by doubling and wraps literals; hypothesis only speculates about unspecified weakness. Input appears escaped."
+ },
+ "182": {
+  "verdict": "CONFIRM",
+  "reason": "databricks delete() line497 f\"...WHERE memory_id='{vector_id}'\" executed unparameterized; vector_id is API-caller-supplied memory id, quote breaks out."
+ },
+ "183": {
+  "verdict": "CONFIRM",
+  "reason": "databricks update() builds {key}='{value}' from user/LLM payload and WHERE memory_id='{vector_id}' with no escaping (unlike insert); quotes inject SQL."
+ },
+ "184": {
+  "verdict": "CONFIRM",
+  "reason": "Same update() sink line538: payload keys/values and vector_id interpolated unescaped into executed UPDATE; user/LLM-controlled data enables injection."
+ },
+ "185": {
+  "verdict": "CONFIRM",
+  "reason": "faiss.py:94 pickle.load of docstore from default world-writable /tmp/faiss/<coll>/<coll>.pkl; attacker pre-creating file gets RCE on load (unpickle executes before except)."
+ },
+ "186": {
+  "verdict": "REJECT",
+  "reason": "collection_name interpolated as identifier/literal is operator config; needs unsupported assumption that collection name is user-controlled."
+ },
+ "187": {
+  "verdict": "CONFIRM",
+  "reason": "Same as 185: pickle.load from predictable /tmp/faiss default path; untrusted pickle in world-writable location yields code execution."
+ },
+ "188": {
+  "verdict": "REJECT",
+  "reason": "path built from collection_name (operator config); ../ traversal needs unsupported assumption that collection name is attacker-controlled."
+ },
+ "189": {
+  "verdict": "REJECT",
+  "reason": "Duplicate of 179; limit typed int in list(), keyspace is config. Requires unsupported assumption of unvalidated string input."
+ },
+ "190": {
+  "verdict": "CONFIRM",
+  "reason": "valkey filter values (user_id etc) inserted as @key:{value} into FT.SEARCH with no escaping (docstring says used as-is); injecting } | * alters authz-scoping query to read other users' data."
+ },
+ "191": {
+  "verdict": "CONFIRM",
+  "reason": "Same delete() sink line497 as 182: vector_id (API-supplied memory id) interpolated unescaped into DELETE; quote enables arbitrary SQL."
+ },
+ "135": {
+  "verdict": "REJECT",
+  "reason": "host component regex allows @ and / but encode_host percent-encodes them (safe set only SUB_DELIMS+WHATWG); delimiters get escaped, matching upstream httpx WHATWG behavior. No parser differential/SSRF."
+ },
+ "227": {
+  "verdict": "REJECT",
+  "reason": "render_error_html escaping not shown (in props.py); only triggers in dev console/overlay mode and receives errors/tag/template names, not raw attrs. Relevant sink code absent."
+ },
+ "228": {
+  "verdict": "REJECT",
+  "reason": "mark_safe wraps template.render output that is itself autoescaped per inherited context; disabling autoescape is developer choice. Standard component behavior, not a clear vuln."
+ },
+ "229": {
+  "verdict": "REJECT",
+  "reason": "Same as 228: final rendered component HTML is marked safe after context-aware escaping; requires parent to disable autoescape (unsupported assumption)."
+ },
+ "230": {
+  "verdict": "CONFIRM",
+  "reason": "attr_string returns f'{key}=\"{value}\"' unescaped; Django does not autoescape Node.render() output, so user-controlled value with \" and event handler/>script breaks out of attribute = XSS."
+ },
+ "12": {
+  "verdict": "REJECT",
+  "reason": "check_imports only import_module's top-level names of ALREADY-installed modules; attacker file code isn't executed here (that's exec_module). No attacker-controlled import."
+ },
+ "13": {
+  "verdict": "REJECT",
+  "reason": "load_pt defaults weights_only=True (safe); pickle RCE needs caller to pass False/None, not shown. Test-only utility."
+ },
+ "14": {
+  "verdict": "CONFIRM",
+  "reason": "get_class_in_module runs module_spec.loader.exec_module on a module copied from a remote Hub repo; no trust_remote_code gate in this shown path -> RCE."
+ },
+ "15": {
+  "verdict": "CONFIRM",
+  "reason": "Relative-import names regex-parsed from untrusted module file become module_needed; os.path.join(model_dir, '/x.py') yields absolute/.. escape -> arbitrary file read & copy into cache."
+ },
+ "16": {
+  "verdict": "REJECT",
+  "reason": "module_file is normally an internally-derived filename; low-conf speculative traversal, no untrusted '..' source shown reaching line 411 directly."
+ },
+ "17": {
+  "verdict": "CONFIRM",
+  "reason": "No-slash name treated as community pipeline: hf_hub_download of <revision>/<name>.py then exec; get_cached_module_file never calls resolve_trust_remote_code, revision 'main' accepted -> remote code exec without opt-in."
+ },
+ "18": {
+  "verdict": "CONFIRM",
+  "reason": "Duplicate of gid15: untrusted relative-import names -> unsanitized os.path.join/shutil.copyfile escaping cache dir."
+ },
+ "19": {
+  "verdict": "CONFIRM",
+  "reason": "Shard names from untrusted index weight_map joined via os.path.join(shards_path,f) with no abs/.. rejection in local branch; escapes model dir."
+ },
+ "20": {
+  "verdict": "REJECT",
+  "reason": "load_image fetching a caller-supplied URL is the function's purpose; no entrypoint shown making the URL attacker-controlled; SSRF needs deployment assumption not in code."
+ },
+ "21": {
+  "verdict": "REJECT",
+  "reason": "load_video same as gid20: plain utility URL fetch, no untrusted entrypoint shown."
+ },
+ "22": {
+  "verdict": "REJECT",
+  "reason": "remote_decode posts to a caller-supplied endpoint by design; no untrusted source/entrypoint shown."
+ },
+ "23": {
+  "verdict": "REJECT",
+  "reason": "Hub branch guards each shard via siblings presence check (shard_file in rfilename); '..' values are rejected before reaching line 460 join."
+ },
+ "24": {
+  "verdict": "CONFIRM",
+  "reason": "Duplicate of gid19: weight_map values from untrusted index JSON joined to path unsanitized (local path branch)."
+ },
+ "25": {
+  "verdict": "CONFIRM",
+  "reason": "Same RCE as gid14: get_class_from_dynamic_module -> exec_module of remote-downloaded code with no trust_remote_code enforcement in shown path."
+ },
+ "26": {
+  "verdict": "REJECT",
+  "reason": "Duplicate SSRF-utility claim (load_image/load_video); intended behavior, no untrusted entrypoint shown."
+ },
+ "27": {
+  "verdict": "REJECT",
+  "reason": "ip is in path after fixed host api.shodan.io; cannot change netloc/reach internal hosts. Only same-host path manipulation; not a real SSRF."
+ },
+ "28": {
+  "verdict": "CONFIRM",
+  "reason": "f'curl {args} {target}' passed to shell run_command (shown elsewhere to exec shell); unquoted interpolation of tool args -> command injection (;,$(),`)."
+ },
+ "29": {
+  "verdict": "CONFIRM",
+  "reason": "f'strings {file_path}' unquoted into shell run_command; metacharacters in file_path inject arbitrary commands."
+ },
+ "30": {
+  "verdict": "CONFIRM",
+  "reason": "f'base64 --decode {input_data}' unquoted into shell run_command; attacker data with ;/$()/backticks executes commands."
+ },
+ "31": {
+  "verdict": "CONFIRM",
+  "reason": "cat <<'EOF' > {full_filename} with unquoted filename and code into shell; filename metachars inject and a code line 'EOF' ends heredoc -> command execution."
+ },
+ "32": {
+  "verdict": "REJECT",
+  "reason": "generic_linux_command is by-design arbitrary command executor; LLM command is intended input, denylist bypass is not an injection into an otherwise-constrained command."
+ },
+ "33": {
+  "verdict": "REJECT",
+  "reason": "Same as gid27: ip inserted after fixed host; cannot reach other/internal hosts -> not real SSRF."
+ },
+ "82": {
+  "verdict": "REJECT",
+  "reason": "_inject_swagger_theme helper not shown; cannot confirm theme value reaches HTML unsanitized (may be whitelisted/mapped). Relevant sink code absent."
+ },
+ "83": {
+  "verdict": "REJECT",
+  "reason": "utils_api.py:131 whitelist code not shown; cannot verify startswith prefix flaw."
+ },
+ "84": {
+  "verdict": "REJECT",
+  "reason": "utils_api.py:240 comparison code not shown; cannot verify non-constant-time key compare."
+ },
+ "85": {
+  "verdict": "CONFIRM",
+  "reason": "config.py defines hardcoded DEFAULT_TOKEN_SECRET; validate_token uses self.secret for jwt.decode, so default signing secret enables forged tokens when TOKEN_SECRET unset."
+ },
+ "86": {
+  "verdict": "REJECT",
+  "reason": "CORSMiddleware config at line 1381 not shown; cannot confirm allow_origins='*' with allow_credentials=True."
+ },
+ "87": {
+  "verdict": "REJECT",
+  "reason": "stored_password==plain_password timing side-channel is not practically exploitable over network; plaintext fallback is operator storage choice, bcrypt path preferred."
+ },
+ "88": {
+  "verdict": "CONFIRM",
+  "reason": "Hardcoded default token secret (config.py:58) used by AuthHandler.validate_token jwt.decode(self.secret); when unset, tokens are forgeable with arbitrary sub/role."
+ },
+ "89": {
+  "verdict": "CONFIRM",
+  "reason": "Duplicate of gid85/88: public default JWT HMAC secret -> attacker can forge JWTs accepted by validate_token."
+ },
+ "156": {
+  "verdict": "CONFIRM",
+  "reason": "Upload POST route reads every multipart file via create_file_upload with no server-side max size/count enforcement (limits are client-only props) -> disk/memory exhaustion & disabled-element bypass."
+ },
+ "117": {
+  "verdict": "CONFIRM",
+  "reason": "key=None falls back to header['jwk']; verify runs against attacker-embedded key, so a forged JWS passes when caller deserializes with key=None."
+ },
+ "118": {
+  "verdict": "REJECT",
+  "reason": "JWSHeader merge lets protected override unprotected; a normal token has alg in protected. Exploit needs missing protected alg + no alg restriction + key confusion."
+ },
+ "119": {
+  "verdict": "CONFIRM",
+  "reason": "JWE zip=DEF payload decompressed with no size bound (unlike JWS MAX_CONTENT_LENGTH); attacker can encrypt to public recipient key -> decompression-bomb DoS."
+ },
+ "120": {
+  "verdict": "CONFIRM",
+  "reason": "JWE prepare_key falls back to untrusted header['jwk'] when key=None; for symmetric algs attacker supplies key and forged 'decrypted' content is trusted."
+ },
+ "192": {
+  "verdict": "CONFIRM",
+  "reason": "tempfile.gettempdir() (world-writable /tmp) unconditionally added to allowed roots, so any /tmp file passes validate_path, weakening the sandbox (planted pickles)."
+ },
+ "193": {
+  "verdict": "CONFIRM",
+  "reason": "Same code: /tmp added to allowed roots; other local users can plant files under /tmp that validate_path then authorizes."
+ },
+ "194": {
+  "verdict": "REJECT",
+  "reason": "Unresolved-path fallback only reached when resolve() raises (ELOOP/null); conditions that break resolve() also break the subsequent open, so not practically exploitable."
+ },
+ "195": {
+  "verdict": "REJECT",
+  "reason": "Premise false: code sets ENFORCE=True (line 26), so unauthorized paths raise PermissionError, not just warn."
+ },
+ "196": {
+  "verdict": "REJECT",
+  "reason": "Traversal via 'http://..' path requires an 'http:' directory and child to exist in cwd for kernel path resolution; unsupported assumption, open() otherwise ENOENT."
+ },
+ "197": {
+  "verdict": "CONFIRM",
+  "reason": "When a proxy is configured, connect-time pinning is skipped; validate_network_url passes hosts that fail local resolution, which the proxy then resolves to internal -> SSRF/rebinding."
+ },
+ "198": {
+  "verdict": "REJECT",
+  "reason": "redirect(request.get_full_path()) uses the already-routed request path; a '//evil' path would not match this view's pattern. Needs unsupported routing assumption."
+ },
+ "199": {
+  "verdict": "CONFIRM",
+  "reason": "Download opens translation.filename via open() with no containment/symlink check; a symlink committed to the repo discloses arbitrary server files to downloaders."
+ },
+ "200": {
+  "verdict": "CONFIRM",
+  "reason": "zip_download calls zipfile.write(filename) which follows symlinks; a symlink in the repo adds an arbitrary server file to the returned ZIP."
+ },
+ "201": {
+  "verdict": "REJECT",
+  "reason": "SSTI safety hinges on RestrictedEngine (not shown); templates are admin-configured. Needs unsupported assumptions about the restricted engine's filters."
+ },
+ "202": {
+  "verdict": "REJECT",
+  "reason": "Output goes through SaferWeblateHtmlRenderer (not shown) before mark_safe; cannot confirm XSS without the sanitizing renderer's code."
+ },
+ "203": {
+  "verdict": "REJECT",
+  "reason": "yaml.dump(os.environ) to environment.yml is intended backup behavior; exposure needs separate backup access, not a code injection/missing check."
+ },
+ "204": {
+  "verdict": "REJECT",
+  "reason": "Same as 201: SSTI depends on RestrictedEngine (not shown) and admin-supplied templates; speculative."
+ },
+ "205": {
+  "verdict": "CONFIRM",
+  "reason": "FULL_NAME_RESTRICT.match([<>\"]) anchors at start, so 'Bob<script>' passes validation; the XSS-guard for <>\" is bypassable (should use search)."
+ },
+ "206": {
+  "verdict": "REJECT",
+  "reason": "validate_project_web is a storage/display validator, not a fetch sink; SSRF needs downstream request. Decimal-IP bypass also unconfirmed."
+ },
+ "207": {
+  "verdict": "REJECT",
+  "reason": "Full name interpolated into markdown title then rendered by SaferWeblateHtmlRenderer (not shown); cannot confirm HTML injection without the renderer."
+ },
+ "208": {
+  "verdict": "REJECT",
+  "reason": "Sink get_uri_error at requests.py:129 is not shown (only http_request lines 24-48 present); cannot verify missing host validation."
+ },
+ "234": {
+  "verdict": "CONFIRM",
+  "reason": "LDAP filter built as filter_pattern % userid with no escaping, passed to ld.search_s; userid with *()\\ enables LDAP filter injection."
+ },
+ "235": {
+  "verdict": "REJECT",
+  "reason": "Filenames from cert_info['cn'] built without sanitization, but create_certificate is an admin cert-gen utility; no evidence untrusted input reaches cn."
+ },
+ "236": {
+  "verdict": "CONFIRM",
+  "reason": "create_certificate defaults key_length=1024 for RSA signing keys; 1024-bit RSA is below current standards (CWE-326)."
+ },
+ "237": {
+  "verdict": "REJECT",
+  "reason": "cert_file/key_file/ca_certs come from config (admin), not untrusted input; SSRF requires attacker-controlled URL, unsupported here."
+ },
+ "238": {
+  "verdict": "REJECT",
+  "reason": "Default entity_transform is sha1 (hashes the entity id) before URL build, so no path injection; exploit needs a non-default identity transform."
+ },
+ "239": {
+  "verdict": "CONFIRM",
+  "reason": "MetaDataMDX sets no cert (super().__init__(None,'')), so parse_and_check_signature hits the 'no cert -> return True' branch; MDQ metadata trusted unsigned."
+ },
+ "240": {
+  "verdict": "CONFIRM",
+  "reason": "encrypt_assertion defaults key_type='des-192' (3DES) for the session key; deprecated/weak cipher default (CWE-327)."
+ },
+ "241": {
+  "verdict": "CONFIRM",
+  "reason": "ePTID derived via hashlib.md5(args||sp||secret), an ad hoc keyed construction using the broken MD5 hash instead of HMAC (CWE-327/328)."
+ },
+ "242": {
+  "verdict": "CONFIRM",
+  "reason": "parse_and_check_signature returns True for unsigned metadata even when self.cert is set (line 'if not self.signed(): return True'); MITM can inject unsigned metadata."
+ },
+ "243": {
+  "verdict": "REJECT",
+  "reason": "verify=False only when the disable-TLS flag is set; default is verify=True. Requires opt-in misconfiguration plus MITM, not a default-code flaw."
+ },
+ "244": {
+  "verdict": "CONFIRM",
+  "reason": "verify_chain's 'return (True,...)' is inside the for loop, so it returns after validating only the first cert; rest of chain (incl. root) never verified."
+ },
+ "245": {
+  "verdict": "REJECT",
+  "reason": "validate_signature passes an explicit trusted --pubkey-cert; the claim that xmlsec1 also uses KeyInfo keys relies on xmlsec internals not evidenced by the code shown."
+ },
+ "246": {
+  "verdict": "CONFIRM",
+  "reason": "_check_signature only raises on failure when not only_valid_cert; with only_valid_cert=True a failed signature skips to verify_cert (True by default) and the message is accepted."
+ },
+ "247": {
+  "verdict": "CONFIRM",
+  "reason": "When no metadata certs and not only_use_keys_in_metadata (default), certs come from cert_from_instance; attacker embeds own cert in KeyInfo, signs, and it verifies."
+ },
+ "248": {
+  "verdict": "CONFIRM",
+  "reason": "LDAPAuthn builds bind DN as dn_pattern % user from the login form with no DN escaping, passed to simple_bind_s -> LDAP DN injection (CWE-90)."
+ },
+ "249": {
+  "verdict": "CONFIRM",
+  "reason": "Same ldapinfo sink: search filter built via string formatting with unescaped userid, enabling LDAP filter injection in ld.search_s."
+ },
+ "90": {
+  "verdict": "REJECT",
+  "reason": "PRNG used only for stego embedding ORDER of already-encrypted payload; predicting order does not break confidentiality. Not an exploitable crypto flaw."
+ },
+ "91": {
+  "verdict": "REJECT",
+  "reason": "Same as 90: MT seeding for pixel/sample selection sequence; payload is pre-encrypted per base.py, so ordering is not the security boundary."
+ },
+ "92": {
+  "verdict": "REJECT",
+  "reason": "Password-keyed embedding order via MT; hidden data is already encrypted, so recovering order yields only ciphertext positions. No exploitable break."
+ },
+ "93": {
+  "verdict": "REJECT",
+  "reason": "FLAC sample permutation seed is weak, but it protects only embedding positions of encrypted data; not a confidentiality/integrity vuln."
+ },
+ "94": {
+  "verdict": "REJECT",
+  "reason": "Extraction mirror of weak seed; payload encrypted independently. Positioning obfuscation only, not exploitable."
+ },
+ "95": {
+  "verdict": "REJECT",
+  "reason": "32-bit MT seed for sample order; data is encrypted ciphertext, brute-forcing order does not decrypt. Not exploitable."
+ },
+ "96": {
+  "verdict": "REJECT",
+  "reason": "Image pixel order via Python random/MT; only orders encrypted payload. Security relies on encryption layer, not the PRNG."
+ },
+ "97": {
+  "verdict": "REJECT",
+  "reason": "Extraction mirror of MT pixel shuffle; no exploitable break since payload is encrypted."
+ },
+ "98": {
+  "verdict": "REJECT",
+  "reason": "TIFF keyed pixel order via MT; obfuscation of encrypted-data positions only. Not an exploitable vulnerability."
+ },
+ "99": {
+  "verdict": "REJECT",
+  "reason": "TIFF extraction mirror; same reasoning, not exploitable."
+ },
+ "100": {
+  "verdict": "REJECT",
+  "reason": "WAV MT seeding for sample order; encrypted payload, positioning only. Not exploitable."
+ },
+ "101": {
+  "verdict": "REJECT",
+  "reason": "Same weak seed pattern; protects only embedding order of ciphertext. Not exploitable."
+ },
+ "102": {
+  "verdict": "REJECT",
+  "reason": "WAV extraction weak seed; no confidentiality break, data pre-encrypted."
+ },
+ "103": {
+  "verdict": "REJECT",
+  "reason": "WEBP MT pixel seeding; only orders encrypted payload. Not exploitable."
+ },
+ "104": {
+  "verdict": "REJECT",
+  "reason": "WEBP weak pixel randomization; positioning obfuscation of encrypted data only."
+ },
+ "105": {
+  "verdict": "REJECT",
+  "reason": "WEBP extraction weak seed; not exploitable, payload encrypted."
+ },
+ "106": {
+  "verdict": "REJECT",
+  "reason": "SHA-256 seed is only fed to random for pixel selection, not used as encryption key; guessing it reveals only positions of ciphertext. Not exploitable."
+ },
+ "147": {
+  "verdict": "REJECT",
+  "reason": "Pickle fallback uses RestrictedUnpickler with a narrow allow-list (cookie types + basic containers); no RCE gadget. File is app-supplied, not untrusted input."
+ },
+ "148": {
+  "verdict": "REJECT",
+  "reason": "Cookie-state injection needs attacker-writable cookie file; load() path is app-controlled (own persistence file), not an untrusted-input path. Legacy fallback."
+ },
+ "149": {
+  "verdict": "CONFIRM",
+  "reason": "_authenticate appends arbitrary absolute URIs from server 'domain' directive to protection space (L462); __call__ then attaches digest creds to those foreign origins, leaking password-derived responses cross-origin."
+ },
+ "150": {
+  "verdict": "CONFIRM",
+  "reason": "get_image->encode_image_to_base64 open()s any item path with no validation; untrusted dataset/prompt items (image-ext) give arbitrary file read exfiltrated to LLM."
+ },
+ "151": {
+  "verdict": "CONFIRM",
+  "reason": "open(file_path) on unvalidated item strings from prompt/dataset input; e.g. ../../secret.jpg -> arbitrary local file read sent to LLM provider."
+ },
+ "152": {
+  "verdict": "CONFIRM",
+  "reason": "download_and_encode_image urlopen()s item URL with no scheme/host allowlist; image-ext URL to internal host (e.g. 169.254.169.254/x.png) yields SSRF, response sent to LLM."
+ },
+ "153": {
+  "verdict": "REJECT",
+  "reason": "language is a developer API param (default 'english'), not untrusted input; traversal constrained to .json reads. Needs unsupported assumption that caller passes attacker data."
+ },
+ "154": {
+  "verdict": "REJECT",
+  "reason": "Same: language arg to load_prompts is caller-chosen; no evidence of untrusted reach, and sink only reads *.json."
+ },
+ "155": {
+  "verdict": "CONFIRM",
+  "reason": "is_image+is_valid_url routes image-ext URLs to urlopen with no allowlist; attacker-influenced prompt/dataset items enable SSRF to internal services."
+ },
+ "223": {
+  "verdict": "CONFIRM",
+  "reason": "@jinja values rendered via unsandboxed jinja_env.from_string(value).render(); setting values from env/remote loaders can execute arbitrary Python via template gadgets."
+ },
+ "224": {
+  "verdict": "REJECT",
+  "reason": "to_file is a developer-supplied API kwarg, not untrusted input; deliberate write-to-file. No evidence it is attacker-controlled."
+ },
+ "225": {
+  "verdict": "CONFIRM",
+  "reason": "Plain (non-sandboxed) jinja2 Environment renders @jinja setting values; {{cycler.__init__.__globals__...}} gadget gives RCE when a value source is attacker-influenced."
+ },
+ "226": {
+  "verdict": "CONFIRM",
+  "reason": "@format uses str.format with context {env: os.environ, this: settings}; format-string gadget {this.__class__...}/{this._store} discloses secrets/internals from untrusted values."
+ }
+}

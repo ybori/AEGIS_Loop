@@ -1,0 +1,763 @@
+"""修正案の下書き・送信（AL-019 / FR10, NFR05, NFR06）。
+
+POST /findings/{id}/repairs       下書き作成。送信プレビューと承認ダイジェストを返す（AI無効は403）
+POST /repairs/{id}/send           送信承認を付けて AI へ送信（承認不一致・予算なしは拒否）
+GET  /repairs/{id}                マスク済みの提案・状態
+GET  /repairs/{id}/verification   最新の確認結果と平易な説明（AL-046）
+GET  /projects/{id}/repairs       修正の一覧（AL-046）
+
+モデルの接続先は運用者設定（Settings.model / ADR-015）だけで決まり、要求本文からは選べない。
+"""
+
+from __future__ import annotations
+
+import json
+import uuid
+from datetime import datetime
+from decimal import Decimal
+from pathlib import Path
+from typing import Literal
+
+from fastapi import APIRouter, Request
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import and_, or_, select
+
+from aegis_adapters.base import ScannerAdapter
+from aegis_adapters.model_factory import build_model_adapter, send_digest, send_preview
+from aegis_adapters.model_remote import CLI_PROVIDERS, ModelConfig
+from aegis_core.safety import Operation, Reason, SafetyContext, evaluate
+from aegis_core.states import VerificationResult
+from aegis_core.verification import SideResult, TestOutcome, VerificationInput
+from aegis_core.verification_texts import VerificationTexts
+
+from ..db.models import AuditEvent, Finding, Policy, Project, Repair, Verification
+from ..deps import DB, CurrentSession, Now
+from ..errors import ApiError
+from ..explanation_service import finding_source, render_for_finding
+from ..gitsafe import GitError, resolve_commit
+from ..pagination import Cursor, Limit, decode_cursor, encode_cursor
+from ..policy import latest_policy, to_snapshot
+from ..registration import registered_root_intact
+from ..repairs import (
+    RepairError,
+    ai_calls_used,
+    approve_patch,
+    build_model_input,
+    create_draft,
+    finding_path,
+    record_publish,
+    record_verification,
+    send_to_model,
+    spent_ai_cost_micros,
+)
+from ..test_runner import select_test_runner
+from ..verify_worker import run_repair_verification
+
+router = APIRouter(prefix="/api/v1", tags=["repairs"])
+
+
+class RepairRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    base_sha: str = Field(pattern=r"^[0-9a-f]{40}$")
+    code_excerpt: str = Field(max_length=4000)
+    summary: str = Field(max_length=1000)
+
+
+class DestinationOut(BaseModel):
+    """送信先（AL-043）。data_location: none=送らない / local=この端末内 / external=端末外。"""
+
+    provider: str
+    host: str
+    model: str
+    data_location: str
+
+
+class DraftOut(BaseModel):
+    repair_id: uuid.UUID
+    status: str
+    send_preview: str
+    send_digest: str
+    destination: DestinationOut | None = None
+
+
+class ApproveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    diff_text: str = Field(min_length=1, max_length=200000)
+    base_sha: str = Field(pattern=r"^[0-9a-f]{40}$")
+
+
+class SendRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    approved_digest: str = Field(min_length=64, max_length=64)
+    # 実モデル（AL-043）では、承認したときと同じ送信内容を再提示する（サーバーは保存しない）。
+    # 再計算したダイジェストが draft 時の承認と一致しなければ送らない。mock では省略可。
+    code_excerpt: str | None = Field(default=None, max_length=4000)
+    summary: str | None = Field(default=None, max_length=1000)
+
+
+class RepairOut(BaseModel):
+    id: uuid.UUID
+    status: str
+    rationale: str | None
+    candidate_diff: str | None = None
+
+
+def _call_budget(
+    db: DB, project_id: uuid.UUID, policy: Policy, config: ModelConfig
+) -> tuple[bool, int | None, int]:
+    """AL-050 / ADR-022: サブスクリプションの AI エージェント CLI は回数予算も必須にする。
+
+    残り = max_ai_calls − （このポリシー版以降の CLI 呼び出し回数 × 1 回あたりの単位）。
+    max_ai_calls が未設定なら None（送信は拒否される）。
+    """
+
+    if config.provider not in CLI_PROVIDERS:
+        return False, None, 1
+    units = config.per_call_budget_units
+    remaining = (
+        None
+        if config.max_ai_calls is None
+        else config.max_ai_calls - ai_calls_used(db, project_id, policy, CLI_PROVIDERS) * units
+    )
+    return True, remaining, units
+
+
+def _policy_snapshot(db: DB, project_id: uuid.UUID):  # type: ignore[no-untyped-def]
+    pol: Policy | None = latest_policy(db, project_id)
+    return pol, to_snapshot(pol)
+
+
+# ポリシーそのものの有効性（期限・取消・欠落）と対象の登録・所有確認に関わる理由。
+_STANDING_REASONS = frozenset(
+    {
+        Reason.TARGET_NOT_REGISTERED,
+        Reason.OWNER_NOT_ATTESTED,
+        Reason.POLICY_MISSING,
+        Reason.POLICY_EXPIRED,
+        Reason.POLICY_REVOKED,
+        Reason.POLICY_UNKNOWN,
+        Reason.CLOCK_NOT_UTC,
+    }
+)
+
+
+def _require_policy(
+    db: DB, project_id: uuid.UUID, now: Now, operation: Operation, *, full: bool
+) -> Policy:
+    """修正の各段階で、その時点のポリシーを既定拒否で再判定する。
+
+    レッドチーム: 送信・承認・検証・公開がポリシーの期限切れ後も通った（判定していなかった）。
+    full=True は操作の許可・AI・予算まで判定（AI 送信系）。False は期限・取消・登録のみ
+    （承認・手入力検証・公開。これらの操作の許可の要否は既存仕様のまま）。
+    """
+
+    project = db.get(Project, project_id)
+    pol: Policy | None = latest_policy(db, project_id)
+    decision = evaluate(
+        operation,
+        SafetyContext(
+            target_registered=project is not None and project.registered_commit_sha is not None,
+            owner_attested=project is not None and project.owner_attested_at is not None,
+            policy=to_snapshot(pol),
+            requested_profile=pol.allowed_profile if pol else None,
+            boundaries={},
+            human_approved=True,
+            now=now,
+        ),
+    )
+    reasons = [r for r in decision.reasons if full or r in _STANDING_REASONS]
+    if reasons or pol is None:
+        codes = [r.value for r in reasons] or ["policy_missing"]
+        raise ApiError(403, "not_allowed", "not permitted by policy: " + ", ".join(codes))
+    return pol
+
+
+@router.post("/findings/{finding_id}/repairs", status_code=202, response_model=DraftOut)
+def request_repair(
+    finding_id: uuid.UUID,
+    body: RepairRequest,
+    request: Request,
+    session: CurrentSession,
+    db: DB,
+    now: Now,
+) -> DraftOut:
+    finding = db.get(Finding, finding_id)
+    if finding is None:
+        raise ApiError(404, "not_found", "finding not found")
+    _, snap = _policy_snapshot(db, finding.project_id)
+    if snap is None or not snap.ai_enabled:
+        raise ApiError(403, "ai_disabled", "AI is not enabled by policy")
+    # 下書きは費用を伴わないため期限・取消・登録のみ判定（送信時に操作・予算まで判定）
+    _require_policy(db, finding.project_id, now, Operation.REQUEST_AI_REPAIR, full=False)
+    destination = request.app.state.settings.model.destination()
+    model_input = build_model_input(
+        finding, body.code_excerpt, body.summary, finding_path(db, finding)
+    )
+    try:
+        repair = create_draft(
+            db,
+            finding,
+            base_sha=body.base_sha,
+            model_input=model_input,
+            actor=session.actor,
+            now=now,
+            destination=destination,
+        )
+    except RepairError as e:
+        db.rollback()
+        raise ApiError(422, e.code, e.message) from e
+    db.commit()
+    return DraftOut(
+        repair_id=repair.id,
+        status=repair.status,
+        send_preview=send_preview(model_input, destination),
+        send_digest=send_digest(model_input, destination),
+        destination=DestinationOut(
+            provider=destination.provider,
+            host=destination.host,
+            model=destination.model,
+            data_location=destination.data_location,
+        ),
+    )
+
+
+@router.post("/repairs/{repair_id}/send", status_code=202, response_model=RepairOut)
+def send_repair(
+    repair_id: uuid.UUID,
+    body: SendRequest,
+    request: Request,
+    session: CurrentSession,
+    db: DB,
+    now: Now,
+) -> RepairOut:
+    repair = db.get(Repair, repair_id)
+    if repair is None:
+        raise ApiError(404, "not_found", "repair not found")
+    finding = db.get(Finding, repair.finding_id)
+    if finding is None:
+        raise ApiError(404, "not_found", "finding not found")
+    _pol, snap = _policy_snapshot(db, finding.project_id)
+    if snap is None or _pol is None:
+        raise ApiError(403, "no_policy", "no policy")
+    _require_policy(db, finding.project_id, now, Operation.REQUEST_AI_REPAIR, full=True)
+    config = request.app.state.settings.model
+    destination = config.destination()
+    path = finding_path(db, finding)
+    # 承認は draft 時に保存した send_digest と照合する（内容・送信先が変われば承認失効）。
+    if body.code_excerpt is None and body.summary is None:
+        if destination.provider != "mock":
+            raise ApiError(422, "send_content_required", "resend the approved excerpt and summary")
+        # mock モデルは rule_id/path のみ使うため、送信入力は finding から再構築する（従来どおり）。
+        model_input = build_model_input(finding, "", "", path)
+        verify_content = False
+    else:
+        model_input = build_model_input(finding, body.code_excerpt or "", body.summary or "", path)
+        verify_content = True
+    # 現在のポリシー版の作成以降に使った額を差し引く（NFR05、赤チーム: 予算が累積されなかった）
+    budget = (
+        None
+        if _pol.max_ai_cost_micros is None
+        else Decimal(
+            max(0, _pol.max_ai_cost_micros - spent_ai_cost_micros(db, finding.project_id, _pol))
+        )
+        / Decimal(1_000_000)
+    )
+    calls_required, calls_remaining, call_units = _call_budget(db, finding.project_id, _pol, config)
+    try:
+        repair, proposal = send_to_model(
+            db,
+            repair,
+            model=build_model_adapter(config),
+            model_input=model_input,
+            approved_digest=body.approved_digest,
+            ai_enabled=snap.ai_enabled,
+            budget_remaining=budget,
+            actor=session.actor,
+            now=now,
+            destination=destination,
+            verify_content=verify_content,
+            calls_required=calls_required,
+            calls_remaining=calls_remaining,
+            call_units=call_units,
+        )
+    except RepairError as e:
+        db.rollback()
+        code = {"model_call_failed": 502, "not_draft": 409}.get(e.code, 403)
+        raise ApiError(code, e.code, e.message) from e
+    db.commit()
+    return RepairOut(
+        id=repair.id,
+        status=repair.status,
+        rationale=repair.rationale,
+        candidate_diff=proposal.candidate_diff,
+    )
+
+
+@router.get("/repairs/{repair_id}", response_model=RepairOut)
+def get_repair(repair_id: uuid.UUID, session: CurrentSession, db: DB) -> RepairOut:
+    repair = db.get(Repair, repair_id)
+    if repair is None:
+        raise ApiError(404, "not_found", "repair not found")
+    return RepairOut(id=repair.id, status=repair.status, rationale=repair.rationale)
+
+
+@router.post("/repairs/{repair_id}/approve", status_code=200, response_model=RepairOut)
+def approve_repair(
+    repair_id: uuid.UUID,
+    body: ApproveRequest,
+    request: Request,
+    session: CurrentSession,
+    db: DB,
+    now: Now,
+) -> RepairOut:
+    repair = db.get(Repair, repair_id)
+    if repair is None:
+        raise ApiError(404, "not_found", "repair not found")
+    finding = db.get(Finding, repair.finding_id)
+    if finding is None:
+        raise ApiError(404, "not_found", "finding not found")
+    pol, _snap = _policy_snapshot(db, finding.project_id)
+    if pol is None:
+        raise ApiError(403, "no_policy", "no policy")
+    _require_policy(db, finding.project_id, now, Operation.APPLY_REPAIR, full=False)
+    try:
+        approve_patch(
+            db,
+            repair,
+            diff_text=body.diff_text,
+            base_sha=body.base_sha,
+            policy_digest=pol.digest,
+            actor=session.actor,
+            now=now,
+            artifacts_dir=request.app.state.settings.artifacts_dir,
+        )
+    except RepairError as e:
+        db.rollback()
+        code = 409 if e.code == "sha_mismatch" else 422
+        raise ApiError(code, e.code, e.message) from e
+    db.commit()
+    return RepairOut(id=repair.id, status=repair.status, rationale=repair.rationale)
+
+
+class VerifyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    baseline_run_id: uuid.UUID
+    candidate_run_id: uuid.UUID
+    target_fingerprint: str = Field(min_length=64, max_length=64)
+    baseline_scan_succeeded: bool
+    candidate_scan_succeeded: bool
+    baseline_tests: Literal["passed", "failed", "unknown"]
+    candidate_tests: Literal["passed", "failed", "unknown"]
+    test_manifest_digest: str = Field(min_length=64, max_length=64)
+    candidate_severe_fingerprints: list[str] = Field(default_factory=list)
+    baseline_severe_fingerprints: list[str] = Field(default_factory=list)
+
+
+class VerifyOut(BaseModel):
+    id: uuid.UUID
+    status: str
+    result: str
+    reasons: list[str]
+
+
+@router.post("/repairs/{repair_id}/verify", status_code=200, response_model=VerifyOut)
+def verify_repair(
+    repair_id: uuid.UUID,
+    body: VerifyRequest,
+    request: Request,
+    session: CurrentSession,
+    db: DB,
+    now: Now,
+) -> VerifyOut:
+    # ADR-016: 呼び出し側が申告した検査・テスト結果で verified にできるため製品では廃止。
+    # 検証は verify-run（隔離適用と独立再検査）だけ。試験コードのみ明示的に有効化できる。
+    if not request.app.state.settings.test_only_manual_verify:
+        raise ApiError(
+            404, "manual_verify_removed", "manual verification was removed; use verify-run"
+        )
+    if body.baseline_run_id == body.candidate_run_id:
+        raise ApiError(422, "same_run", "baseline and candidate must be different runs")
+    repair = db.get(Repair, repair_id)
+    if repair is None:
+        raise ApiError(404, "not_found", "repair not found")
+    finding = db.get(Finding, repair.finding_id)
+    if finding is None:
+        raise ApiError(404, "not_found", "finding not found")
+    _require_policy(db, finding.project_id, now, Operation.VERIFY_REPAIR, full=False)
+    vin = VerificationInput(
+        baseline=SideResult(
+            scan_succeeded=body.baseline_scan_succeeded,
+            tests=TestOutcome(body.baseline_tests),
+            test_manifest_digest=body.test_manifest_digest,
+            severe_fingerprints=frozenset(body.baseline_severe_fingerprints),
+        ),
+        candidate=SideResult(
+            scan_succeeded=body.candidate_scan_succeeded,
+            tests=TestOutcome(body.candidate_tests),
+            test_manifest_digest=body.test_manifest_digest,
+            severe_fingerprints=frozenset(body.candidate_severe_fingerprints),
+        ),
+        target_fingerprint=body.target_fingerprint,
+        patch_approved=True,
+    )
+    try:
+        repair, verdict = record_verification(
+            db,
+            repair,
+            baseline_run_id=body.baseline_run_id,
+            candidate_run_id=body.candidate_run_id,
+            vin=vin,
+            actor=session.actor,
+            now=now,
+        )
+    except RepairError as e:
+        db.rollback()
+        raise ApiError(422, e.code, e.message) from e
+    db.commit()
+    return VerifyOut(
+        id=repair.id,
+        status=repair.status,
+        result=verdict.result.value,
+        reasons=[r.value for r in verdict.reasons],
+    )
+
+
+def _default_verify_scanners(
+    *, enable_bandit: bool = False, enable_opengrep: bool = False
+) -> list[ScannerAdapter]:
+    """再検証の既定の静的検査器。検査で Bandit を有効にしているなら再検証にも含める。
+
+    含めないと、Bandit の指摘を対象とする修正で「対象が候補に残っているか」を確かめられず、
+    差分で増えた Bandit の指摘も見えない（ADR-017）。Opengrep（ADR-019）も同じ理由で含める。
+    """
+
+    from aegis_adapters.gitleaks import GitleaksScanner
+    from aegis_adapters.semgrep import SemgrepScanner
+
+    scanners: list[ScannerAdapter] = [SemgrepScanner(), GitleaksScanner()]
+    if enable_bandit:
+        from aegis_adapters.bandit import BanditScanner
+
+        scanners.append(BanditScanner())
+    if enable_opengrep:
+        from aegis_adapters.opengrep import OpengrepScanner
+
+        scanners.append(OpengrepScanner())
+    return scanners
+
+
+@router.post("/repairs/{repair_id}/verify-run", status_code=200, response_model=VerifyOut)
+def run_verify_repair(
+    repair_id: uuid.UUID,
+    request: Request,
+    session: CurrentSession,
+    db: DB,
+    now: Now,
+) -> VerifyOut:
+    """承認済み差分を隔離コピーへ適用し、元と候補を独立に再検査して判定する（AL-038）。"""
+
+    state = request.app.state
+    settings = state.settings
+    scanners = state.verify_scanners or _default_verify_scanners(
+        enable_bandit=settings.enable_bandit, enable_opengrep=settings.enable_opengrep
+    )
+    runner = select_test_runner(
+        static_boundary=state.static_boundary,
+        accepted=settings.accept_container_test_boundary,
+        runner=getattr(state, "verify_test_runner", None),
+        install_dependencies=settings.accept_test_dependency_install,
+    )
+    try:
+        repair, verdict = run_repair_verification(
+            db,
+            repair_id=repair_id,
+            artifacts_dir=settings.artifacts_dir,
+            work_dir=settings.work_dir,
+            static_boundary=state.static_boundary,
+            scanners=scanners,
+            test_runner=runner,
+            actor=session.actor,
+            now=now,
+        )
+    except RepairError as e:
+        db.rollback()
+        status = {"not_found": 404, "verify_not_allowed": 403, "not_approved": 409}.get(e.code, 422)
+        raise ApiError(status, e.code, e.message) from e
+    return VerifyOut(
+        id=repair.id,
+        status=repair.status,
+        result=verdict.result.value,
+        reasons=[r.value for r in verdict.reasons],
+    )
+
+
+def _actual_head(project: Project) -> str | None:
+    """登録済みリポジトリの実 HEAD。すり替え検知・読み取り失敗は None（fail-closed）。"""
+
+    if not registered_root_intact(project.root_ref):
+        return None
+    try:
+        return resolve_commit(Path(project.root_ref), "HEAD")
+    except GitError:
+        return None
+
+
+class PublishRequestBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    target_branch: str = Field(min_length=1, max_length=100)
+    head_sha: str = Field(pattern=r"^[0-9a-f]{40}$")
+    publish_approved: bool
+
+
+@router.post("/repairs/{repair_id}/publish", status_code=202, response_model=RepairOut)
+def publish_repair(
+    repair_id: uuid.UUID,
+    body: PublishRequestBody,
+    session: CurrentSession,
+    db: DB,
+    now: Now,
+) -> RepairOut:
+    repair = db.get(Repair, repair_id)
+    if repair is None:
+        raise ApiError(404, "not_found", "repair not found")
+    finding = db.get(Finding, repair.finding_id)
+    project = db.get(Project, finding.project_id) if finding else None
+    if finding is None or project is None:
+        raise ApiError(404, "not_found", "finding not found")
+    _require_policy(db, project.id, now, Operation.PUBLISH_BRANCH, full=False)
+    try:
+        record_publish(
+            db,
+            repair,
+            target_branch=body.target_branch,
+            head_sha=body.head_sha,
+            publish_approved=body.publish_approved,
+            actor=session.actor,
+            now=now,
+            actual_head=_actual_head(project),
+        )
+    except RepairError as e:
+        db.rollback()
+        code = 422 if e.code in ("publish_denied", "not_verified") else 409
+        raise ApiError(code, e.code, e.message) from e
+    db.commit()
+    return RepairOut(id=repair.id, status=repair.status, rationale=repair.rationale)
+
+
+# --- 修正の一覧と確認結果の表示（AL-046 / ADR-011, ADR-020） --------------------------------
+
+
+class RepairFindingOut(BaseModel):
+    id: uuid.UUID
+    headline: str
+    category_label: str
+    source: str
+    source_name: str | None
+
+
+class RepairSummaryOut(BaseModel):
+    id: uuid.UUID
+    status: str
+    created_at: datetime
+    finding: RepairFindingOut
+    # 最新の確認結果（pass / fail / unknown）。未確認は None
+    verification_result: str | None
+    verified_at: datetime | None
+
+
+class RepairListOut(BaseModel):
+    items: list[RepairSummaryOut]
+    next_cursor: str | None
+
+
+class ReproOut(BaseModel):
+    used: bool
+    baseline: str | None
+    candidate: str | None
+    baseline_label: str | None
+    candidate_label: str | None
+
+
+class ReasonOut(BaseModel):
+    code: str
+    text: str
+    action: str
+    known: bool
+
+
+class VerificationExplanationOut(BaseModel):
+    headline: str
+    lead: str
+    next_action: str
+    steps: list[str]
+    reasons: list[ReasonOut]
+    repro_expectation: str | None
+
+
+class VerificationDetailOut(BaseModel):
+    repair_id: uuid.UUID
+    repair_status: str
+    verification_id: uuid.UUID
+    result: str
+    reasons: list[str]
+    created_at: datetime
+    repair_created_at: datetime
+    baseline_run_id: uuid.UUID
+    candidate_run_id: uuid.UUID
+    repro: ReproOut
+    finding: RepairFindingOut
+    explanation: VerificationExplanationOut
+
+
+def _finding_out(finding: Finding, request: Request) -> RepairFindingOut:
+    exp = render_for_finding(finding, request.app.state.explanations)
+    source, source_name = finding_source(finding)
+    return RepairFindingOut(
+        id=finding.id,
+        headline=exp.headline,
+        category_label=exp.category_label,
+        source=source,
+        source_name=source_name,
+    )
+
+
+def _latest_verification(db: DB, repair_id: uuid.UUID) -> Verification | None:
+    return db.scalars(
+        select(Verification)
+        .where(Verification.repair_id == repair_id)
+        .order_by(Verification.created_at.desc(), Verification.id.desc())
+        .limit(1)
+    ).first()
+
+
+@router.get("/projects/{project_id}/repairs", response_model=RepairListOut)
+def list_repairs(
+    project_id: uuid.UUID,
+    request: Request,
+    session: CurrentSession,
+    db: DB,
+    limit: Limit = 50,
+    cursor: Cursor = None,
+) -> RepairListOut:
+    q = (
+        select(Repair, Finding)
+        .join(Finding, Finding.id == Repair.finding_id)
+        .where(Finding.project_id == project_id)
+        .order_by(Repair.created_at.desc(), Repair.id)
+        .limit(limit + 1)
+    )
+    if cursor:
+        ts, rid = decode_cursor(cursor)
+        q = q.where(or_(Repair.created_at < ts, and_(Repair.created_at == ts, Repair.id > rid)))
+    rows = [(row[0], row[1]) for row in db.execute(q)]
+    items: list[RepairSummaryOut] = []
+    for repair, finding in rows[:limit]:
+        ver = _latest_verification(db, repair.id)
+        items.append(
+            RepairSummaryOut(
+                id=repair.id,
+                status=repair.status,
+                created_at=repair.created_at,
+                finding=_finding_out(finding, request),
+                verification_result=ver.result if ver else None,
+                verified_at=ver.created_at if ver else None,
+            )
+        )
+    last = rows[limit - 1][0] if len(rows) > limit else None
+    nxt = encode_cursor(last.created_at, last.id) if last is not None else None
+    return RepairListOut(items=items, next_cursor=nxt)
+
+
+def _repro_outcomes(db: DB, repair_id: uuid.UUID, at: datetime) -> tuple[str, str] | None:
+    """同じ確認で記録した再現テストの結果（監査 ``repair.repro_tests`` の種類だけ）。
+
+    再現テストの内容・出力は保存していない（verify_worker._audit_repro）。確認の記録と同じ時刻の
+    監査だけを見る（別の回の結果を混ぜない）。値は既知の 3 種以外を unknown に丸める。
+    """
+
+    event = db.scalars(
+        select(AuditEvent)
+        .where(
+            AuditEvent.action == "repair.repro_tests",
+            AuditEvent.entity_type == "repair",
+            AuditEvent.entity_id == str(repair_id),
+            AuditEvent.timestamp == at,
+        )
+        .order_by(AuditEvent.id)
+    ).first()
+    if event is None:
+        return None
+    try:
+        meta = json.loads(event.metadata_redacted)
+    except ValueError:
+        meta = {}
+    known = {o.value for o in TestOutcome}
+
+    def norm(v: object) -> str:
+        return v if isinstance(v, str) and v in known else TestOutcome.UNKNOWN.value
+
+    return norm(meta.get("baseline")), norm(meta.get("candidate"))
+
+
+@router.get("/repairs/{repair_id}/verification", response_model=VerificationDetailOut)
+def get_verification(
+    repair_id: uuid.UUID, request: Request, session: CurrentSession, db: DB
+) -> VerificationDetailOut:
+    """最新の確認結果を、平易な説明（ADR-011 の 4 層）と開発者向けの詳細つきで返す。
+
+    差分・修正案の本文・コード片・指摘の要約・パスは返さない（表示に要らない）。
+    """
+
+    texts: VerificationTexts | None = request.app.state.verification_texts
+    if texts is None:
+        raise ApiError(503, "texts_unavailable", "verification texts are not installed")
+    repair = db.get(Repair, repair_id)
+    if repair is None:
+        raise ApiError(404, "not_found", "repair not found")
+    finding = db.get(Finding, repair.finding_id)
+    if finding is None:
+        raise ApiError(404, "not_found", "finding not found")
+    ver = _latest_verification(db, repair.id)
+    if ver is None:
+        raise ApiError(404, "not_verified", "this repair has not been verified yet")
+    codes = [c for c in (ver.reason or "").split(",") if c]
+    if ver.result not in {r.value for r in VerificationResult}:
+        result = VerificationResult.UNKNOWN.value  # 想定外の値は成功に見せない
+    else:
+        result = ver.result
+    repro = _repro_outcomes(db, repair.id, ver.created_at)
+    steps = [texts.steps["isolate"], texts.steps["scan"], texts.steps["tests"]]
+    if repro is not None:
+        steps.append(texts.steps["repro"])
+    steps.append(texts.steps["compare"])
+    rt = texts.result(result)
+    return VerificationDetailOut(
+        repair_id=repair.id,
+        repair_status=repair.status,
+        verification_id=ver.id,
+        result=result,
+        reasons=codes,
+        created_at=ver.created_at,
+        repair_created_at=repair.created_at,
+        baseline_run_id=ver.baseline_run_id,
+        candidate_run_id=ver.candidate_run_id,
+        repro=ReproOut(
+            used=repro is not None,
+            baseline=repro[0] if repro else None,
+            candidate=repro[1] if repro else None,
+            baseline_label=texts.outcome(repro[0]) if repro else None,
+            candidate_label=texts.outcome(repro[1]) if repro else None,
+        ),
+        finding=_finding_out(finding, request),
+        explanation=VerificationExplanationOut(
+            headline=rt.headline,
+            lead=rt.lead,
+            next_action=rt.next_action,
+            steps=steps,
+            reasons=[
+                ReasonOut(code=r.code, text=r.text, action=r.action, known=r.known)
+                for r in (texts.reason(c) for c in codes)
+            ],
+            repro_expectation=texts.repro_expectation if repro is not None else None,
+        ),
+    )
