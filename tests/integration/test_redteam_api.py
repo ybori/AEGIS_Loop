@@ -245,16 +245,24 @@ def test_login_lockout_not_bypassed_by_parallel_requests(h: Harness) -> None:
 
 
 def test_lockout_ignores_forwarded_headers_and_blocks_correct_secret(h: Harness) -> None:
+    # 偽の転送元（X-Forwarded-For）を付けた試行は、ログインに届く前に拒否される（AL-046 の多重防御）
+    spoofed = h.client.post(
+        "/api/v1/session",
+        json={"secret": "wrong"},
+        headers={"Origin": ORIGIN, "X-Forwarded-For": "10.0.0.1", "X-Real-IP": "1.1.1.1"},
+    )
+    assert spoofed.status_code == 403 and spoofed.json()["code"] == "non_loopback"
+    # 試行回数の制限は転送元の見出しに左右されない（X-Real-IP の偽装も無視される）
     for i in range(h.settings.login_max_failures):
         h.client.post(
             "/api/v1/session",
             json={"secret": f"wrong-{i}"},
-            headers={"Origin": ORIGIN, "X-Forwarded-For": f"10.0.0.{i}", "X-Real-IP": f"1.1.1.{i}"},
+            headers={"Origin": ORIGIN, "X-Real-IP": f"1.1.1.{i}"},
         )
     r = h.client.post(
         "/api/v1/session",
         json={"secret": h.secret},
-        headers={"Origin": ORIGIN, "X-Forwarded-For": "203.0.113.9"},
+        headers={"Origin": ORIGIN, "X-Forwarded-For": "127.0.0.1", "X-Real-IP": "203.0.113.9"},
     )
     assert r.status_code == 429
     h.clock.advance(minutes=6)
@@ -1018,3 +1026,20 @@ def test_publish_branch_injection_via_api_not_published(h: Harness) -> None:
         r = _publish(h, flow, branch=branch)
         assert r.status_code == 422, (branch, r.text)
     assert h.client.get(f"/api/v1/repairs/{flow.rid}").json()["status"] == "verified"
+
+
+@pytest.mark.parametrize(
+    "xff",
+    ["203.0.113.5", "127.0.0.1, 203.0.113.5", "10.0.0.2", "::ffff:203.0.113.5"],
+)
+def test_forwarded_from_non_loopback_is_rejected(h: Harness, xff: str) -> None:
+    """AL-046 の中継（Next.js → API）が外部に公開された場合の多重防御。"""
+    r = h.client.get("/api/v1/me", headers={"X-Forwarded-For": xff})
+    assert r.status_code == 403 and r.json()["code"] == "non_loopback"
+
+
+def test_forwarded_from_loopback_is_allowed(h: Harness) -> None:
+    csrf = h.login()
+    r = h.client.get("/api/v1/me", headers={"X-Forwarded-For": "127.0.0.1"})
+    assert r.status_code == 200, r.text
+    assert csrf

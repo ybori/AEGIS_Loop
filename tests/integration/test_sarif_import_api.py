@@ -23,6 +23,7 @@ from aegis_api.db.models import AuditEvent, Finding, Observation, Run, ScannerRu
 from aegis_api.imports import MAX_BODY_BYTES, MAX_JSON_DEPTH
 from aegis_api.scan_worker import process_queued
 from aegis_core.safety import BoundaryStatus
+from aegis_core.scanning import Category
 from tests.api_support import ORIGIN, Harness, make_harness
 from tests.repo_support import make_repo
 
@@ -230,7 +231,15 @@ def test_external_rule_cannot_borrow_aegis_explanation(h: Harness) -> None:
     assert _import(h, csrf, pid, head, doc).status_code == 201
     items = h.client.get(f"/api/v1/projects/{pid}/findings").json()["items"]
     assert len(items) == 2
-    assert {i["headline"] for i in items} == {"説明がまだ用意されていない問題が見つかりました"}
+    headlines = {i["headline"] for i in items}
+    # 内蔵の説明を借用せず、出どころを示す固定の見出しになる
+    lib = h.client.app.state.explanations  # type: ignore[attr-defined]
+    builtin = {
+        lib.render(r, Category.OTHER).headline
+        for r in ("aegis.python.subprocess-shell-true", "generic-api-key")
+    }
+    assert not headlines & builtin
+    assert all(x.startswith("外部の検査（ext-tool）が報告した問題") for x in headlines), headlines
 
 
 def test_import_run_is_terminal_and_not_picked_by_scan_worker(h: Harness) -> None:

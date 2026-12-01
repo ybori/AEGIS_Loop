@@ -43,7 +43,16 @@ def install_security_middleware(app: FastAPI, settings: Settings) -> None:
         request.state.request_id = secrets.token_hex(8)
         client = request.client.host if request.client else None
         response: Response
-        if client not in LOOPBACK_CLIENTS:
+        # 画面サーバー（Next.js）の中継（AL-046）を経由しても、
+        # 元の接続元がループバックでなければ拒否する。
+        # 中継が誤って外部向けに公開された場合の多重防御。偽装されても拒否側にしか働かない。
+        forwarded = [
+            p.strip()
+            for h in request.headers.getlist("x-forwarded-for")
+            for p in h.split(",")
+            if p.strip()
+        ]
+        if client not in LOOPBACK_CLIENTS or any(f not in LOOPBACK_CLIENTS for f in forwarded):
             response = error_response(request, 403, "non_loopback", "local access only")
         elif request.headers.get("host", "").lower() not in allowed_hosts:
             response = error_response(request, 400, "bad_host", "unexpected host header")
