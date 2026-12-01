@@ -131,3 +131,42 @@ uv run python scripts/blind_review_shards.py shard --packets packets-file --out 
 uv run python scripts/blind_review_shards.py merge --slices slices-fp.json --out hyp-combined.json shards2/hyp-*.json shards3/hyp-*.json
 uv run python scripts/ai_audit_bench.py --set cve2 --workdir WORK --out score.json --slices slices-fp.json --max-slices 5000 --hypotheses-file hyp-combined.json --reviewer-label LABEL
 ```
+
+## 追記: 別の独立データ cve（27 件）での確認（2026-12-01、同日）
+
+cve2 での伸びが楽観的かを確かめるため、もう一つの独立データ cve（実在アドバイザリ 27 件、正解 73 箇所）で、
+同じ構成（関数の切り出し 2,000 行 + ファイル単位の第 2 パス 5,000 行）を同じ方法の盲検査読（9 体、各分担は
+cve2 と同じく指示書・SYSTEM.txt・分担ファイルのみ）にかけた。今回は両パスを 1 回の分担にまとめて読ませた。
+
+| | アドバイザリ | 正解箇所の再現率 |
+|---|---|---|
+| ルールベース | 11/27 | 0.19 |
+| **AI 盲検査読** | **13/27** | 0.40 |
+| **AI + ルール** | **17/27** | 0.47 |
+| 範囲の上限（AI なし） | 18/27 | 0.71（52/73 箇所） |
+
+- **cve では AI 単独はルールを 2 件しか上回らない**（cve2 では 15 件差）。cve はルールが元々強い集合
+  （ルール 11/27）で、AI とルールが **別のものを見つける**ため、**和が最も効く**（ルール比 +6）。
+- AI はルールが取れない open-redirect・ssrf・xxe・weak-password-hash を各 1 件取り、ルールが取れた
+  hardcoded-secret・ssti・insecure-random の一部を落とした。
+- 信頼度別（仮説単位）: high 11/27、med 10/71、low 8/102。**cve2（high 16/22）より大幅に悪い**。
+  信頼度は集合によって揺れ、high だけでも 4 割程度しか当たらない場合がある。
+- AI の指摘 196 件中、正解一致 29 箇所。
+- 査読者 1 体（分担 7）は報告上 26 件と述べたが、書かれたファイルは 21 件（ファイルを正とした）。
+  同じ査読者は Write に加えて自分の出力ファイルに Edit を使った（他のファイルは読んでいないと報告）。
+  範囲外の行を指した 2 件は採点前に破棄。
+- 生データ: [cve の仮説 200 件](data/al049-cve-blind-hypotheses.json)、[指示書](data/al049-blind-reviewer-task-cve.md)。
+
+### 二つの独立データを合わせた見立て
+
+| | cve2（38） | cve（27） | 計（65） |
+|---|---|---|---|
+| ルール | 5 | 11 | 16（25%） |
+| AI（両パス） | 20 | 13 | 33（51%） |
+| AI + ルール | 21 | 17 | 38（58%） |
+
+- AI 査読は検出を **ルール単独の約 2 倍**に増やし、ルールと **併用すると 58%**。ただし cve2 側は
+  順位づけの語・指示を cve2 を見た後に作ったため楽観的で、偏りの少ない cve 側では +2（併用で +6）。
+- 指摘の当たり率は低く（AI 指摘 454 件中、正解一致 66 箇所）、信頼度も集合で揺れる。
+  **AI の指摘は必ず再現テスト（AL-045）と検証ループ（ADR-020）で確かめる前提**であり、
+  未検証のまま利用者に「脆弱性あり」と示す使い方は不可（現行の設計どおり）。
