@@ -152,3 +152,31 @@ export const RESULT_LABEL: Record<VerificationResultCode, string> = {
 export function sourceLabel(f: { source: string; source_name: string | null }): string {
   return f.source === "external" ? `外部: ${f.source_name ?? "名前なし"}` : "AEGIS の検査";
 }
+
+// --- 画面からの操作（AL-047） ---
+export interface Destination {
+  provider: string;
+  host: string;
+  model: string;
+  // none = どこへも送らない（試験用） / local = この端末内 / external = 端末外
+  data_location: string;
+}
+export interface RepairDraft {
+  repair_id: string;
+  status: string;
+  send_preview: string;
+  send_digest: string;
+  destination: Destination | null;
+}
+export interface RepairOut {
+  id: string;
+  status: string;
+  rationale: string | null;
+  candidate_diff?: string | null;
+}
+export interface VerifyOut {
+  id: string;
+  status: string;
+  result: VerificationResultCode;
+  reasons: string[];
+}

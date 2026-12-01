@@ -20,6 +20,9 @@ const API_PORT = /^[0-9]{2,5}$/.test(apiPortEnv) ? apiPortEnv : "8765";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // 「隔離した環境で確かめる」（verify-run）は数十秒以上かかることがある。転送の既定の待ち時間（30 秒）で
+  // 画面側だけが先に切れないよう、10 分まで待つ（AL-047）。API 側の処理時間の上限は変えていない。
+  experimental: { proxyTimeout: 600_000 },
   async rewrites() {
     return [{ source: "/api/v1/:path*", destination: `http://127.0.0.1:${API_PORT}/api/v1/:path*` }];
   },

@@ -49,3 +49,29 @@ input, select, textarea { font: inherit; padding: 8px 10px; border: 1px solid #c
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; font-size: 13px; margin: 0; }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; font-family: monospace; overflow-wrap: anywhere; }
+/* 差分の表示（AL-047）。空白を保ち、長い行は枠の中だけで横に動かす */
+.diff { max-height: 420px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; background: #fbfbf9; }
+.diff table { width: max-content; min-width: 100%; border-collapse: collapse; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.55; }
+.diff td { padding: 0 10px; border: 0; vertical-align: top; }
+.diff .diff-no { color: #6b6e76; text-align: right; user-select: none; border-right: 1px solid var(--border); min-width: 3em; }
+.diff .diff-text { white-space: pre; }
+.diff-add { background: #e7f4ec; }
+.diff-add .diff-text { color: #14532b; }
+.diff-del { background: #fdecec; }
+.diff-del .diff-text { color: #7a1717; }
+.diff-hunk { background: #eef2fb; color: #1f3f8f; }
+.diff-meta .diff-text { color: #3d4047; font-weight: 600; }
+.preview { max-height: 320px; overflow: auto; margin: 0; padding: 12px; background: #fbfbf9; border: 1px solid var(--border); border-radius: 8px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.step { display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--border); padding-top: 14px; min-width: 0; }
+.step h3 { margin: 0; font-size: 16px; }
+.btn:disabled { background: #b8bcc6; color: #2c2e33; cursor: not-allowed; }
+.check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; font-weight: 600; }
+.check input { width: 20px; height: 20px; margin-top: 3px; flex: none; }
+.notice { padding: 12px 14px; border-radius: 8px; font-size: 14px; }
+.notice-error { background: var(--danger-bg); color: var(--danger); border: 1px solid #f0c3c3; }
+.notice-ok { background: var(--accent-weak); color: #1f3f8f; border: 1px solid #c9d6f2; }
+.notice-warn { background: var(--warn-bg); color: var(--warn); border: 1px solid #ecd0a4; }
+.notice p { margin: 0; }
+.notice ul { margin: 6px 0 0; padding-left: 20px; }
+textarea { width: 100%; max-width: 100%; }
+textarea.code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; white-space: pre; overflow-wrap: normal; overflow-x: auto; }

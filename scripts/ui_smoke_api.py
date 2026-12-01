@@ -1,4 +1,4 @@
-"""画面の確認用に、合成データ入りの API を 127.0.0.1 で起動する（AL-046、開発専用）。
+"""画面の確認用に、合成データ入りの API を 127.0.0.1 で起動する（AL-046 / AL-047、開発専用）。
 
 使い方（リポジトリのルートで）:
     uv run python scripts/ui_smoke_api.py <空の作業ディレクトリ>
@@ -7,6 +7,10 @@
 - 検査器・テスト実行器は決定的な代役（ファイル内容だけを読む。外部通信・コンテナなし）。
 - 修正の確認結果を 4 種（塞がった / 塞がっていない / 再現テストで塞がった / 確かめられなかった）と
   未確認 1 件、外部の指摘（SARIF 取り込み）を用意してから、API を待ち受ける。
+- AL-047: 画面から修正の流れを通すプロジェクト「flow-app」（再現テストあり・指摘なし）を用意する。
+  送信先は「この端末の中のモデル」（127.0.0.1、実際には接続しない）として表示し、AI の代わりに
+  決定的な代役（SmokeModel）が差分を返す。待ち受け後の確認（verify-run）は、ファイル内容だけを読む
+  代役の検査器・テスト実行器で行う（外部通信・コンテナなし）。
 実データ・実ツールは使わない。製品の起動手順（`aegis serve`）の代わりではない。
 """
 
@@ -26,12 +30,15 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import select  # noqa: E402
 
 from aegis_adapters.base import ScanRequest, validate_result  # noqa: E402
+from aegis_adapters.model import ModelInput, ModelProposal, ModelUsage  # noqa: E402
+from aegis_adapters.model_remote import ModelConfig  # noqa: E402
 from aegis_api.auth import CSRF_COOKIE, set_login_secret  # noqa: E402
 from aegis_api.db.engine import make_engine, make_session_factory  # noqa: E402
 from aegis_api.db.migrate import upgrade  # noqa: E402
 from aegis_api.db.models import Finding, Policy  # noqa: E402
 from aegis_api.ingest import ingest_result  # noqa: E402
 from aegis_api.main import create_app  # noqa: E402
+from aegis_api.routes import repairs as repair_routes  # noqa: E402
 from aegis_api.runs import create_run  # noqa: E402
 from aegis_api.settings import Settings  # noqa: E402
 from aegis_core.safety import BoundaryStatus  # noqa: E402
@@ -107,6 +114,42 @@ class SyntheticScanner:
         )
 
 
+class SmokeModel:
+    """AI の代役（外部通信なし）。app/tasks.py の `bad()` を `good()` に直す差分を返す。"""
+
+    name = "smoke-local-model"
+
+    def estimate_cost_micros(self, model_input: ModelInput) -> int:
+        return 0
+
+    def propose(self, model_input: ModelInput) -> ModelProposal:
+        diff = FIX if model_input.relative_path == "app/tasks.py" else ""
+        return ModelProposal(
+            rationale="危ない呼び出し bad() を good() に置き換える案です（代役の出力）。",
+            candidate_diff=diff,
+            tests_suggested=(),
+            usage=ModelUsage(
+                provider="openai_compatible",
+                model=self.name,
+                input_tokens=0,
+                output_tokens=0,
+                cost_micros=0,
+            ),
+        ).redacted()
+
+
+@dataclass
+class FileRunner:
+    """テストは合格。再現テストは、そのコピーの app/tasks.py に `bad()` が残っていれば不合格。"""
+
+    def run(self, snapshot_root: Path) -> TestOutcome:
+        return TestOutcome.PASSED
+
+    def run_repro(self, snapshot_root: Path) -> TestOutcome:
+        text = (snapshot_root / "app" / "tasks.py").read_text()
+        return TestOutcome.FAILED if "bad()" in text else TestOutcome.PASSED
+
+
 @dataclass
 class FakeRunner:
     tests: TestOutcome = TestOutcome.PASSED
@@ -128,6 +171,12 @@ def main(work: Path) -> None:
         data_dir=work / "data",
         allowed_roots=(allowed,),
         accept_container_test_boundary=True,
+        # 送信先の表示用（この端末の中）。実際の送信は SmokeModel が受け、接続はしない。
+        model=ModelConfig(
+            provider="openai_compatible",
+            base_url="http://127.0.0.1:9/v1",
+            model="smoke-local-model",
+        ),
     )
     settings.data_dir.mkdir(parents=True)
     upgrade(settings.db_path)
@@ -137,6 +186,8 @@ def main(work: Path) -> None:
         db.commit()
     (work / "login-secret").write_text(secret, encoding="utf-8")
     app = create_app(settings, static_boundary=BoundaryStatus.VERIFIED)
+    # AI の代役に差し替える（開発用の煙試験だけ。製品の経路は変えない）
+    repair_routes.build_model_adapter = lambda config, environ=None: SmokeModel()  # type: ignore[assignment]
     factory = make_session_factory(engine)
 
     with TestClient(app, base_url="http://127.0.0.1:8765", client=("127.0.0.1", 50000)) as c:
@@ -210,9 +261,9 @@ def main(work: Path) -> None:
             rid = draft["repair_id"]
             c.post(
                 f"/api/v1/repairs/{rid}/send",
-                json={"approved_digest": draft["send_digest"]},
+                json={"approved_digest": draft["send_digest"], "code_excerpt": "x", "summary": "y"},
                 headers=hdr,
-            )
+            ).raise_for_status()
             if diff is None:
                 return
             c.post(
@@ -269,9 +320,15 @@ def main(work: Path) -> None:
         repair(fid2, sha2, FIX, blind, FakeRunner(base_repro=TestOutcome.PASSED))
         repair(fid2, sha2, FIX, blind, FakeRunner())
 
+        # AL-047: 画面から修正の流れを通すためのプロジェクト（指摘は画面で取り込む）
+        pid3, _sha3, _repo3 = project("flow-app", files2)
+
+    app.state.verify_scanners = [SyntheticScanner()]
+    app.state.verify_test_runner = FileRunner()
+
     import uvicorn
 
-    print(f"ready: projects {pid1} {pid2}", flush=True)
+    print(f"ready: projects {pid1} {pid2} {pid3}", flush=True)
     uvicorn.run(app, host="127.0.0.1", port=settings.api_port, log_level="warning")
 
 
