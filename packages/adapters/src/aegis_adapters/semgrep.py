@@ -75,6 +75,8 @@ _SEMGREP_ARGS: tuple[str, ...] = (
 # network none / read-only / cap-drop ALL / no-new-privileges / 非 root は緩めない。
 # 資源上限のみ実スキャナー向けに設定する（境界そのものではない）。
 _HARDENING: tuple[str, ...] = (
+    "--pull",
+    "never",  # AL-074 / ADR-027 Q5: イメージを取得しない（無ければ起動せずに失敗する）
     "--network",
     "none",
     "--read-only",

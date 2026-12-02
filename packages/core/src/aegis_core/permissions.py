@@ -1,13 +1,27 @@
-"""構成要素ごとの権限表（AL-003 / NFR02 最小権限）。
+"""構成要素ごとの権限表（AL-003 / NFR02 最小権限）。設計上の宣言であり、実行時には強制しない。
 
-ここに列挙しない権限は誰にも与えない。実装（AL-008 以降）は各構成要素を起動する際に
-この表から実際に渡す資源を決め、表にない資源を渡さない。
+この表は「各構成要素に与えてよい権限」の設計上の宣言である（ADR-027 採用、AL-074）。
+製品コードはこの表を読まず、起動時に表から資源を組み立てる仕組みは無い。資源を絞る処理
+（``--network none``・読み取り専用マウント・非 root 等）は各起動箇所に個別に書かれている。
+
+実際に動く部品（外部プロセス・コンテナ・ネットワークの到達先）は ``aegis_core.components`` の
+台帳に載せ、表と異なるものは根拠の ADR つきの例外として登録する。台帳と製品コードの起動箇所・
+起動引数の一致は ``tests/unit/test_components.py`` が確かめる（起動を止める強制ではない）。
+
+ここに列挙しない権限は宣言の上で誰にも与えない
+（``NETWORK_EGRESS``・``SHELL_EXEC`` は誰も持たない）。
+台帳の例外（外向き通信を持つ部品など）は、この宣言からの既知の逸脱として台帳側に明記する。
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from enum import StrEnum
+from typing import Final
+
+# この表は宣言であり、製品コードの起動時に強制していない（ADR-027）。強制を実装したら
+# 台帳の試験とあわせて見直す。
+ENFORCED_AT_RUNTIME: Final = False
 
 
 class Principal(StrEnum):
