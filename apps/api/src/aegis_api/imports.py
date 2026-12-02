@@ -8,6 +8,11 @@ SARIF は信頼しないデータ。API 層で本文の大きさ・JSON の入�
 - 取り込みを run（trigger=import）として記録する。run は作成から終端化までを 1 つの
   トランザクションで行い、queued のまま確定しない（検査ワーカーに拾わせない）。
 - 同じ (プロジェクト, コミット, 取り込み元, SARIF の sha256) の再送は重複として拒否する。
+- 取り込み元の名前と確度（AL-065 / 脅威モデル §8 G5）: 外部の取り込みは予約名（内部の経路の名前・
+  製品を名乗る名前とその似た表記）を使えず、指摘の確度は medium 止まり。内部の経路（能動検査・
+  AI 監査の書き出し）は ``import_internal_sarif`` だけを使う。この関数は HTTP の経路からは呼ばれず、
+  取り込み要求の本文（``SarifImportIn``、未知の項目は拒否）にも内部を指定する項目は無い。
+  取り込みの判定（登録・所有確認・ポリシー・境界・パスのすり替え）は ``import_gate`` で両経路共通。
 """
 
 from __future__ import annotations
@@ -16,6 +21,7 @@ import hashlib
 import json
 import re
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -23,14 +29,26 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from aegis_adapters.sarif import FIXED_SUMMARY, SarifParse, build_result
+from aegis_adapters.sarif import (
+    FIXED_SUMMARY,
+    INTERNAL_SOURCE_NAMES,
+    SarifError,
+    SarifParse,
+    build_result,
+    cap_external_confidence,
+    parse_sarif,
+    reserved_source_match,
+)
+from aegis_core.safety import BoundaryKind, BoundaryStatus, Operation, SafetyContext, evaluate
 from aegis_core.scanning import normalize_path
-from aegis_core.states import AuditOutcome, RunStatus, RunTrigger
+from aegis_core.states import AuditOutcome, ProjectStatus, RunStatus, RunTrigger
 
 from .db.audit import record_audit
-from .db.models import Run
-from .gitsafe import GitError, run_git
+from .db.models import Policy, Project, Run
+from .gitsafe import GitError, resolve_commit, run_git
 from .ingest import ingest_result
+from .policy import latest_policy, to_snapshot
+from .registration import registered_root_intact
 from .runs import create_run, transition
 
 MAX_BODY_BYTES = 10 * 1024 * 1024
@@ -46,6 +64,14 @@ class ImportRejected(Exception):
         super().__init__(message)
         self.code = code
         self.message = message
+
+
+class ReservedSourceName(ImportRejected):
+    """外部の取り込みが予約名（またはその似た表記）を名乗った。``reserved`` は該当する予約名。"""
+
+    def __init__(self, reserved: str) -> None:
+        super().__init__("reserved_source_name", "source name is reserved for internal use")
+        self.reserved = reserved
 
 
 class AlreadyImported(Exception):
@@ -139,8 +165,22 @@ def record_import(
     digest: str,
     actor: str,
     now: datetime,
+    internal: bool = False,
 ) -> tuple[Run, ImportCounts]:
-    """取り込みを run として記録し、指摘を既存の取り込み処理に乗せる（commit は呼び出し側）。"""
+    """取り込みを run として記録し、指摘を既存の取り込み処理に乗せる（commit は呼び出し側）。
+
+    ``internal=False``（外部の取り込み）: 予約名は拒否し（多重防御。API は先に拒否する）、
+    指摘の確度を medium までに抑える。``internal=True`` は ``import_internal_sarif`` だけが渡し、
+    名前は内部の経路の名前（完全一致）に限る。
+    """
+
+    if internal:
+        if source_name not in INTERNAL_SOURCE_NAMES:
+            raise ImportRejected("not_internal_source", "not an internal source name")
+    else:
+        reserved = reserved_source_match(source_name)
+        if reserved is not None:
+            raise ReservedSourceName(reserved)
 
     key = import_key(project_id, commit_sha, source_name, digest)
     existing = db.scalar(select(Run).where(Run.idempotency_key == key))
@@ -148,6 +188,11 @@ def record_import(
         raise AlreadyImported(existing.id)
 
     kept = tuple(o for o in parsed.observations if o.relative_path in known_paths)
+    capped = 0
+    if not internal:
+        limited = tuple(cap_external_confidence(o) for o in kept)
+        capped = sum(1 for a, b in zip(kept, limited, strict=True) if a is not b)
+        kept = limited
     unknown = len(parsed.observations) - len(kept)
     counts = ImportCounts(
         total_results=parsed.total_results,
@@ -192,7 +237,116 @@ def record_import(
             "source_name": source_name,
             "commit_sha": commit_sha,
             "sarif_sha256": digest,
+            "internal": internal,
+            "confidence_capped": capped,
             **counts.as_metadata(),
         },
     )
+    return run, counts
+
+
+def import_gate(
+    db: Session,
+    project: Project,
+    *,
+    boundaries: Mapping[BoundaryKind, BoundaryStatus],
+    now: datetime,
+) -> tuple[Policy | None, list[str]]:
+    """取り込みの可否（API と内部経路で共通）。理由が空でポリシーがあるときだけ取り込める。
+
+    検査の開始（START_STATIC_SCAN）と同じ既定拒否の判定に、プロジェクトが有効であること・
+    登録したパスがすり替えられていないこと（TOCTOU）を加える。
+    """
+
+    policy = latest_policy(db, project.id)
+    decision = evaluate(
+        Operation.START_STATIC_SCAN,
+        SafetyContext(
+            target_registered=project.registered_commit_sha is not None,
+            owner_attested=project.owner_attested_at is not None,
+            policy=to_snapshot(policy),
+            requested_profile=policy.allowed_profile if policy is not None else None,
+            boundaries=boundaries,
+            human_approved=False,
+            now=now,
+        ),
+    )
+    reasons = [r.value for r in decision.reasons]
+    if policy is None:
+        reasons.append("policy_missing")
+    if project.status != ProjectStatus.ACTIVE.value:
+        reasons.append("project_not_active")
+    if not registered_root_intact(project.root_ref):
+        reasons.append("target_path_changed")
+    return policy, list(dict.fromkeys(reasons))
+
+
+def import_internal_sarif(
+    db: Session,
+    *,
+    project_id: uuid.UUID,
+    commit_sha: str,
+    source_name: str,
+    sarif: object,
+    boundaries: Mapping[BoundaryKind, BoundaryStatus],
+    actor: str,
+    now: datetime,
+) -> tuple[Run, ImportCounts]:
+    """内部の経路（能動検査・AI 監査の書き出し）の SARIF を取り込む（AL-065）。HTTP からは呼ばない。
+
+    名前は ``INTERNAL_SOURCE_NAMES`` の完全一致に限り、文書の確度をそのまま使う。判定・監査・
+    重複の扱いは API と同じ。拒否は監査に残して確定し、成功も確定する（API の処理と同じ）。
+    文書の大きさ・入れ子の深さの上限は、内部で生成した辞書を受け取るため適用しない。
+    """
+
+    if source_name not in INTERNAL_SOURCE_NAMES:
+        raise ImportRejected("not_internal_source", "not an internal source name")
+    project = db.get(Project, project_id)
+    if project is None:
+        raise ImportRejected("not_found", "project not found")
+    policy, reasons = import_gate(db, project, boundaries=boundaries, now=now)
+    if reasons or policy is None:
+        record_audit(
+            db,
+            actor=actor,
+            action="run.import",
+            entity_type="project",
+            entity_id=str(project_id),
+            outcome=AuditOutcome.DENIED,
+            at=now,
+            metadata={"reasons": list(reasons), "source_name": source_name, "internal": True},
+        )
+        db.commit()
+        raise ImportRejected("not_allowed", "import not permitted: " + ", ".join(reasons))
+    repo = Path(project.root_ref)
+    try:
+        if resolve_commit(repo, commit_sha) != commit_sha:
+            raise GitError("commit mismatch")
+        known = tree_paths(repo, commit_sha)
+    except GitError as e:
+        raise ImportRejected(
+            "unknown_commit", "commit not found in the registered repository"
+        ) from e
+    try:
+        parsed = parse_sarif(sarif, source_name=source_name)
+    except SarifError as e:
+        raise ImportRejected("invalid_sarif", str(e)) from e
+    try:
+        run, counts = record_import(
+            db,
+            project_id=project_id,
+            policy_id=policy.id,
+            commit_sha=commit_sha,
+            source_name=source_name,
+            parsed=parsed,
+            known_paths=known,
+            digest=document_digest(sarif),
+            actor=actor,
+            now=now,
+            internal=True,
+        )
+    except AlreadyImported:
+        db.rollback()
+        raise
+    db.commit()
     return run, counts
