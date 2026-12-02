@@ -22,6 +22,9 @@ AL-073 / ADR-026 案 G: `security_tests/*.repro.json`（関数単位の宣言的
 実行器も対象コードを実行するため、受け入れ条件は固定テストと同じ（静的境界の受け入れ・実測
 VERIFIED・対象のテスト実行の受け入れの 3 つ。`select_test_runner` が選ばなければ
 `DisabledTestRunner` で UNKNOWN）。
+
+AL-077: コンテナの出力（標準出力・標準エラー）が UTF-8 として読めなければ、どの実行（固定テスト・
+再現テスト・ホスト判定の実行器）も UNKNOWN にする（エラーで止めない・置換して読み進めない）。
 """
 
 from __future__ import annotations
@@ -86,7 +89,10 @@ _PYTHON_FLAGS: tuple[str, ...] = ("-I", "-B")
 # unittest の探索は /input を先頭に挿し直さない。
 # 結果行は json を使わず、対象コードが動く前に取り出した書き込み関数と文字列の書式だけで作る
 # （対象コードが json.dumps 等のモジュール属性を差し替えても結果が変わらない）。合言葉は
-# 関数内の局所変数だけに置き、`__main__` の大域変数として読めないようにする。
+# 関数内の局所変数だけに置き、`__main__` の大域変数には置かない。ただし同じプロセスで動く
+# 対象コードはフレームをたどれば局所変数も読める（秘匿ではない。ADR-026 の既知事項・AL-076 L1）。
+# 偽の結果行は、差分の禁止語（多層防御）と元との件数の一致（compare_test_runs）で狭めるだけで、
+# 防ぎきれない（ADR-026 で受容した残リスク）。
 _WRAPPER_TEMPLATE = (
     "import os, site, sys, unittest\n"
     "def _aegis():\n"
@@ -249,6 +255,18 @@ _HARDENING: tuple[str, ...] = (
     "PYTHONDONTWRITEBYTECODE=1",
     "-e",
     "HOME=/tmp",
+)
+
+
+# AL-080 L2（AL-076）: ホスト判定の再現テストの実行器には、仕様（security_tests/*.repro.json）を
+# 見せない。仕様はホストだけが読む（期待は標準入力でも渡さない）。/input の security_tests/ を空の
+# 読み取り専用 tmpfs で覆う（docker はマウント先の浅い順に重ねるため、/input の後に重なる）。
+# これが無いと、仕様を実行時に読み、フレームから合言葉と記録用の fd を取って期待どおりの記録を書く
+# 汎用の差分で、直していない対象が passed になった。実行器が呼べるモジュールは security_tests/ に
+# 置けない（host_repro._RESERVED_TOP）ため、実行に必要なものは減らない。
+_HIDE_SPEC_DIR: tuple[str, ...] = (
+    "--tmpfs",
+    f"{_INPUT_MOUNT}/{SECURITY_TEST_DIR}:ro,noexec,nosuid,nodev,size=4k,mode=0555",
 )
 
 
@@ -428,6 +446,7 @@ class ContainerUnittestRunner:
             f"{TARGET_PATH_ENV}={target_path}",
             "-v",
             f"{snapshot_root.resolve()}:{_INPUT_MOUNT}:ro",
+            *_HIDE_SPEC_DIR,
             "-w",
             _INPUT_MOUNT,
             self.image,
@@ -443,7 +462,7 @@ class ContainerUnittestRunner:
             )
         except subprocess.TimeoutExpired:
             return unknown_run("timeout", count)
-        except (OSError, ValueError):  # 起動の失敗・出力が文字として読めない
+        except (OSError, ValueError):  # 起動の失敗・出力が文字として読めない（AL-077）
             return unknown_run("container_error", count)
         if proc.returncode != 0:
             return unknown_run("exit_nonzero", count)
@@ -499,6 +518,11 @@ class ContainerUnittestRunner:
             proc = run_container(cmd, name, input=nonce + "\n", timeout=self.timeout)
         except (subprocess.TimeoutExpired, OSError):
             return None  # 停止の成否に依らず検査不能（停止の失敗はログに残る）
+        except UnicodeDecodeError:
+            # AL-077: 対象が標準出力・標準エラーに不正な UTF-8 を書いた。出力を文字として読めず、
+            # 合言葉付きの結果を確かめられないので検査不能（置換して読み進めることはしない）。
+            # コンテナの停止・削除の確認は run_container が例外の経路で済ませている（AL-066）。
+            return None
         return parse_wrapper_result(proc.stdout or "", nonce)
 
 
@@ -700,12 +724,17 @@ def repro_run_stats(runner: object, snapshot_root: Path) -> WrapperResult | None
 def compare_test_runs(
     base: TestOutcome, cand: TestOutcome, base_stats: TestStats | None, cand_stats: TestStats | None
 ) -> TestOutcome:
-    """両側が合格でも、候補の実行件数が減る・スキップが増えるなら候補を不合格とする。"""
+    """両側が合格でも、候補の実行件数・スキップ件数が元と違えば候補を不合格とする。
+
+    固定テストは元と候補でマニフェストが一致する（同じテスト）ため、件数は一致するはず。
+    多い側も拒否する（AL-079 / AL-076 L1: 偽の結果行は件数を自由に書けるため、`ran=99` 等の
+    多い件数を受け入れると合格の根拠にならない）。
+    """
 
     if base is not TestOutcome.PASSED or cand is not TestOutcome.PASSED:
         return cand
     if base_stats is None or cand_stats is None:
         return cand  # 件数を記録しないランナー（テスト用の代役など）は従来どおり
-    if cand_stats.ran < base_stats.ran or cand_stats.skipped > base_stats.skipped:
+    if cand_stats.ran != base_stats.ran or cand_stats.skipped != base_stats.skipped:
         return TestOutcome.FAILED
     return cand

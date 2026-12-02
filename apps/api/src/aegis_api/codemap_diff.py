@@ -22,13 +22,15 @@ MAX_CHANGED_FILES = 5_000
 
 def _py_blobs(repo: Path, sha: str) -> dict[str, str]:
     out: dict[str, str] = {}
-    for mode, typ, oid, path in _parse_ls_tree(
-        run_git(repo, "ls-tree", "-r", "-z", "--full-tree", sha)
-    ):
-        if typ != "blob" or mode not in ("100644", "100755"):
+    for ent in _parse_ls_tree(run_git(repo, "ls-tree", "-r", "-z", "--full-tree", sha)):
+        if ent.typ != "blob" or ent.mode not in ("100644", "100755"):
             continue  # シンボリックリンク・submodule は地図にも入らない
+        if not ent.decodable:
+            # 名前が UTF-8 でないファイルはスナップショットに書き出さない（AL-081）ので地図にも
+            # 入らない。run 側は検査範囲の欠け（partial）として記録済み
+            continue
         try:
-            out[valid_path(path)] = oid
+            out[valid_path(ent.path)] = ent.oid
         except InvalidCodeMap:
             continue  # 地図に入らないパス（解析器も出力しない）
     return out

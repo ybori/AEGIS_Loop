@@ -18,6 +18,7 @@ from aegis_core.scanning import Category
 from aegis_core.states import FindingStatus, RepairStatus, ScannerRunStatus
 
 from .db.models import Finding, Repair, ScannerRun
+from .reporting import DYNAMIC_TESTING_NOT_PERFORMED
 
 OPEN_STATUSES = (
     FindingStatus.NEW.value,
@@ -103,7 +104,7 @@ def build_weekly_digest(
             ScannerRunStatus.NOT_RUN.value: "未実施",
         }[sr.status]
         unknowns.append(f"{sr.scanner}: {label}")
-    unknowns.append("動的・能動検査は隔離 VM 境界が未確認のため実施していません。")
+    unknowns.append(DYNAMIC_TESTING_NOT_PERFORMED)
 
     headline = (
         f"今週のまとめ：要対応 {len(needs)} 件、直ったこと {len(fixed)} 件、"

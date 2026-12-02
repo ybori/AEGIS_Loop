@@ -123,7 +123,7 @@ def proposal_json(
 ) -> str:
     diff = (
         f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n"
-        "@@ -1,2 +1,3 @@\n-bad\n+good\n+safe\n"
+        "@@ -1 +1,2 @@\n-bad\n+good\n+safe\n"
     )
     return json.dumps({"rationale": rationale, "diff": diff, "tests_suggested": list(tests)})
 

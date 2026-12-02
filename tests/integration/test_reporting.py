@@ -11,6 +11,7 @@ from aegis_adapters.base import ScanRequest
 from aegis_adapters.mock import MockScanner
 from aegis_api.db.engine import make_engine, make_session_factory
 from aegis_api.ingest import ingest_result
+from aegis_api.reporting import DYNAMIC_TESTING_NOT_PERFORMED
 from aegis_core.explanations import FORBIDDEN_TERMS
 from aegis_core.scanning import ScannerKind, ScannerResult
 from aegis_core.states import ScannerRunStatus
@@ -95,6 +96,8 @@ def test_json_report_has_required_fields(seeded) -> None:  # type: ignore[no-unt
     # 未検査・不完全が明示される
     assert any("partial" in n for n in body["not_scanned"])
     assert body["limitations"]
+    # AL-078: 動的検査・能動検査を行っていないことが既知の制限に入る
+    assert DYNAMIC_TESTING_NOT_PERFORMED in body["limitations"]
 
 
 def test_markdown_report_sections(seeded) -> None:  # type: ignore[no-untyped-def]

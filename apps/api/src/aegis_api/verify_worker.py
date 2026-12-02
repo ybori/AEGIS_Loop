@@ -112,8 +112,13 @@ def _scan_side(
     actor: str,
     now: datetime,
     line_map: Mapping[str, LineMap] | None = None,
+    snapshot_complete: bool = True,
 ) -> SideScan:
-    """片側を検査する。結果は ScannerRun に記録するが、指摘一覧には取り込まない。"""
+    """片側を検査する。結果は ScannerRun に記録するが、指摘一覧には取り込まない。
+
+    snapshot_complete=False（書き出せなかったファイルがある）なら、検査器が全て success でも
+    その run を completed にしない（AL-081。判定側は coverage_gaps で別に不合格にする）。
+    """
 
     for dst in (RunStatus.POLICY_CHECK, RunStatus.RUNNING):
         transition(db, run, dst, actor=actor, now=now)
@@ -145,7 +150,12 @@ def _scan_side(
         )
     transition(db, run, RunStatus.NORMALIZING, actor=actor, now=now)
     ok = bool(results) and all(r.status is ScannerRunStatus.SUCCESS for r in results)
-    transition(db, run, RunStatus.COMPLETED if ok else RunStatus.PARTIAL, actor=actor, now=now)
+    if ok and not snapshot_complete:
+        transition(
+            db, run, RunStatus.PARTIAL, actor=actor, now=now, error_code="snapshot_incomplete"
+        )
+    else:
+        transition(db, run, RunStatus.COMPLETED if ok else RunStatus.PARTIAL, actor=actor, now=now)
     maps = line_map or {}
     pairs = [
         (_side_fingerprint(project_id, r.rule_namespace, o, maps), o.severity)
@@ -340,6 +350,7 @@ def run_repair_verification(
             scanners=scanners,
             actor=actor,
             now=now,
+            snapshot_complete=not base_info.coverage_gaps,
         )
         cand_scan = _scan_side(
             db,
@@ -350,6 +361,7 @@ def run_repair_verification(
             actor=actor,
             now=now,
             line_map=line_maps(patch_text),
+            snapshot_complete=not cand_info.coverage_gaps,
         )
 
         # 6. 固定テスト（受け入れ時のみ実行。既定 unknown）。依存は元から 1 回だけ導入

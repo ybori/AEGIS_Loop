@@ -41,3 +41,31 @@ def make_repo(path: Path, files: dict[str, str] | None = None, *, commit: bool =
     git(path, "add", "-A")
     git(path, "commit", "-q", "-m", "fixture")
     return git(path, "rev-parse", "HEAD")
+
+
+def commit_raw_paths(repo: Path, files: dict[bytes, bytes]) -> str:
+    """名前をバイト列のまま索引に加えてコミットし、HEAD の SHA を返す（AL-081）。
+
+    作業ツリーにファイルを作らず、Git の下位コマンド（hash-object / update-index -z）だけで
+    木に載せる。ファイルシステムが UTF-8 でない名前を拒否する環境でも同じ木を作れる。
+    """
+
+    records = b""
+    for raw_path, content in files.items():
+        oid = subprocess.run(  # noqa: S603
+            ["git", "-C", str(repo), "hash-object", "-w", "--stdin"],  # noqa: S607
+            input=content,
+            check=True,
+            capture_output=True,
+            env=GIT_ENV,
+        ).stdout.strip()
+        records += b"100644 " + oid + b"\t" + raw_path + b"\0"
+    subprocess.run(  # noqa: S603
+        ["git", "-C", str(repo), "update-index", "--add", "-z", "--index-info"],  # noqa: S607
+        input=records,
+        check=True,
+        capture_output=True,
+        env=GIT_ENV,
+    )
+    git(repo, "commit", "-q", "-m", "raw paths")
+    return git(repo, "rev-parse", "HEAD")

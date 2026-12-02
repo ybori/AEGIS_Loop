@@ -16,6 +16,9 @@
 限界（ブラックボックス試験一般）: 仕様の入力を見分けてそのときだけ正しく振る舞う修正は合格する。
 同じプロセスの中のコードは実行器の出力も作れるが、合格させるには期待の値を知って同じ値を書く必要があり、
 これは「入力を見分ける修正」と同じ力である（docs/evidence/AL-073-host-judged-repro.md）。
+AL-080（AL-076 L2）: これが成り立つよう、実行器のコンテナでは `security_tests/` を
+空の tmpfs で覆い、仕様ファイルをコンテナの中から読めないようにする
+（`test_runner._HIDE_SPEC_DIR`）。
 """
 
 from __future__ import annotations

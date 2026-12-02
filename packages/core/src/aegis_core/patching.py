@@ -8,15 +8,19 @@ AI が提案した差分を適用する前に検証する。方針:
 - サイズ上限（変更行数・ファイル数）を超える差分を拒否。
 - 新規ファイル追加・削除・リネームは MVP では拒否（既存ファイルの最小修正のみ）。
 - 差分ハッシュを計算し、承認はこのハッシュ・対象コミット・ポリシー版に紐付く（内容が変われば失効）。
+- 解析（パスの正規の形・ヘッダーの一致・@@ の行数どおりのハンク）は適用器と共有する（AL-079）。
 
-適用自体（git apply）は隔離環境で行う（worker、AL-021）。ここでは検証と抽出のみ。
+適用自体は applier.py（AL-038）。ここでは検証と解析のみ。
 """
 
 from __future__ import annotations
 
 import hashlib
+import posixpath
 import re
 import sys
+import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass
 
 # 禁止パス（これらを変更する差分は適用しない）。前方一致・サフィックスで判定。
@@ -154,12 +158,18 @@ _TEST_WEAKENING = re.compile("|".join(_WEAKEN_TERMS), re.IGNORECASE)
 DEFAULT_MAX_CHANGED_LINES = 300
 DEFAULT_MAX_FILES = 10
 
-_DIFF_GIT = re.compile(r"^diff --git a/(.+?) b/(.+)$")
-_HUNK = re.compile(r"^@@ ")
+# AL-079: 差分の解析は検証器と適用器で 1 つにする（AL-076 M1・M2: 検証器は書かれたままのパスと
+# 「`+++` で始まらない行」を見て、適用器は正規化したパスと全ての行を当てていた）。
+_DIFF_GIT_PREFIX = "diff --git a/"
+_LOOSE_DIFF_GIT = re.compile(r"^diff --git a/(.+?) b/(.+)$")
+_NUM = r"(0|[1-9][0-9]{0,8})"
+_HUNK_HEADER = re.compile(rf"@@ -{_NUM}(?:,{_NUM})? \+{_NUM}(?:,{_NUM})? @@(?: .*)?")
+_INDEX = re.compile(r"index [0-9a-f]{7,64}\.\.[0-9a-f]{7,64}(?: [0-7]{6})?")
 _RENAME = re.compile(r"^(rename|copy) (from|to) ")
 _NEWFILE = re.compile(r"^(new file|deleted file) mode ")
-_MINUS_HDR = re.compile(r"^--- (?:a/)?(.+)$")
-_PLUS_HDR = re.compile(r"^\+\+\+ (?:b/)?(.+)$")
+NO_NEWLINE_MARKER = "\\ No newline at end of file"
+# パスに許さない文字の種類（制御・書式・サロゲート・私用・未割り当て・行と段落の区切り）
+_BAD_PATH_CATEGORIES = frozenset({"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"})
 
 
 class PatchRejected(Exception):
@@ -183,8 +193,34 @@ def _shadows_stdlib(norm: str) -> bool:
     )
 
 
+def canonical_patch_path(path: str) -> str:
+    """差分のパスが正規の形であることを確かめ、そのまま返す（AL-079 / AL-076 M1）。
+
+    検証器と適用器が同じ値を使うための唯一の関数。正規化で値が変わるパス（`./`・`//`・
+    `.`・`..`・空の要素・末尾の `/`・前後の空白・バックスラッシュ・制御文字等）は、直さずに
+    拒否する（直した値で判定すると、人が承認した表記と書き込み先が食い違うため）。
+    """
+
+    shown = repr(path)[:80]
+    if path.startswith("/") or ".." in path.replace("\\", "/").split("/"):
+        raise PatchRejected("forbidden_path", f"patch modifies forbidden path: {shown}")
+    if (
+        not path
+        or path != path.strip()
+        or "\\" in path
+        or path.endswith("/")
+        or any(unicodedata.category(c) in _BAD_PATH_CATEGORIES for c in path)
+        or any(part in ("", ".") for part in path.split("/"))
+        or posixpath.normpath(path) != path
+    ):
+        raise PatchRejected("non_canonical_path", f"patch uses a non-canonical path: {shown}")
+    return path
+
+
 def _is_forbidden(path: str) -> bool:
-    norm = path.replace("\\", "/")
+    """正規の形のパス（`canonical_patch_path` を通ったもの）が禁止の対象か。"""
+
+    norm = canonical_patch_path(path)
     name = norm.rsplit("/", 1)[-1]
     if norm.startswith("/") or ".." in norm.split("/"):
         return True
@@ -214,6 +250,204 @@ def patch_digest(diff_text: str) -> str:
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
 
+def _checked_path(path: str) -> str:
+    if _is_forbidden(path):  # 正規の形でなければ canonical_patch_path が拒否する
+        raise PatchRejected("forbidden_path", f"patch modifies forbidden path: {path}")
+    return path
+
+
+@dataclass(frozen=True)
+class Hunk:
+    """1 つのハンク。`lines` は先頭記号付き（' '・'-'・'+'）で、行数は @@ の値と一致する。"""
+
+    old_start: int
+    old_len: int
+    new_start: int
+    new_len: int
+    lines: tuple[str, ...]
+    old_no_newline: bool
+    new_no_newline: bool
+
+
+@dataclass(frozen=True)
+class FilePatch:
+    path: str  # canonical_patch_path を通った値。適用器はこの値へ書く
+    hunks: tuple[Hunk, ...]
+
+
+def _diff_git_path(line: str) -> str:
+    """`diff --git a/X b/X` の X。両側が同じ X でなければ拒否する。"""
+
+    if line.startswith(_DIFF_GIT_PREFIX):
+        rest = line[len(_DIFF_GIT_PREFIX) :]
+        half, odd = divmod(len(rest) - 3, 2)
+        if half > 0 and not odd and rest[half : half + 3] == " b/" and rest[:half] == rest[-half:]:
+            return _checked_path(rest[:half])
+    m = _LOOSE_DIFF_GIT.match(line)
+    if m and m.group(1) != m.group(2):
+        raise PatchRejected("rename_not_allowed", "file rename/move is not allowed")
+    raise PatchRejected("malformed_header", f"malformed file header: {line[:80]!r}")
+
+
+def _file_header_path(line: str) -> str:
+    """`--- a/X` / `+++ b/X` の X。`/dev/null`（追加・削除）は拒否する。"""
+
+    value = line[4:]
+    if value == "/dev/null":
+        raise PatchRejected("add_delete_not_allowed", "file add/delete is not allowed")
+    side = "a/" if line.startswith("--- ") else "b/"
+    if not value.startswith(side):
+        raise PatchRejected("malformed_header", f"malformed file header: {line[:80]!r}")
+    return _checked_path(value[2:])
+
+
+class _Lines:
+    def __init__(self, diff_text: str) -> None:
+        lines = diff_text.replace("\r\n", "\n").split("\n")
+        while lines and lines[-1] == "":
+            lines.pop()  # 末尾の空行だけは読み飛ばす
+        self.lines = lines
+        self.i = 0
+
+    def peek(self) -> str | None:
+        return self.lines[self.i] if self.i < len(self.lines) else None
+
+
+def _bad_hunk(message: str) -> PatchRejected:
+    return PatchRejected("malformed_hunk", message)
+
+
+def _parse_hunk(src: _Lines, header: str, check_added: Callable[[str], None] | None) -> Hunk:
+    m = _HUNK_HEADER.fullmatch(header)
+    if not m:
+        raise _bad_hunk(f"malformed hunk header: {header[:80]!r}")
+    old_start, new_start = int(m.group(1)), int(m.group(3))
+    old_len = int(m.group(2)) if m.group(2) is not None else 1
+    new_len = int(m.group(4)) if m.group(4) is not None else 1
+    if not (old_len or new_len) or (old_len and not old_start) or (new_len and not new_start):
+        raise _bad_hunk(f"malformed hunk header: {header[:80]!r}")
+    body: list[str] = []
+    old_seen = new_seen = 0
+    old_nonl = new_nonl = False
+    after_marker = False
+
+    def marker() -> None:
+        nonlocal old_nonl, new_nonl, after_marker
+        if not body or after_marker:
+            raise _bad_hunk("misplaced 'No newline' marker")
+        last = body[-1][:1]
+        if last == "+":
+            new_nonl = True
+        else:
+            old_nonl = True
+            new_nonl = new_nonl or last == " "
+        after_marker = True
+
+    # 本文の範囲は @@ の行数だけで決める。範囲内の行は先頭が `+++`/`---` でも本文として数え、
+    # 追加行は禁止語を検査する（AL-076 M2）。
+    while old_seen < old_len or new_seen < new_len:
+        line = src.peek()
+        if line is None:
+            raise _bad_hunk("hunk body is shorter than its header")
+        src.i += 1
+        if line == NO_NEWLINE_MARKER:
+            marker()
+            continue
+        tag = line[:1]
+        if tag == " " and old_seen < old_len and new_seen < new_len:
+            old_seen += 1
+            new_seen += 1
+        elif tag == "-" and old_seen < old_len:
+            old_seen += 1
+        elif tag == "+" and new_seen < new_len:
+            new_seen += 1
+            if check_added is not None:
+                check_added(line)
+        else:
+            raise _bad_hunk(f"hunk body does not match its header: {line[:40]!r}")
+        if (old_nonl and tag in " -") or (new_nonl and tag in " +"):
+            raise _bad_hunk("line after a 'No newline' marker")
+        after_marker = False
+        body.append(line)
+    if src.peek() == NO_NEWLINE_MARKER:
+        src.i += 1
+        marker()
+    return Hunk(old_start, old_len, new_start, new_len, tuple(body), old_nonl, new_nonl)
+
+
+def _parse_file(src: _Lines, check_added: Callable[[str], None] | None) -> FilePatch:
+    path = _diff_git_path(src.lines[src.i])
+    src.i += 1
+    # 拡張ヘッダーは index 行（任意・1 回）だけを認める（モードの変更等は適用器が当てない）
+    seen_index = False
+    while (meta := src.peek()) is not None and not meta.startswith(("--- ", "+++ ", "@@", "diff ")):
+        if _RENAME.match(meta):
+            raise PatchRejected("rename_not_allowed", "file rename/copy is not allowed")
+        if _NEWFILE.match(meta):
+            raise PatchRejected("add_delete_not_allowed", "file add/delete is not allowed")
+        if seen_index or not _INDEX.fullmatch(meta):
+            raise PatchRejected("malformed_header", f"unsupported header line: {meta[:40]!r}")
+        seen_index = True
+        src.i += 1
+    names: list[str] = []
+    for marker in ("--- ", "+++ "):
+        nxt = src.peek()
+        if nxt is not None and nxt.startswith(marker):
+            names.append(_file_header_path(nxt))
+            src.i += 1
+    nxt = src.peek()
+    if not names and (nxt is None or nxt.startswith("diff ")):
+        raise PatchRejected("no_hunks", f"{path}: no hunks")
+    # `diff --git`・`---`・`+++` の 3 つが同じファイルを指すこと（AL-076 M1）
+    if names != [path, path]:
+        raise PatchRejected("malformed_header", f"{path}: '---'/'+++' lines must name the file")
+    hunks: list[Hunk] = []
+    old_end = delta = 0
+    while (nxt := src.peek()) is not None and nxt.startswith("@@"):
+        if hunks and (hunks[-1].old_no_newline or hunks[-1].new_no_newline):
+            raise _bad_hunk("hunk after a 'No newline' marker")
+        src.i += 1
+        hk = _parse_hunk(src, nxt, check_added)
+        # 0 起点の開始位置。行数 0 の側は「その行の後ろ」を指す（git と同じ）
+        old_at = hk.old_start - 1 if hk.old_len else hk.old_start
+        new_at = hk.new_start - 1 if hk.new_len else hk.new_start
+        if old_at < old_end or new_at != old_at + delta:
+            raise _bad_hunk(f"{path}: hunks overlap, are out of order or are misnumbered")
+        old_end = old_at + hk.old_len
+        delta += hk.new_len - hk.old_len
+        hunks.append(hk)
+    if not hunks:
+        raise PatchRejected("no_hunks", f"{path}: no hunks")
+    if nxt is not None and not nxt.startswith("diff "):
+        raise _bad_hunk(f"unexpected line after hunk: {nxt[:40]!r}")
+    return FilePatch(path, tuple(hunks))
+
+
+def _parse(diff_text: str, check_added: Callable[[str], None] | None) -> tuple[FilePatch, ...]:
+    src = _Lines(diff_text)
+    while src.peek() == "":
+        src.i += 1  # 先頭の空行
+    files: list[FilePatch] = []
+    while (line := src.peek()) is not None:
+        if not line.startswith("diff "):
+            if line.startswith(("--- ", "+++ ")):
+                _file_header_path(line)  # 禁止パスなら forbidden_path を優先して返す
+            raise PatchRejected("malformed_header", f"expected a 'diff --git' line: {line[:40]!r}")
+        files.append(_parse_file(src, check_added))
+    return tuple(files)
+
+
+def parse_patch(diff_text: str) -> tuple[FilePatch, ...]:
+    """差分を解析する（適用器・行の対応が使う）。形とパスの検査は validate_patch と同じ。"""
+
+    return _parse(diff_text, None)
+
+
+def _check_added_line(line: str) -> None:
+    if _TEST_WEAKENING.search(line):
+        raise PatchRejected("test_weakening", "patch appears to weaken tests/checks")
+
+
 def validate_patch(
     diff_text: str,
     *,
@@ -222,42 +456,10 @@ def validate_patch(
 ) -> PatchSummary:
     if not diff_text.strip():
         raise PatchRejected("empty_patch", "patch is empty")
-    files: list[str] = []
-    added = removed = 0
-    in_hunk = False
-    for raw in diff_text.replace("\r\n", "\n").split("\n"):
-        m = _DIFF_GIT.match(raw)
-        if m:
-            a, b = m.group(1), m.group(2)
-            if a != b:
-                raise PatchRejected("rename_not_allowed", "file rename/move is not allowed")
-            if _is_forbidden(b):
-                raise PatchRejected("forbidden_path", f"patch modifies forbidden path: {b}")
-            files.append(b)
-            in_hunk = False
-            continue
-        if _RENAME.match(raw):
-            raise PatchRejected("rename_not_allowed", "file rename/copy is not allowed")
-        if _NEWFILE.match(raw):
-            raise PatchRejected("add_delete_not_allowed", "file add/delete is not allowed")
-        # F3: ハンクヘッダー(--- a/..., +++ b/...)のパスも検証する。
-        # diff --git 名と食い違う差分で禁止パスを狙う攻撃を防ぐ。
-        hdr = _MINUS_HDR.match(raw) or _PLUS_HDR.match(raw)
-        if hdr:
-            hpath = hdr.group(1).strip()
-            if hpath not in ("/dev/null",) and _is_forbidden(hpath):
-                raise PatchRejected("forbidden_path", f"patch modifies forbidden path: {hpath}")
-        if _HUNK.match(raw):
-            in_hunk = True
-            continue
-        if not in_hunk:
-            continue
-        if raw.startswith("+") and not raw.startswith("+++"):
-            added += 1
-            if _TEST_WEAKENING.search(raw):
-                raise PatchRejected("test_weakening", "patch appears to weaken tests/checks")
-        elif raw.startswith("-") and not raw.startswith("---"):
-            removed += 1
+    parsed = _parse(diff_text, _check_added_line)
+    files = [fp.path for fp in parsed]
+    added = sum(ln[:1] == "+" for fp in parsed for hk in fp.hunks for ln in hk.lines)
+    removed = sum(ln[:1] == "-" for fp in parsed for hk in fp.hunks for ln in hk.lines)
     if not files:
         raise PatchRejected("no_files", "patch changes no files")
     if len(files) != len(set(files)):

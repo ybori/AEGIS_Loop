@@ -205,6 +205,23 @@ export function approveError(e: unknown): PlainError {
         "この差分は承認できません。どのファイルを変えるのかが読み取れません。",
         "「diff --git a/… b/…」で始まる、git の形式の差分を入れてください。",
       );
+    case "non_canonical_path":
+      return plain(
+        "この差分は承認できません。ファイルのパスの書き方が正規の形ではありません（「./」「//」・前後の空白・制御文字など）。",
+        "git diff が出力したままの差分（a/パス b/パス）を入れてください。",
+      );
+    case "malformed_header":
+      return plain(
+        "この差分は承認できません。ファイルの見出し（diff --git・---・+++ の行）が欠けているか、同じファイルを指していません。",
+        "git diff が出力したままの差分を入れてください。",
+      );
+    case "malformed_hunk":
+      return plain(
+        "この差分は承認できません。変更のまとまり（@@ の行）の行数と、中身の行が合っていません。",
+        "git diff が出力したままの差分を入れてください。",
+      );
+    case "no_hunks":
+      return plain("この差分は承認できません。変更の中身（@@ で始まる部分）が無いファイルがあります。", "既存のファイルの中身を直す差分にしてください。");
     case "duplicate_files":
       return plain("この差分は承認できません。同じファイルが 2 回以上出てきます。", "ファイルごとに 1 つにまとめた差分にしてください。");
     case "empty_patch":
