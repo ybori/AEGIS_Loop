@@ -29,6 +29,10 @@ ADR-032 の範囲だけで動く。製品の API・CLI・画面には結線し�
   （AL-091 の記録を置き換えない。記録の名前は ``<対象>-<構成>-v2.json``）。
 - AL-095: ``--rules`` は必須（既定で v1 を使わない）。v1 は製品のパッケージから除いたので、
   ``--rules v1``（AL-091 の手順の再現）と rescore は ``scripts/al091_rules_v1.py`` の写しを使う。
+- AL-100（AL-094 I7）: 記録の規則も既定で v1 とみなさない（``record_rules``）。ラベル（``rules``）の
+  無い記録を v1 として扱うのは、AL-091 の事前登録の実行の印（``run.approval``）を持つ記録
+  （AL-091 の凍結した記録。ラベルを付ける前に作った）だけ。それ以外のラベルの無い記録・未知の
+  ラベルは止める。v1 で新しく送るのは ``run --rules v1`` を明示したときだけ。
 
 AI の出力は検証してデータとして使うだけで、コマンド・コード・要求として実行しない。
 宛先・ペイロードは固定（登録済みの入口 × カタログ、宛先はラボのループバック）。
@@ -88,6 +92,9 @@ SCORE_FORMAT: Final = "aegis-al091-score-v1"
 RESCORE_FORMAT: Final = "aegis-al093-rescore-v1"
 NOT_IN_RECORD: Final = "not_in_record"  # 再判定だけの理由: v2 で要る組が記録に無い（送り直さない）
 SELECTOR_VERSION: Final = "aegis-al091-selector-v1"
+# AL-091 の事前登録の実行が記録に書いた印（``run.approval``）。ラベルの無い記録を v1 とみなすのは
+# この印を持つ記録だけ（AL-100、I7）
+AL091_APPROVAL: Final = "dev evaluation on synthetic fixtures (AL-091 prereg); not a product run"
 
 
 @dataclass(frozen=True)
@@ -448,7 +455,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         "sender": "aegis_api.boundary_check.AppLab (netns of a --network none target)",
         "started_at": started.isoformat(),
         "finished_at": finished.isoformat(),
-        "approval": "dev evaluation on synthetic fixtures (AL-091 prereg); not a product run",
+        "approval": AL091_APPROVAL,
     }
     record["rules"] = AC.RULES_V2 if v2 else V1.RULES_V1
     if v2:
@@ -712,6 +719,30 @@ def _link_record(link: AC.HypothesisLink) -> dict[str, Any]:
     }
 
 
+def record_rules(rec: dict[str, Any]) -> str:
+    """記録の判定の規則（AL-100、I7）。ラベルの無い記録を既定で v1 とみなさない。
+
+    - ``rules`` がある: v1 か v2 のラベルだけを受ける（null・未知のラベルは止める）。
+    - ``rules`` が無い: AL-091 の事前登録の実行の印（``run.approval`` = ``AL091_APPROVAL``）を
+      持ち、v2 の実行だけが書く ``entry_ranges`` を持たない記録だけを、AL-091 の凍結した
+      v1 の記録とする。それ以外は止める。
+    """
+
+    if "rules" in rec:
+        rules = rec["rules"]
+        if rules not in (V1.RULES_V1, AC.RULES_V2):
+            raise SystemExit("record has an unknown rules label")
+        return str(rules)
+    run = rec.get("run")
+    if (
+        isinstance(run, dict)
+        and run.get("approval") == AL091_APPROVAL
+        and "entry_ranges" not in rec
+    ):
+        return str(V1.RULES_V1)
+    raise SystemExit("record has no rules label and is not an AL-091 prereg record")
+
+
 def reproduce_v1(rec: dict[str, Any]) -> dict[str, Any]:
     """AL-091 の記録 1 つを、評価用の v1 の写し（``al091_rules_v1``）で送り直さずに分類し直す。
 
@@ -721,7 +752,7 @@ def reproduce_v1(rec: dict[str, Any]) -> dict[str, Any]:
 
     if rec.get("format") != AC.RECORD_FORMAT or rec.get("target") not in TARGETS:
         raise SystemExit("not an AL-091 record")
-    if rec.get("rules", V1.RULES_V1) != V1.RULES_V1:
+    if record_rules(rec) != V1.RULES_V1:
         raise SystemExit("not a v1 record")
     hyps, entries = _registrations(rec["target"])
     links = V1.link_hypotheses(hyps, entries, _graph())
@@ -844,8 +875,8 @@ def cmd_rescore(args: argparse.Namespace) -> int:
         rec = json.loads(data)
         if not isinstance(rec, dict) or rec.get("format") != AC.RECORD_FORMAT:
             continue
-        if rec.get("rules", V1.RULES_V1) != V1.RULES_V1:
-            continue  # v2 の追加の実行は再判定の対象にしない
+        if record_rules(rec) == AC.RULES_V2:
+            continue  # v2 の追加の実行は再判定の対象にしない（ラベルの無い・未知の記録は止まる）
         docs.append({"record": p.name, **rescore_record(rec)})
         inputs[p.name] = _sha(data)
     if not docs:

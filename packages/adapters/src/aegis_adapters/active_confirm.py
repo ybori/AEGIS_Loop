@@ -109,6 +109,9 @@ MAX_TOTAL_SENDS: Final = 200
 SENDS_PER_CHECK: Final = 10
 MAX_ITERATIONS: Final = 1
 MAX_SELECTION_BYTES: Final = 64 * 1024
+# 選択の JSON の入れ子の深さ（配列・オブジェクト）の上限（AL-100、I4）。正しい選択は 3 段
+# （オブジェクト → 配列 → オブジェクト）。超えれば解析せずに too_deep で拒否する
+MAX_SELECTION_DEPTH: Final = 32
 MAX_ENTRIES: Final = 500
 MAX_HYPOTHESES: Final = 1000
 
@@ -131,7 +134,15 @@ _QUAL = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*){0,15}")
 # --- 選択の検証の理由（固定の語） ---------------------------------------------------------
 
 SELECTION_REJECT_REASONS: Final = frozenset(
-    {"too_large", "not_utf8", "not_json", "not_object", "bad_top_keys", "selections_not_list"}
+    {
+        "too_large",
+        "not_utf8",
+        "too_deep",  # AL-100（I4）: 入れ子が MAX_SELECTION_DEPTH を超える
+        "not_json",
+        "not_object",
+        "bad_top_keys",
+        "selections_not_list",
+    }
 )
 SELECTION_DROP_REASONS: Final = frozenset(
     {
@@ -335,6 +346,34 @@ def _no_constants(_name: str) -> Any:
     raise ValueError("non-finite number")
 
 
+def _json_depth_exceeds(text: str, limit: int) -> bool:
+    """文字列の外の ``[`` ・ ``{`` の入れ子が limit を超えるか（解析の前に、再帰せずに数える）。
+
+    JSON として正しいかは見ない（それは ``json.loads`` が決める）。文字列の中の括弧と、
+    エスケープした引用符は数えない。
+    """
+
+    depth = 0
+    in_str = escaped = False
+    for ch in text:
+        if in_str:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_str = False
+        elif ch == '"':
+            in_str = True
+        elif ch in "[{":
+            depth += 1
+            if depth > limit:
+                return True
+        elif ch in "]}":
+            depth -= 1
+    return False
+
+
 def validate_selection(
     raw: bytes, hypotheses: Sequence[Hypothesis], entries: Sequence[RegisteredEntry]
 ) -> SelectionResult:
@@ -351,8 +390,12 @@ def validate_selection(
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
         return reject("not_utf8")
+    if _json_depth_exceeds(text, MAX_SELECTION_DEPTH):
+        return reject("too_deep")
     try:
         doc = json.loads(text, object_pairs_hook=_no_duplicates, parse_constant=_no_constants)
+    except RecursionError:
+        return reject("too_deep")  # 上の数え方をすり抜けた場合の備え（例外を外へ出さない）
     except ValueError:
         return reject("not_json")
     if not isinstance(doc, dict):
