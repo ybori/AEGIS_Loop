@@ -1,0 +1,145 @@
+{
+ "A": {
+  "files": 605,
+  "slices": 4852,
+  "union_lines": 135727
+ },
+ "BC": {
+  "functions_covered_exactly_once": 9951,
+  "functions_in_scope": 9951,
+  "lines_covered_exactly_once": 275787,
+  "lines_in_scope": 275787,
+  "py_files_in_scope": 1267,
+  "py_files_unparsed": 38,
+  "py_files_unreadable": 0,
+  "unit_parts": 10755,
+  "units": 10753,
+  "units_by_kind": {
+   "file-unparsed": 38,
+   "function": 9549,
+   "module": 1166
+  }
+ },
+ "al062_record": {
+  "advisories": "33/40",
+  "locations": "63/79",
+  "slices": 4852,
+  "source": "docs/evidence/AL-062-cve3-evaluation.md (coverage 2,000 + 5,000)",
+  "union_lines": 135727
+ },
+ "builder_sha256": "3d646b34cbedae0e31fe48af304c7874b7fc0a5be8575822dab9b18327908db1",
+ "codemap_incomplete_targets": 4,
+ "configs": {
+  "A": {
+   "chars_presented_one_attempt_each": 6802345,
+   "code_rows_merged_by_redaction": 0,
+   "distinct_lines_shown": 135727,
+   "instructions_chars": 3412,
+   "instructions_sha256": "71e447586cbb25421635480b9dcc21d13ad039513891fae55711429702abc08c",
+   "lines_over_2000_chars": 4,
+   "prompt_chars_per_reviewer": 4917,
+   "shard_chars_max": 59641,
+   "shard_chars_min": 1272,
+   "shard_chars_total": 6109048,
+   "shard_lines_max": 1682,
+   "shards": 141,
+   "system_chars": 1505,
+   "system_sha256": "91c9ff286ef6b34ab3d3406a9a69b96d221cecbde8cf8d3713cd61985ad16719"
+  },
+  "B": {
+   "chars_presented_one_attempt_each": 24299722,
+   "code_rows_merged_by_redaction": 0,
+   "distinct_lines_shown": 275787,
+   "instructions_chars": 4394,
+   "instructions_sha256": "9d19ec4e902437cef1830910d1f049f1aa000e3e5b5d12cc34621e5cd0f6dcb8",
+   "lines_over_2000_chars": 293,
+   "prompt_chars_per_reviewer": 5899,
+   "shard_chars_max": 59719,
+   "shard_chars_min": 4731,
+   "shard_chars_total": 21898829,
+   "shard_lines_max": 1749,
+   "shards": 407,
+   "system_chars": 1505,
+   "system_sha256": "91c9ff286ef6b34ab3d3406a9a69b96d221cecbde8cf8d3713cd61985ad16719"
+  },
+  "C": {
+   "chars_presented_one_attempt_each": 25131223,
+   "code_rows_merged_by_redaction": 0,
+   "distinct_lines_shown": 275787,
+   "instructions_chars": 6437,
+   "instructions_sha256": "a435eb85718f5736b679824ba754581a7dfd43f4e42e53a3967b22d16dcfc2a7",
+   "lines_over_2000_chars": 293,
+   "prompt_chars_per_reviewer": 7942,
+   "shard_chars_max": 59719,
+   "shard_chars_min": 4731,
+   "shard_chars_total": 21898829,
+   "shard_lines_max": 1749,
+   "shards": 407,
+   "system_chars": 1505,
+   "system_sha256": "91c9ff286ef6b34ab3d3406a9a69b96d221cecbde8cf8d3713cd61985ad16719"
+  }
+ },
+ "description": "AL-090 phase 1 sanity check on cve3 (non-independent set; no AI). Config A packet builder vs the AL-062 record, and B/C size for cost estimation.",
+ "parameters": {
+  "A": {
+   "budget_lines": 2000,
+   "file_pass_lines": 5000,
+   "strategy": "coverage"
+  },
+  "context_call_depth": 1,
+  "max_hypotheses_per_shard": 200,
+  "query_max_per_shard": 20,
+  "query_max_rounds": 2,
+  "shard_max_chars": 60000,
+  "shard_max_lines": 1800
+ },
+ "range_only": {
+  "A": {
+   "advisories": {
+    "k": 33,
+    "n": 40,
+    "ratio": 0.825
+   },
+   "locations": {
+    "k": 63,
+    "n": 79,
+    "ratio": 0.797
+   },
+   "shard_chars_total": 6109048,
+   "shards": 141,
+   "union_lines": 135727
+  },
+  "B": {
+   "advisories": {
+    "k": 40,
+    "n": 40,
+    "ratio": 1.0
+   },
+   "locations": {
+    "k": 79,
+    "n": 79,
+    "ratio": 1.0
+   },
+   "shard_chars_total": 21898829,
+   "shards": 407,
+   "union_lines": 275787
+  },
+  "C": {
+   "advisories": {
+    "k": 40,
+    "n": 40,
+    "ratio": 1.0
+   },
+   "locations": {
+    "k": 79,
+    "n": 79,
+    "ratio": 1.0
+   },
+   "shard_chars_total": 21898829,
+   "shards": 407,
+   "union_lines": 275787
+  }
+ },
+ "set": "cve3",
+ "targets_file_sha256": "42b86caba3fc6ee5bf45a6d274e73ac45755dc8fb49f6be73e1083f797df3d21"
+}
