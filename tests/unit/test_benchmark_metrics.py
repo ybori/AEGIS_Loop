@@ -505,3 +505,88 @@ def test_cve4_files_are_well_formed() -> None:
         assert B.target_in_scope(t, item["path"])
     truths = B.load_truth(B.CVE4_TRUTH)
     assert {t.advisory for t in truths} == set(advisories)  # 全アドバイザリに正解がある
+
+
+# cve5（AL-096）は benchmark_oss.py にまだ配線していない（最初に使う Issue で配線する）。
+CVE5_TARGETS = B.ROOT / "config" / "benchmark" / "cve5-targets.json"
+CVE5_TRUTH = B.ROOT / "config" / "benchmark" / "ground-truth-cve5.json"
+
+
+def test_fifth_set_is_disjoint_from_all_existing_sets() -> None:
+    old = (
+        {t.url.lower() for t in B.TARGETS}
+        | _repos(B.HELDOUT_TARGETS)
+        | _repos(B.CVE_TARGETS)
+        | _repos(B.REALCODE_TRIAGE)
+        | _repos(B.CVE2_TARGETS)
+        | _repos(B.REALCODE2_TRIAGE)
+        | _repos(B.CVE3_TARGETS)
+        | _repos(B.CVE4_TARGETS)
+        | _skipped_repos(B.CVE_TARGETS)
+        | _skipped_repos(B.CVE2_TARGETS)
+        | _skipped_repos(B.CVE3_TARGETS)
+        | _skipped_repos(B.CVE4_TARGETS)
+        | {"https://github.com/ybori/aegis_loop", "https://github.com/we45/vulnerable-flask-app"}
+    )
+    assert not _repos(CVE5_TARGETS) & old
+    assert not _skipped_repos(CVE5_TARGETS) & old  # 候補の段階で除いた
+    previous = (
+        _advisories(B.CVE_TARGETS)
+        | _advisories(B.CVE2_TARGETS)
+        | _advisories(B.CVE3_TARGETS)
+        | _advisories(B.CVE4_TARGETS)
+    )
+    assert not _advisories(CVE5_TARGETS) & previous
+    raw = json.loads(CVE5_TARGETS.read_text(encoding="utf-8"))
+    assert all("2018-01-01" <= e["published"] <= "2026-11-30" for e in raw["targets"])
+
+
+def test_cve5_files_are_well_formed() -> None:
+    targets = B.load_targets(CVE5_TARGETS)
+    by_name = {t.name: t for t in targets}
+    assert len(by_name) == len(targets) and 15 <= len(targets) <= 20
+    assert len({t.url.lower() for t in targets}) == len(targets)  # 1 リポジトリ 1 対象
+    data = json.loads(CVE5_TARGETS.read_text(encoding="utf-8"))
+    assert data["osv_dump"]["sha256"] == (
+        "688ab5ad6f2237be993128d2fb984c692b45caf6b4edb1ba84323cb3d7638649"
+    )
+    raw = data["targets"]
+    advisories = {e["advisory"]: e for e in raw}
+    for e in raw:
+        assert e["license"] and e["license"] != "TODO"
+        assert 0 < e["py_lines_repo"] <= 20_000  # 規模の上限（選定の前に固定）
+        assert 0 < e["py_lines_include"] <= e["py_lines_repo"]
+        cf = e["cross_file"]
+        assert cf["x1_diff"] == (len(cf["x1_counted_files"]) >= 2)
+        assert cf["flag"] == (cf["x1_diff"] or cf["x2_flow"])
+        assert cf["reason"]
+        if cf["x2_flow"]:
+            # 入口のファイルも採点範囲に入る
+            entry = cf["entry"].split(":")[0]
+            assert cf["chain"] and any(entry.startswith(i) for i in e["include"])
+        if cf["x1_diff"]:
+            assert all(any(f.startswith(i) for i in e["include"]) for f in cf["x1_counted_files"])
+    flags = [e["cross_file"]["flag"] for e in raw]
+    # 枠（選定の前に固定）: ファイルをまたぐ 12 ＋ またがない 6
+    assert sum(flags) == 12 and len(flags) - sum(flags) == 6
+    for t in targets:
+        assert t.include and len(t.commit) == 40 and len(t.fix_commit) == 40
+        assert t.commit != t.fix_commit
+    skipped = {e["advisory"] for e in data["skipped_candidates"]}
+    assert not skipped & set(advisories)
+    truth = json.loads(CVE5_TRUTH.read_text(encoding="utf-8"))
+    for item in truth["items"]:
+        t = by_name[item["target"]]
+        assert item["commit"] == t.commit
+        assert advisories[item["advisory"]]["name"] == t.name
+        assert advisories[item["advisory"]]["class"] == item["class"]
+        assert isinstance(item["detectable"], bool) and item["line"] > 0 and item["note"]
+        assert B.target_in_scope(t, item["path"])
+    truths = B.load_truth(CVE5_TRUTH)
+    assert {t.advisory for t in truths} == set(advisories)  # 全アドバイザリに正解がある
+    for e in raw:
+        if e["cross_file"]["x2_flow"]:
+            # X2: 入口と別のファイルにある正解が少なくとも 1 つある
+            entry = e["cross_file"]["entry"].split(":")[0]
+            labelled = {t.path for t in truths if t.advisory == e["advisory"]}
+            assert labelled - {entry}

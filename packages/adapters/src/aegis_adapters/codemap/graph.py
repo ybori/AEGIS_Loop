@@ -167,6 +167,12 @@ class CodeGraph:
             self.in_edges.setdefault(c.callee, []).append(c)
         for lst in self.in_edges.values():
             lst.sort(key=lambda c: (c.caller, c.line))
+        # (呼び出し元, 行, 呼び出し先) → 辺（同じ組が複数あれば、上の順で最初のもの）。
+        # flows_to が流れ 1 本ごとに辺の一覧を線形に探すと、同じ呼び出しを n 回並べた関数で
+        # 約 n²/2 回の比較になる（AL-094 F6）。辞書を引くだけにして線形にする（AL-100）
+        self.edge_at: dict[tuple[int, int, int], Call] = {}
+        for c in sorted(cm.calls, key=lambda c: (c.caller, c.line, c.callee)):
+            self.edge_at.setdefault((c.caller, c.line, c.callee), c)
         self.sinks_by_fid: dict[int, list[tuple[int, Sink]]] = {}
         for i, s in enumerate(cm.sinks):
             if s.fid is not None:
@@ -483,11 +489,8 @@ class CodeGraph:
                     )
                 else:
                     callee = fl.target
-                    edge = next(
-                        c
-                        for c in self.out_edges.get(fid, [])
-                        if (c.line, c.callee) == (fl.line, callee)
-                    )
+                    # parse_codemap は流れの call に対応する辺を必ず確かめる（無ければ KeyError）
+                    edge = self.edge_at[(fid, fl.line, callee)]
                     if self.functions[callee].decorated:
                         search.touch(("dec", fid, fl.line, callee), VIA_DECORATOR)
                     nstate = (callee, "param", fl.arg if fl.arg is not None else 0)

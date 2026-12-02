@@ -29,6 +29,15 @@ REASON_CONTROL_FILE = "control_file"
 # AL-092: Trivy が読まない名前の依存定義（requirements-dev.txt 等）／読む名前なのに Results に出ない
 REASON_UNSUPPORTED_NAME = "unsupported_name"
 REASON_NOT_PARSED = "not_parsed"
+# AL-099（AL-094 F3・F4・I5・I6）
+# Gitleaks: 読み込みの区切りが行の途中に来る（区切りをまたぐ秘密値を検出しない）
+REASON_LONG_LINE = "long_line"
+# Gitleaks: UTF-16・UTF-32 のテキスト（ASCII の規則が当たらない）
+REASON_WIDE_ENCODING = "wide_encoding"
+# Trivy: requirements の -r・-c（--requirement・--constraint）の先を読まない
+REASON_INCLUDE_NOT_FOLLOWED = "include_not_followed"
+# Semgrep: Python のコードだが Python の対象と見なされない名前（.pyw・.py3・.PY・シバンのみ等）
+REASON_NONSTANDARD_PYTHON_NAME = "nonstandard_python_name"
 REASONS: tuple[str, ...] = (
     REASON_DEFAULT_IGNORE,
     REASON_TOO_LARGE,
@@ -38,6 +47,10 @@ REASONS: tuple[str, ...] = (
     REASON_CONTROL_FILE,
     REASON_UNSUPPORTED_NAME,
     REASON_NOT_PARSED,
+    REASON_LONG_LINE,
+    REASON_WIDE_ENCODING,
+    REASON_INCLUDE_NOT_FOLLOWED,
+    REASON_NONSTANDARD_PYTHON_NAME,
 )
 
 # Semgrep 1.187.0（固定イメージ）が既定で検査しないディレクトリ名（どの深さでも。

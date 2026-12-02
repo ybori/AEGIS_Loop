@@ -178,10 +178,14 @@ def test_real_gitleaks_skips_match_the_recorded_table(tmp_path: Path) -> None:
     assert r.status is ScannerRunStatus.PARTIAL
     assert _found(r) == {*scanned, "notes.lzx"}
     n_bin = len(BINARY_HEADS) + late_skipped
-    assert r.coverage_gaps == (("archive", len(ARCHIVE_NAMES)), ("binary", n_bin))
+    assert r.coverage_gaps == (
+        ("archive", len(ARCHIVE_NAMES)),
+        ("binary", n_bin),
+        ("long_line", 4),
+    )
     assert r.notes == (
-        f"{len(ARCHIVE_NAMES) + n_bin} target files were not scanned by gitleaks "
-        f"(archive={len(ARCHIVE_NAMES)}, binary={n_bin})",
+        f"{len(ARCHIVE_NAMES) + n_bin + 4} target files were not scanned by gitleaks "
+        f"(archive={len(ARCHIVE_NAMES)}, binary={n_bin}, long_line=4)",
     )
 
 

@@ -9,6 +9,9 @@
 - 全ファイルの検証が終わってから書き込む（途中失敗で半端な状態を残さない）。
 - 対象ファイルは改行を変換せずに読み書きし、ハンクの外のバイト列（CRLF を含む）を変えない。
   単独の CR を含むファイルは当てずに拒否する（AL-084 / AL-082 F1）。
+- 符号化の宣言（PEP 263）が utf-8 以外の Python のファイルには当てない。差分の前後で 1・2 行目の
+  宣言の状態が変わるなら当てない（AL-098 / AL-094 F1。検証器は差分から見える行だけで判定するので、
+  ファイル全体でやり直す）。
 """
 
 from __future__ import annotations
@@ -18,6 +21,14 @@ import re
 from pathlib import Path
 
 from .patching import Hunk, canonical_patch_path, parse_patch, validate_patch
+from .source_encoding import (
+    DECLARATION_LINES,
+    NON_UTF8_ENCODING,
+    DeclarationState,
+    declaration_state,
+    declares_utf8,
+    is_python_source,
+)
 
 
 class ApplyError(Exception):
@@ -52,6 +63,12 @@ def split_file_lines(text: str) -> list[tuple[str, str]]:
     if parts[-1]:
         out.append((parts[-1], ""))
     return out
+
+
+def _declarations(lines: list[tuple[str, str]]) -> DeclarationState:
+    head: list[str | None] = [c for c, _ in lines[:DECLARATION_LINES]]
+    head += [None] * (DECLARATION_LINES - len(head))
+    return declaration_state(head[0], head[1])
 
 
 def _apply_file(text: str, hunks: list[Hunk], path: str) -> str:
@@ -106,6 +123,11 @@ def _apply_file(text: str, hunks: list[Hunk], path: str) -> str:
             out[-1] = (out[-1][0], "")
         cursor = pos
     out.extend(lines[cursor:])
+    # AL-098: 1・2 行目の宣言の状態（宣言の形の行・効いている宣言・BOM）を変える差分は当てない
+    if _declarations(lines) != _declarations(out):
+        raise ApplyError(
+            "encoding_declaration", f"{path}: patch changes the encoding declaration (PEP 263)"
+        )
     return "".join(c + t for c, t in out)
 
 
@@ -133,9 +155,15 @@ def apply_patch(root: Path, diff_text: str) -> list[str]:
             raise ApplyError("symlink_target", f"{rel}: path goes through a symlink")
         if not resolved.is_file():
             raise ApplyError("missing_file", f"{rel}: file does not exist in snapshot")
+        data = resolved.read_bytes()
+        if is_python_source(rel, data) and not declares_utf8(data):
+            # AL-098: Python は宣言に従って復号するが、行の対応は UTF-8 の行で数える（食い違う）
+            raise ApplyError(
+                NON_UTF8_ENCODING, f"{rel}: declares a source encoding other than UTF-8"
+            )
         try:
             # 改行を変換しない（AL-084 / AL-082 F1: read_text は `\r\n`・`\r` を `\n` にしていた）
-            text = resolved.read_bytes().decode("utf-8")
+            text = data.decode("utf-8")
         except UnicodeDecodeError as e:
             raise ApplyError("binary_file", f"{rel}: not a UTF-8 text file") from e
         staged[resolved] = _apply_file(text, list(fp.hunks), rel)
@@ -150,6 +178,8 @@ class LineMap:
     行は差分の解析器（`parse_patch`）と適用器（`split_file_lines`）と同じ定義（AL-084）。
     ハンクの行に改行と見なされうる文字は無く、適用器は単独の CR を含むファイルを拒否するので、
     当てたファイルでは Python の行番号（`\n`・`\r\n`・`\r` で区切る）と一致する。
+    適用器は utf-8 以外の宣言（PEP 263）を持つ Python のファイルに当てず、宣言を変える差分も
+    当てないので、Python が宣言に従って復号しても行は変わらない（AL-098）。
     """
 
     def __init__(self, hunks: list[Hunk]) -> None:

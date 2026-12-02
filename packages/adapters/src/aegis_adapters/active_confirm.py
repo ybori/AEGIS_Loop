@@ -8,27 +8,27 @@ ADR-032 の案 C（AI は id の組だけを選ぶ）と、判定に使う送信
   人が事前に登録した入口の id だけで、自由文・URL・パス・ペイロード・ヘッダー・方法・ポートを
   書く欄は無い。不正な項目は捨てて理由別に数える（``validate_selection``）。ファイル全体が
   JSON オブジェクト 1 つでなければ選択は 0 件。
-- **送る集合は決定的**（``link_hypotheses`` → ``build_plan``）: 仮説ごとに、クラスに対応する
-  カタログの項目 × その仮説に結び付く登録済みの入口（ADR-031 の地図で、入口に登録した関数から
-  仮説の行を含む関数へ経路がある）を、入口の id の順に 1 仮説あたり 10 件まで。AI の選択は
+- **送る集合は決定的**（``link_hypotheses_by_branch`` → ``build_plan``）: 仮説ごとに、クラスに
+  対応するカタログの項目 × その仮説に結び付く登録済みの入口（仮説の行が、その入口の処理する範囲 =
+  振り分けの分岐に入る）を、入口の id の順に 1 仮説あたり 10 件まで。AI の選択は
   この集合の中の順序（先に送る組）だけを決め、集合の外の組は送らない。
 - **送信は固定の実行器だけ**（``execute_plan``）: 既存の ``run_active_campaign`` を、反復 1 回・
   送信の上限 200・束 10 件で使う（境界は束の前ごと、停止条件は送信ごと。ADR-024 の追記のまま）。
   要求は ``ProbeSpec(登録済みの入口の path, param, カタログの id)`` だけで、ペイロード・判定は
   ``active_tester`` の固定の値。宛先はラボが組み立てる。
-- **分類はホスト側の固定の関数**（``classify``）: confirmed / refuted / unknown（理由つき）。
-  refuted は安全の証明ではなく、仮説の状態・重大度・修正の判定を変えない。unknown は合格・反証・
-  誤検出のどれにもしない。
+- **分類はホスト側の固定の関数**（``classify_by_branch``）: confirmed / refuted / unknown
+  （理由つき）。refuted は安全の証明ではなく、仮説の状態・重大度・修正の判定を変えない。unknown は
+  合格・反証・誤検出のどれにもしない。
 
-**判定の規則の版**（ADR-032 の追記 AL-093）:
+**判定の規則**: 本モジュールが持つのは v2（``RULES_V2``、ADR-032 の追記 AL-093）だけ。仮説は、
+その行が入口の処理する範囲（``active_ranges`` が構文木から決める、振り分けの分岐）に入るときだけ
+結び付く。範囲を決められなければ結び付けず（関数の単位へ戻さない）``link_incomplete``。結び付く
+入口が上限で切られた仮説は refuted にせず ``entries_truncated``。
 
-- v1（``RULES_V1``、AL-091 の事前登録で凍結）: ``link_hypotheses`` と ``classify``。結び付けは
-  入口に登録した関数の単位。AL-091 の記録を再現するためだけに残す。
-- v2（``RULES_V2``、AL-093 で採用。新しい判定はこちら）: ``link_hypotheses_by_branch`` と
-  ``classify_by_branch``。仮説は、その行が入口の処理する範囲（``active_ranges`` が構文木から決める、
-  振り分けの分岐）に入るときだけ結び付く。範囲を決められなければ結び付けず（関数の単位へ戻さない）
-  ``link_incomplete``。結び付く入口が上限で切られた仮説は refuted にせず ``entries_truncated``。
-  どちらも unknown に寄せる側の変更。
+v1（AL-091 の事前登録で凍結した、入口に登録した関数の単位の結び付けと、上限で切った入口でも
+refuted にする分類）は偽の confirmed と誤った refuted を出すので、AL-095 で本モジュールから除いた。
+AL-091 の記録の再現に要る v1 の写しは評価用の ``scripts/al091_rules_v1.py`` にだけあり、製品の
+パッケージからは呼べない（tests/unit/test_al095_retire_v1.py で固定する）。
 
 本モジュールはプロセス起動・ネットワーク・動的評価・モデル（AI）の呼び出しを一切使わない
 （tests/unit/test_active_confirm_safety.py の静的検査で確かめる）。送信の後に AI を呼ぶ口は無い
@@ -44,7 +44,7 @@ import json
 import re
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Final
@@ -109,6 +109,9 @@ MAX_TOTAL_SENDS: Final = 200
 SENDS_PER_CHECK: Final = 10
 MAX_ITERATIONS: Final = 1
 MAX_SELECTION_BYTES: Final = 64 * 1024
+# 選択の JSON の入れ子の深さ（配列・オブジェクト）の上限（AL-100、I4）。正しい選択は 3 段
+# （オブジェクト → 配列 → オブジェクト）。超えれば解析せずに too_deep で拒否する
+MAX_SELECTION_DEPTH: Final = 32
 MAX_ENTRIES: Final = 500
 MAX_HYPOTHESES: Final = 1000
 
@@ -131,7 +134,15 @@ _QUAL = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*){0,15}")
 # --- 選択の検証の理由（固定の語） ---------------------------------------------------------
 
 SELECTION_REJECT_REASONS: Final = frozenset(
-    {"too_large", "not_utf8", "not_json", "not_object", "bad_top_keys", "selections_not_list"}
+    {
+        "too_large",
+        "not_utf8",
+        "too_deep",  # AL-100（I4）: 入れ子が MAX_SELECTION_DEPTH を超える
+        "not_json",
+        "not_object",
+        "bad_top_keys",
+        "selections_not_list",
+    }
 )
 SELECTION_DROP_REASONS: Final = frozenset(
     {
@@ -150,7 +161,6 @@ SELECTION_DROP_REASONS: Final = frozenset(
 
 # --- 結び付けと分類（ADR-032 §4） --------------------------------------------------------
 
-RULES_V1: Final = "aegis-confirm-rules-v1"  # AL-091（関数の単位の結び付け。凍結）
 RULES_V2: Final = "aegis-confirm-rules-v2"  # AL-093（分岐の単位の結び付け・上限で切れば unknown）
 
 LINKED: Final = "linked"
@@ -336,6 +346,34 @@ def _no_constants(_name: str) -> Any:
     raise ValueError("non-finite number")
 
 
+def _json_depth_exceeds(text: str, limit: int) -> bool:
+    """文字列の外の ``[`` ・ ``{`` の入れ子が limit を超えるか（解析の前に、再帰せずに数える）。
+
+    JSON として正しいかは見ない（それは ``json.loads`` が決める）。文字列の中の括弧と、
+    エスケープした引用符は数えない。
+    """
+
+    depth = 0
+    in_str = escaped = False
+    for ch in text:
+        if in_str:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_str = False
+        elif ch == '"':
+            in_str = True
+        elif ch in "[{":
+            depth += 1
+            if depth > limit:
+                return True
+        elif ch in "]}":
+            depth -= 1
+    return False
+
+
 def validate_selection(
     raw: bytes, hypotheses: Sequence[Hypothesis], entries: Sequence[RegisteredEntry]
 ) -> SelectionResult:
@@ -352,8 +390,12 @@ def validate_selection(
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
         return reject("not_utf8")
+    if _json_depth_exceeds(text, MAX_SELECTION_DEPTH):
+        return reject("too_deep")
     try:
         doc = json.loads(text, object_pairs_hook=_no_duplicates, parse_constant=_no_constants)
+    except RecursionError:
+        return reject("too_deep")  # 上の数え方をすり抜けた場合の備え（例外を外へ出さない）
     except ValueError:
         return reject("not_json")
     if not isinstance(doc, dict):
@@ -416,7 +458,7 @@ def validate_selection(
 class HypothesisLink:
     """仮説ごとの結び付け。planned は送る入口（linked の先頭から上限まで、id の順）。
 
-    partial（v2 だけ）: 範囲を決められなかった別の入口が、地図の上では仮説の関数へ届き得る。
+    partial: 範囲を決められなかった別の入口が、地図の上では仮説の関数へ届き得る。
     結び付いた入口での成立は confirmed にできるが、「結び付く入口すべてに送った」とは言えないので
     refuted にしない。
     """
@@ -458,6 +500,10 @@ def _reach(graph: CodeGraph, src: int, dst: int) -> str:
     見つかれば LINKED。見つからず、探索が欠け（解決できない呼び出し・欠け・振る舞いを変え得る
     デコレーター・深さの上限・地図の打ち切り）に触れていなければ NO_LINKED_ENTRY、触れていれば
     LINK_INCOMPLETE（「経路なし」を欠けのある探索から言わない）。
+
+    これは関数の単位の到達で、**結び付けではない**。``link_hypotheses_by_branch`` が、分岐の単位で
+    届く入口の上界（ここで届かなければ届かない）と、範囲を決められない入口が届き得るか（partial）を
+    決めるためだけに使う。ここで届くことを理由に仮説を入口に結び付けることはしない（AL-093・AL-095）。
     """
 
     if src == dst:
@@ -485,43 +531,6 @@ def _reach(graph: CodeGraph, src: int, dst: int) -> str:
     ):
         incomplete = True
     return LINK_INCOMPLETE if incomplete else NO_LINKED_ENTRY
-
-
-def link_hypotheses(
-    hypotheses: Sequence[Hypothesis], entries: Sequence[RegisteredEntry], graph: CodeGraph
-) -> dict[str, HypothesisLink]:
-    """仮説ごとに、対応するカタログの項目と、結び付く登録済みの入口を決める（決定的）。"""
-
-    entry_fids = {e.id: _entry_fid(graph, e.function) for e in entries if e.function is not None}
-    ordered = sorted(entries, key=lambda e: e.id)
-    out: dict[str, HypothesisLink] = {}
-    for h in sorted(hypotheses, key=lambda h: h.id):
-        fid = _innermost(graph, h.file, h.line)
-        probe = CLASS_TO_PROBE.get(h.cls)
-        if probe is None:
-            out[h.id] = HypothesisLink(h.id, None, NOT_IN_CATALOG, (), ())
-            continue
-        linked: list[str] = []
-        incomplete = False
-        for e in ordered:
-            efid = entry_fids.get(e.id)
-            if efid is None:
-                continue  # 関数を登録していない入口は結び付けられない
-            if fid is None:
-                incomplete = incomplete or graph.map_incomplete
-                continue
-            status = _reach(graph, efid, fid)
-            if status == LINKED:
-                linked.append(e.id)
-            elif status == LINK_INCOMPLETE:
-                incomplete = True
-        if linked:
-            planned = tuple(linked[:MAX_ENTRIES_PER_HYPOTHESIS])
-            out[h.id] = HypothesisLink(h.id, probe, LINKED, tuple(linked), planned)
-        else:
-            status = LINK_INCOMPLETE if incomplete else NO_LINKED_ENTRY
-            out[h.id] = HypothesisLink(h.id, probe, status, (), ())
-    return out
 
 
 def link_hypotheses_by_branch(
@@ -807,18 +816,25 @@ def _stop_reason(ex: Execution) -> str:
     return "stopped"
 
 
-def classify(
+def classify_by_branch(
     hypotheses: Sequence[Hypothesis],
     links: Mapping[str, HypothesisLink],
     plan: SendPlan,
     execution: Execution,
 ) -> dict[str, Outcome]:
-    """仮説ごとに confirmed / refuted / unknown（理由つき）を決める。AI は判定に関わらない。
+    """規則 v2（ADR-032 の追記 AL-093）の分類。``link_hypotheses_by_branch`` の結び付けと組で使う。
 
-    - confirmed: 結び付いた入口への送信のどれかで判定が成立し、その束の前の境界が VERIFIED。
-    - refuted: 結び付いた入口すべて（上限まで）に送り、すべて届き、成立なし。かつ実行全体で
-      停止・境界の喪失（実行後の測定を含む）・ラボの約束違反が無い。**安全の証明ではない。**
-    - unknown: それ以外。理由は固定の語。
+    仮説ごとに confirmed / refuted / unknown（理由つき）を決める。AI は判定に関わらない。
+
+    - confirmed: 結び付いた入口（送った入口）への送信のどれかで判定が成立し、その束の前の境界が
+      VERIFIED。
+    - refuted: 結び付く入口**すべて**に送り（上限で切っていない）、すべて届き、成立なし。範囲を
+      決められない別の入口が届き得ない（``partial`` でない）。かつ実行全体で停止・境界の喪失
+      （実行後の測定を含む）・ラボの約束違反が無い。**安全の証明ではない。**
+    - unknown: それ以外。理由は固定の語。上限で切った仮説は ``entries_truncated``、``partial`` は
+      ``link_incomplete``。結び付けが ``link_incomplete`` の仮説は、別の入口で同じ項目が成立しても
+      ``hit_unlinked`` にせず ``link_incomplete``（範囲を決められないので「結び付かない」と
+      言えない）。
     """
 
     planned_keys = {(p.entry, p.probe) for p in plan.pairs}
@@ -831,6 +847,8 @@ def classify(
         link = links[h.id]
 
         def unknown(reason: str, link: HypothesisLink = link) -> Outcome:
+            if link.status == LINK_INCOMPLETE:
+                reason = LINK_INCOMPLETE  # 範囲を決められない: hit_unlinked 等にしない
             return Outcome(link.hypothesis, UNKNOWN, reason, link.planned, link.truncated, (), None)
 
         if link.status == NOT_IN_CATALOG or link.probe is None:
@@ -877,38 +895,14 @@ def classify(
             out[h.id] = unknown(_stop_reason(execution))
         elif boundary_lost:
             out[h.id] = unknown("boundary_not_verified")
+        elif link.truncated:
+            # 規則 2: 上限で切った入口には送っていない。成立なしでも refuted にしない
+            out[h.id] = unknown(ENTRIES_TRUNCATED)
+        elif link.partial:
+            # 範囲を決められない別の入口が届き得る: 結び付く入口すべてに送ったとは言えない
+            out[h.id] = unknown(LINK_INCOMPLETE)
         else:
             out[h.id] = Outcome(h.id, REFUTED, None, link.planned, link.truncated, (), None)
-    return out
-
-
-def classify_by_branch(
-    hypotheses: Sequence[Hypothesis],
-    links: Mapping[str, HypothesisLink],
-    plan: SendPlan,
-    execution: Execution,
-) -> dict[str, Outcome]:
-    """規則 v2（AL-093）の分類。``link_hypotheses_by_branch`` の結び付けと組で使う。
-
-    ``classify``（v1）の条件に、次を足す（どれも unknown に寄せる側。confirmed の条件は同じ）:
-    - 結び付く入口が上限（V6）で切られた仮説は refuted にしない → unknown（``entries_truncated``）。
-    - ``partial`` の仮説（範囲を決められない別の入口が届き得る）は refuted にしない →
-      unknown（``link_incomplete``）。
-    - 結び付けが ``link_incomplete`` の仮説は、別の入口で同じ項目が成立しても ``hit_unlinked`` に
-      せず ``link_incomplete``（範囲を決められないので「結び付かない」とは言えない）。
-    """
-
-    base = classify(hypotheses, links, plan, execution)
-    out: dict[str, Outcome] = {}
-    for hid, o in base.items():
-        link = links[hid]
-        if o.outcome == UNKNOWN and link.status == LINK_INCOMPLETE:
-            o = replace(o, reason=LINK_INCOMPLETE)
-        elif o.outcome == REFUTED and link.truncated:
-            o = replace(o, outcome=UNKNOWN, reason=ENTRIES_TRUNCATED)
-        elif o.outcome == REFUTED and link.partial:
-            o = replace(o, outcome=UNKNOWN, reason=LINK_INCOMPLETE)
-        out[hid] = o
     return out
 
 
