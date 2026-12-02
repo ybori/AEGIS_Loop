@@ -1,11 +1,11 @@
 # P0 人間レビューの手引き（2026-12-01 作成、2026-12-02 更新）
 
-AGENTS.md の Definition of Done は「P0 に未解決項目があれば後続機能を有効化しない」。現在 P0 は 26 件（当初の 17 件＋2026-12-01〜02 に追加した 9 件）。
-AL-076（独立再レビュー）以外の 25 件は REVIEW（実装・テスト済み、人間レビュー待ち）で、DONE は 0 件。本書は人間レビュアーが 1 件ずつ DONE を判断するための手順。
+AGENTS.md の Definition of Done は「P0 に未解決項目があれば後続機能を有効化しない」。現在 P0 は 27 件（当初の 17 件＋2026-12-01〜02 に追加した 10 件）。
+27 件すべて REVIEW（実装・テスト済み、または記録済みで人間レビュー待ち）で、DONE は 0 件。本書は人間レビュアーが 1 件ずつ DONE を判断するための手順。
 **本書はレビューの代わりではない**。issues.csv の status は人間が判断して更新する（エージェントは更新しない）。
 
 ## 1. 進め方
-1. 新規環境で `uv sync --frozen` → `scripts/check-python.sh` が通ることを確認する（直近の記録: [fresh-env-repro-2026-12-01](../evidence/fresh-env-repro-2026-12-01.md)。2026-12-02 の AL-072〜075 統合後は 2770 passed / 16 skipped、safety SKIP なし: [統合の記録](../evidence/integration-al-072-075.md)）。
+1. 新規環境で `uv sync --frozen` → `scripts/check-python.sh` が通ることを確認する（直近の記録: [fresh-env-repro-2026-12-01](../evidence/fresh-env-repro-2026-12-01.md)。2026-12-02 の AL-072〜075 統合後は 2770 passed / 16 skipped、safety SKIP なし: [統合の記録](../evidence/integration-al-072-075.md)。AL-076〜081 統合後の結果は main への PR に記録）。
 2. 下表の順に、Issue の受入基準・証跡・テストを読み、「確認すること」を満たすか判断する。
 3. 満たせば `docs/issues/AL-xxx.md` の受入基準にチェックを入れ、`docs/issues/issues.csv` の status を `DONE` にする。
    満たさなければ指摘を Issue に追記し REVIEW のまま残す。
@@ -43,14 +43,15 @@ AL-076（独立再レビュー）以外の 25 件は REVIEW（実装・テスト
 | AL-058 能動検査の強化 | 宛先固定・停止判定・排他・ホスト到達 | ラボへの結び付け、束ごとの停止（AL-069 で送信ごと）、リース、IP での境界測定 | [AL-058](../evidence/AL-058-active-hardening.md), [AL-069](../evidence/AL-069-stop-granularity.md) | tests/unit/test_active_lab_binding.py, test_active_lease.py, test_active_stop_granularity.py | ADR-024 |
 | AL-066 時間切れのコンテナ停止 | 時間切れ・例外でコンテナが残らない | 名前付きコンテナ、kill → rm → 確認 | [AL-066](../evidence/AL-066-container-timeout-kill.md) | tests/unit/test_container_timeout_kill.py, tests/integration/test_container_timeout_kill_docker.py | — |
 | AL-072 テスト結果の偽装対策 | 再現テストだけの verified を unknown に | 判定表の変更 1 行、禁止語の追加と誤拒否の測定、`test_basis` の表示。ホスト判定（AL-073）との関係 | [AL-072](../evidence/AL-072-repro-forgery.md), [AL-073](../evidence/AL-073-host-judged-repro.md) | tests/unit/test_repro_only_in_process.py, test_patching_introspection.py, test_host_repro_*.py | ADR-026（採用） |
-| AL-076 独立再レビュー（AL-052〜075） | 重大な未解決なし | 作業中（結果は [AL-076](../evidence/AL-076-independent-rereview.md) に記録予定） | — | — | — |
+| AL-076 独立再レビュー（AL-052〜075） | 重大な未解決なし | 重大なバイパスなし。M1・M2・L1〜L5 が AL-079・AL-080 で対応済みか | [AL-076](../evidence/AL-076-independent-rereview.md) | — | — |
+| AL-079 差分の検証と適用の一致 | M1・M2 の再現を拒否、件数の違う候補を verified にしない | 検証器と適用器の共通の解析、正規化で変わるパスの拒否、ハンクの行数の厳密な照合、固定テストの件数一致。ADR-029（フィクスチャの `@@` の数字の修正、試験の主張は不変） | [AL-079](../evidence/AL-079-patch-consistency.md) | tests/unit/test_patch_consistency.py, test_patch_consistency_property.py, tests/security/test_fixed_test_counts.py | ADR-029（採用） |
 
 ## 3. レビュー前に確認すること（2026-12-02 時点）
 1. **独立レビュー**: AL-030（〜11-30）、AL-054（AL-034〜051、9cba4bd）は実施済みで、AL-054 の指摘は AL-056〜060・063・068 で修正済み。
-   それらの修正を含む AL-052〜075 の独立再レビューは **AL-076 で実施中**。AL-030・AL-054 を DONE にする前に AL-076 の結果を確認する。
+   それらの修正を含む AL-052〜075 は **AL-076 で独立に再レビュー済み**（重大なバイパスなし、指摘は AL-079・AL-080 で修正）。AL-079・080 の修正そのものの独立レビューは未実施。
 2. **脅威モデル**: v2 を 2026-12-02 に採用（ADR-024 との矛盾を解消）。§8.1 に G1〜G13 の対応状況。AL-003・AL-053 のレビューで確認する。
 3. **能動検査は API・CLI から呼べない**（ライブラリとテストのみ）。配線する前に AL-076 の結果と AL-058/068/069 の既知の制限を確認する。
 4. ~~AL-027 の「復元と削除テスト合格」が未達~~ → **AL-070 で解消**（ADR-025 採用、受入テスト T20-B01〜B16 合格）。
 5. ~~ダイジェスト固定でないイメージ~~ → **AL-052・AL-074 で解消**（全 `docker run` に `--pull never`）。
 6. **テスト結果の偽装**: 同じプロセス内の偽装は原理的に防げない（AL-057・AL-071）。再現テストだけの verified は unknown（AL-072、ADR-026 Q2 は 2026-12-02 に確定）。外部の指摘はホスト判定の再現テスト（AL-073）でのみ verified になる。
-7. **提案のまま残る ADR が 15 件**（ADR-007〜010, 013〜023）。P0 に関係するのは ADR-007〜010, 013, 015, 016, 020, 022。採用済み: ADR-011, 012, 024〜028。
+7. **提案のまま残る ADR が 15 件**（ADR-007〜010, 013〜023）。P0 に関係するのは ADR-007〜010, 013, 015, 016, 020, 022。採用済み: ADR-011, 012, 024〜029。
