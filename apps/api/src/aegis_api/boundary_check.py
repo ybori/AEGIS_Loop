@@ -25,7 +25,7 @@ import re
 import secrets
 import subprocess
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -498,13 +498,18 @@ class AppLab:
     def boundary_status(self) -> BoundaryStatus:
         return self.boundary_report().status()
 
-    def run_probes(self, specs: Sequence[ProbeSpec]) -> ActiveRunResult:
-        """この対象の netns に参加した使い捨てコンテナから、この対象へだけ送る。"""
+    def run_probes(
+        self, specs: Sequence[ProbeSpec], *, may_send: Callable[[ProbeSpec], bool]
+    ) -> ActiveRunResult:
+        """この対象の netns に参加した使い捨てコンテナから、この対象へだけ送る。
+
+        コンテナは束ごとに 1 つ。各送信の直前に may_send を問い、偽なら残りを送らない（AL-069）。
+        """
 
         from .active_netns import run_active_probes_in_netns  # 循環 import を避ける
 
         return run_active_probes_in_netns(
-            self.target_name, self.port, specs, binary=self.runner.binary
+            self.target_name, self.port, specs, binary=self.runner.binary, may_send=may_send
         )
 
 

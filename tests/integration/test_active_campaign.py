@@ -106,9 +106,12 @@ def test_campaign_stops_immediately_when_boundary_lost_midway() -> None:
         )
     # AL-058: 境界は送信の束の前ごとに測る。3 回目の測定（3 束目の前）で停止し、反復の途中でも
     # 残りは送らない（以前は反復の前にだけ測り、1 反復 = 全 spec を送り切っていた）。
+    # AL-069: sent・requests_sent は許可した（実際に送った）数。
+    # 代役ラボは ssrf を送らない（おとり無し）。
     assert tlab.boundary_calls == 3
-    assert len(tlab.sent) == 2 * DEFAULT_SENDS_PER_CHECK
-    assert res.requests_sent == 2 * DEFAULT_SENDS_PER_CHECK
+    sendable = [s for s in specs[: 2 * DEFAULT_SENDS_PER_CHECK] if s.cls != "ssrf"]
+    assert tlab.sent == sendable
+    assert res.requests_sent == len(sendable)
     assert res.iterations == 0
     assert Reason.BOUNDARY_NOT_VERIFIED in res.stop_reasons
 
@@ -183,8 +186,8 @@ def test_campaign_rejects_lab_without_reach_info() -> None:
     specs = [ProbeSpec("/xss_vuln", "q", "reflected-xss")]
 
     class ListOnlyLab(InProcessTestLab):
-        def run_probes(self, specs):  # type: ignore[no-untyped-def,override]
-            self.sent.extend(specs)
+        def run_probes(self, specs, *, may_send):  # type: ignore[no-untyped-def,override]
+            self.sent.extend(s for s in specs if may_send(s))
             return run_active_tester(self.base_url, specs)
 
     with VulnLab() as lab:
@@ -205,3 +208,32 @@ def test_campaign_result_default_is_not_all_reached() -> None:
     from aegis_adapters.active_campaign import CampaignResult
 
     assert not CampaignResult().all_sends_reached
+
+
+# --- AL-069: 軽い停止条件は送信ごと（実際の検査器と合成アプリで） --------------------------------
+
+
+@pytest.mark.parametrize("k", [1, 4, 13])
+def test_campaign_cancel_after_k_real_sends_stops_before_next_send(k: int) -> None:
+    clock = (NOW + timedelta(seconds=i) for i in itertools.count()).__next__
+    specs = [s for s in _specs() if s.cls != "ssrf"]  # 代役ラボは ssrf を送らない（おとり無し）
+    assert len(specs) > 2 * DEFAULT_SENDS_PER_CHECK
+    with VulnLab() as app:
+        tlab = InProcessTestLab(app.base_url, lambda: BoundaryStatus.VERIFIED)
+        res = run_active_campaign(
+            lab=tlab,
+            specs=specs,
+            limits=CampaignLimits(max_iterations=100, max_total_requests=10_000),
+            unattended_enabled=True,
+            make_ctx=_make_ctx,
+            clock=clock,
+            cancel=lambda: len(tlab.sent) >= k,
+        )
+    # k 本送った後の次の送信の前に止まる（束の残りは送らない）。届いた送信だけが記録される。
+    assert tlab.sent == specs[:k]
+    assert res.requests_sent == k == res.sends_reached and res.sends_unreached == 0
+    assert res.stop_reasons == (Reason.CANCEL_REQUESTED,)
+    assert {(f.path, f.param, f.cls) for f in res.findings} <= {
+        (s.path, s.param, s.cls) for s in specs[:k]
+    }
+    assert tlab.boundary_calls == 1 + (k - 1) // DEFAULT_SENDS_PER_CHECK

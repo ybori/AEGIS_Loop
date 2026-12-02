@@ -289,7 +289,8 @@ def test_netns_tester_normal_argv_only_gains_name(tmp_path: Path) -> None:
         active_netns.TESTER_IMAGE,
         "python",
         "-B",
-        "-",
+        "-c",
+        active_netns._BOOT,  # AL-069: 固定の起動スクリプト（送信ごとの許可を標準入力で受ける）
     ]
     assert call == [*before[:2], "--name", name, *before[2:]]
 
@@ -345,15 +346,21 @@ def test_boundary_probe_cleanup_failure_in_detail(tmp_path: Path) -> None:
     "lab",
     [
         lambda b: boundary_check.docker_container_lab(binary=b, timeout=1),
-        lambda b: boundary_check.docker_app_lab("python:3.13-slim", 8080, binary=b, timeout=1),
+        # AL-068: 対象イメージはダイジェスト参照のみ。
+        lambda b: boundary_check.docker_app_lab(
+            active_netns.TESTER_IMAGE, 8080, binary=b, timeout=1
+        ),
     ],
     ids=["container_lab", "app_lab"],
 )
 def test_lab_target_start_timeout_still_removes_target(
-    tmp_path: Path, lab: Callable[[str], Any]
+    tmp_path: Path, lab: Callable[[str], Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """対象の起動（run -d）が時間切れでも、名前付きの対象を rm -f で消す（以前は消さなかった）。"""
 
+    # AL-068 の起動前のローカル確認（image inspect）は代役の docker では答えられないため、この試験
+    # に限り通す（確認そのものは test_app_lab.py と実 Docker の試験で確かめている）。
+    monkeypatch.setattr(boundary_check, "_require_local_image", lambda *_a, **_k: None)
     fake = FakeDocker(tmp_path)
     entered = False
     with pytest.raises(subprocess.TimeoutExpired), lab(fake.binary):
@@ -482,5 +489,7 @@ def test_trivy_fetch_db_timeout_kills_named_container(
 def test_test_runner_module_uses_shared_helper() -> None:
     # 製品の経路が共通の停止処理を通ること（直接 subprocess.run で docker run しない）。
     assert test_runner.run_container is containers.run_container
-    assert active_netns.run_container is containers.run_container
+    # AL-069 以降、検査器は送信ごとの許可のため Popen で動かし、
+    # 時間切れ・例外では共通の停止処理を呼ぶ。
+    assert active_netns.stop_container is containers.stop_container
     assert boundary_check.run_container is containers.run_container

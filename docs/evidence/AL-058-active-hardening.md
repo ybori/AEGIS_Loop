@@ -217,3 +217,5 @@ uv run pytest tests/integration/test_boundary_docker.py tests/integration/test_a
 再現スクリプトは、M-1 がループバックの代役（`http.server`、127.0.0.1）を `base_url` にした無人実行、M-2 が数えるだけの検査器での
 `max_total_requests=1`・500 spec と途中での境界喪失、M-3 が同じ表を共有する 2 スレッドと `threading.Barrier(2)`、L-1 が
 `--network bridge` と `--network none` で起動した使い捨ての対象への `check_dynamic_container_boundary`（上の表の値）。
+
+> 追記（2026-12-02）: 停止判定の粒度は AL-069 で改めた（停止要求・時間・ポリシー失効・リース・送信上限は送信ごと、境界の再測定は束ごと）。[AL-069 の記録](AL-069-stop-granularity.md)。
