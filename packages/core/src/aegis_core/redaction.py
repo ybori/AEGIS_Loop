@@ -42,7 +42,8 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 _HI_ENTROPY = re.compile(r"\b[A-Za-z0-9+/=_-]{24,}\b")
-_HEX_ID = re.compile(r"^[0-9a-f]{40}$|^[0-9a-f]{64}$")
+# fullmatch で照合する（AL-083: `$` は末尾の改行の直前にも一致するため使わない）。
+_HEX_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 _ENTROPY_THRESHOLD = 3.5
 _MAX_STR = 20000
 
@@ -61,7 +62,7 @@ def _is_masked_blob(token: str) -> bool:
     """高エントロピーの塊として伏せるか。ただし git SHA / sha256 ダイジェスト等の
     16 進識別子（長さ 40/64）は機能上必要なので残す。"""
 
-    if _HEX_ID.match(token):
+    if _HEX_ID.fullmatch(token):
         return False
     return _shannon(token) >= _ENTROPY_THRESHOLD
 

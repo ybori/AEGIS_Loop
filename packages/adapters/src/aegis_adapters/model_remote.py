@@ -55,8 +55,9 @@ MAX_RATIONALE_CHARS: Final = 4000
 MAX_DIFF_CHARS: Final = 20000
 MAX_TESTS: Final = 20
 MAX_TEST_CHARS: Final = 200
-_ENV_NAME = re.compile(r"^[A-Z_][A-Z0-9_]{0,63}$")
-_MODEL_NAME = re.compile(r"^[\x21-\x7e][\x20-\x7e]{0,99}$")
+# fullmatch で照合する（AL-083: `$` は末尾の改行の直前にも一致するため使わない）。
+_ENV_NAME = re.compile(r"[A-Z_][A-Z0-9_]{0,63}")
+_MODEL_NAME = re.compile(r"[\x21-\x7e][\x20-\x7e]{0,99}")
 
 SYSTEM_PROMPT: Final = (
     "You are a code repair assistant inside a security review tool. "
@@ -152,9 +153,9 @@ class ModelConfig:
     def validate(self) -> None:
         if self.provider not in PROVIDERS:
             raise ModelConfigError(f"model.provider must be one of {sorted(PROVIDERS)}")
-        if self.provider not in CLI_PROVIDERS and not _MODEL_NAME.match(self.model):
+        if self.provider not in CLI_PROVIDERS and not _MODEL_NAME.fullmatch(self.model):
             raise ModelConfigError("model.model must be 1-100 printable ASCII characters")
-        if self.api_key_env is not None and not _ENV_NAME.match(self.api_key_env):
+        if self.api_key_env is not None and not _ENV_NAME.fullmatch(self.api_key_env):
             raise ModelConfigError("model.api_key_env must be an environment variable name")
         for name in ("input_micros_per_1k", "output_micros_per_1k"):
             v = getattr(self, name)

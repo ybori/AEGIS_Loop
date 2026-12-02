@@ -9,6 +9,9 @@ AI が提案した差分を適用する前に検証する。方針:
 - 新規ファイル追加・削除・リネームは MVP では拒否（既存ファイルの最小修正のみ）。
 - 差分ハッシュを計算し、承認はこのハッシュ・対象コミット・ポリシー版に紐付く（内容が変われば失効）。
 - 解析（パスの正規の形・ヘッダーの一致・@@ の行数どおりのハンク）は適用器と共有する（AL-079）。
+- 行の定義は 1 つ（AL-084）: 差分全体の CRLF を LF にした後、`\n` で区切る。ハンクの行の中に
+  単独の `\r` など改行と見なされうる文字があれば拒否する。追加行の制御文字・双方向制御文字も拒否し、
+  禁止語は元の行と NFKC で正規化した行の両方で照合する。
 
 適用自体は applier.py（AL-038）。ここでは検証と解析のみ。
 """
@@ -170,6 +173,18 @@ _NEWFILE = re.compile(r"^(new file|deleted file) mode ")
 NO_NEWLINE_MARKER = "\\ No newline at end of file"
 # パスに許さない文字の種類（制御・書式・サロゲート・私用・未割り当て・行と段落の区切り）
 _BAD_PATH_CATEGORIES = frozenset({"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"})
+# AL-084 / AL-082 F1: 行の定義。差分の行は「差分全体の `\r\n` を `\n` にした後、`\n` で
+# 区切ったもの」だけとし、行の中に改行と見なされうる文字を残さない。単独の `\r` は
+# Python の字句解析（と構文木の行番号を使う Bandit）が改行とし、ほかは `str.splitlines` が
+# 改行とする。どれかが行の中にあれば、検証器・適用器・`LineMap` の行と、Python・検査器の
+# 行が食い違う（隠れた文・行数の数え漏れ・行番号のずれ）。対象ファイル側の単独の `\r` は
+# 適用器が拒否する（applier.py）。
+_LINE_BREAK_IN_LINE = re.compile("[\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]")
+# AL-084 / AL-082 I1: 追加行に許さない文字。タブ以外の C0・DEL・C1 の制御文字と、双方向制御文字
+# （Bidi_Control: U+061C・U+200E・U+200F・U+202A〜202E・U+2066〜2069。Trojan Source の手口）
+_CONTROL_IN_ADDED = re.compile(
+    "[\x00-\x08\x0a-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]"
+)
 
 
 class PatchRejected(Exception):
@@ -228,12 +243,13 @@ def _is_forbidden(path: str) -> bool:
         return True
     if _shadows_stdlib(norm):
         return True
-    if any(norm.startswith(p) for p in FORBIDDEN_PREFIXES):
+    # AL-086（AL-082 I2）: 前方一致・後方一致は大文字小文字を区別しない（`Tests/`・`key.PEM`・
+    # `x.PTH`・`.GitHub/` は、大文字小文字を区別しないファイルシステムでは禁止の対象と同じ）。
+    # 一覧は小文字で登録している（試験で確認）。再現テストは AL-045 から区別していない。
+    lowered = norm.lower()
+    if lowered.startswith(FORBIDDEN_PREFIXES) or lowered.startswith(_CASE_INSENSITIVE_PREFIXES):
         return True
-    # 再現テストは大文字小文字を問わず拒否する（大文字小文字を区別しないファイルシステム対策）
-    if norm.lower().startswith(_CASE_INSENSITIVE_PREFIXES):
-        return True
-    return any(norm.endswith(s) for s in FORBIDDEN_SUFFIXES)
+    return lowered.endswith(FORBIDDEN_SUFFIXES)
 
 
 @dataclass(frozen=True)
@@ -317,7 +333,21 @@ def _bad_hunk(message: str) -> PatchRejected:
     return PatchRejected("malformed_hunk", message)
 
 
+def _check_line_breaks(line: str) -> None:
+    """ハンクの見出し・本文の行に、改行と見なされうる文字が残っていれば拒否する（AL-084）。
+
+    検証器・適用器・`LineMap` は同じ解析器を通るので、3 つとも同じ行の定義になる。
+    """
+
+    if _LINE_BREAK_IN_LINE.search(line):
+        raise PatchRejected(
+            "line_break_in_line",
+            f"patch line contains a line-break character: {line[:40]!r}",
+        )
+
+
 def _parse_hunk(src: _Lines, header: str, check_added: Callable[[str], None] | None) -> Hunk:
+    _check_line_breaks(header)
     m = _HUNK_HEADER.fullmatch(header)
     if not m:
         raise _bad_hunk(f"malformed hunk header: {header[:80]!r}")
@@ -350,6 +380,7 @@ def _parse_hunk(src: _Lines, header: str, check_added: Callable[[str], None] | N
         if line is None:
             raise _bad_hunk("hunk body is shorter than its header")
         src.i += 1
+        _check_line_breaks(line)
         if line == NO_NEWLINE_MARKER:
             marker()
             continue
@@ -444,7 +475,14 @@ def parse_patch(diff_text: str) -> tuple[FilePatch, ...]:
 
 
 def _check_added_line(line: str) -> None:
-    if _TEST_WEAKENING.search(line):
+    if _CONTROL_IN_ADDED.search(line):  # AL-084 / AL-082 I1
+        raise PatchRejected(
+            "control_character", f"added line contains a control character: {line[:40]!r}"
+        )
+    # AL-084 / AL-082 F3: Python は識別子を NFKC で正規化する（全角の `ｍｏｄｕｌｅｓ` は
+    # `modules`）。正規化した行と元の行の両方を照合する（正規化で語の境界が消える形が
+    # あるため、元の行も残す）
+    if _TEST_WEAKENING.search(line) or _TEST_WEAKENING.search(unicodedata.normalize("NFKC", line)):
         raise PatchRejected("test_weakening", "patch appears to weaken tests/checks")
 
 

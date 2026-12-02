@@ -10,6 +10,9 @@ Gitleaks（固定版 8.30.1、`zricethezav/gitleaks@sha256:c00b6bd0…`）を隔
   対象リポジトリや AI の出力を docker 引数に使わない。
 - 生成した Observation は validate_result に通し、safe_summary を再マスクして
   秘密値の混入が無いことを契約レベルで再検証する（assert_observation_safe）。
+
+検査範囲（AL-092）: 既定の許可リスト（パス）を含まない固定設定で検査し、それでも Gitleaks が黙って
+検査しないファイル（gitleaks_skips）を ``coverage_gaps`` に数えて partial にする。
 """
 
 from __future__ import annotations
@@ -30,6 +33,7 @@ from aegis_core.scanning import (
 )
 from aegis_core.states import Confidence, ScannerRunStatus, Severity
 
+from . import coverage, gitleaks_skips
 from .base import ScanRequest, validate_result
 from .containers import container_name, run_container
 
@@ -81,13 +85,23 @@ _GITLEAKS_ARGS: tuple[str, ...] = (
     "0",
     # 対象側の抑制を無効化する（赤チーム検証で判明）: インラインの gitleaks:allow と
     # .gitleaksignore を読まない。設定は下の GITLEAKS_CONFIG_TOML（既定ルール）で固定する。
+    # 注（AL-092 で実測）: 対象の最上位の .gitleaksignore はこの指定に依らず読まれる。
+    # スナップショットの書き出しで除外し、置かれていれば欠け（control_file）として合格に
+    # しない（gitleaks_skips）。
     "--ignore-gitleaks-allow",
     "--gitleaks-ignore-path",
     "/aegis-no-ignore",
 )
 
-# 対象リポジトリの .gitleaks.toml より優先される固定設定（既定ルールのみ、許可リストなし）
-GITLEAKS_FIXED_CONFIG = "[extend]\nuseDefault = true\n"
+# 対象リポジトリの .gitleaks.toml より優先される固定設定（環境変数 GITLEAKS_CONFIG_TOML で渡す）。
+# AL-092: 以前の ``[extend] useDefault = true`` は既定の許可リスト（node_modules/・ロック
+# ファイル・go.sum・縮小された JS ライブラリ・画像・PDF 等のパス）も引き継ぎ、そこの秘密値を
+# 黙って検査しなかった（Gitleaks は extend 先の allowlist を必ず追加し、外す設定が無い）。
+# 固定版の既定設定から global allowlist の paths だけを除いた設定ファイルを同梱し、その全文を
+# 渡す（222 ルールとルールごとの許可リスト、内容の許可リスト regexes・stopwords は上流のまま。
+# 出所と sha256 はファイルの先頭）。
+GITLEAKS_CONFIG_FILE = Path(__file__).resolve().parent / "rules" / "gitleaks-aegis-v1.toml"
+GITLEAKS_FIXED_CONFIG = GITLEAKS_CONFIG_FILE.read_text(encoding="utf-8")
 
 
 def _assert_full_redact(args: tuple[str, ...]) -> None:
@@ -227,15 +241,21 @@ class GitleaksScanner:
             return self._error("parse_error")
 
         observations = tuple(_to_observation(leak) for leak in leaks)
+        # AL-092: Gitleaks は検査したファイルを報告しない。固定版の判定を写して、なお検査されない
+        # ファイル（名前で圧縮ファイル扱い・先頭で binary 扱い・最上位の制御ファイル）を数える。
+        # 欠けがあれば partial（検査不能を合格にしない）。パスは残さず、理由ごとの件数だけ。
+        gap_counts = gitleaks_skips.gap_counts(Path(request.snapshot_dir))
         return validate_result(
             ScannerResult(
                 scanner=self.name,
                 kind=ScannerKind.SECRETS,
                 version=self.version(),
                 rule_namespace=RULE_NAMESPACE,
-                status=ScannerRunStatus.SUCCESS,
+                status=ScannerRunStatus.PARTIAL if gap_counts else ScannerRunStatus.SUCCESS,
                 observations=observations,
                 coverage="files under the approved snapshot scanned for secrets",
+                notes=(coverage.gap_note(self.name, gap_counts),) if gap_counts else (),
+                coverage_gaps=coverage.as_gaps(gap_counts),
             )
         )
 

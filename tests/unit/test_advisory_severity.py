@@ -213,3 +213,29 @@ def test_recorded_severity_is_consistent(name: str) -> None:
         for e in sev["cvss"]:
             if e["type"] == "CVSS_V4":
                 assert e["base_score"] is None
+
+
+def test_recorded_severity_cve4() -> None:
+    """cve4 は AL-089 で取得した別の一括データ（選定に使ったもの）から付けた。"""
+
+    path, dump_key = A.SETS["cve4"]
+    assert dump_key == "osv_dump"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data[dump_key]["sha256"] == (
+        "688ab5ad6f2237be993128d2fb984c692b45caf6b4edb1ba84323cb3d7638649"
+    )
+    assert "severity_dump" not in data
+    for t in data["targets"]:
+        sev = t["severity"]
+        v3 = [e for e in sev["cvss"] if e["type"] == "CVSS_V3"]
+        if v3:
+            assert A.cvss3_base_score(v3[-1]["vector"])[1] == sev["cvss_v3_base_score"]
+            assert A.band(sev["cvss_v3_base_score"]) == sev["cvss_v3_band"]
+        else:
+            assert sev["cvss_v3_base_score"] is None and sev["cvss_v3_band"] is None
+        for e in sev["cvss"]:
+            if e["type"] == "CVSS_V4":
+                assert e["base_score"] is None
+    # 書式は cve3 と同じ（字下げ 1、末尾改行）なので、そのまま書き戻せる
+    original = path.read_text(encoding="utf-8")
+    assert A.render_like(original, json.loads(original)) == original

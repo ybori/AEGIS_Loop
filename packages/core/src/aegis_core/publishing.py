@@ -17,7 +17,8 @@ PROTECTED_BRANCHES: frozenset[str] = frozenset(
 )
 PUBLISH_PREFIX = "aegis/"
 _BRANCH_RE = re.compile(r"^aegis/[a-z0-9][a-z0-9._-]{0,80}$")
-_SHA = re.compile(r"^[0-9a-f]{40}$")
+# fullmatch で照合する（AL-083: `$` は末尾の改行の直前にも一致するため使わない）。
+_SHA = re.compile(r"[0-9a-f]{40}")
 
 
 class PublishReason(StrEnum):
@@ -66,7 +67,7 @@ def evaluate_publish(req: PublishRequest) -> PublishDecision:
         # 前後の空白付き（記録値と実際の ref が食い違う）や、git の ref として不正な名前
         # （"..", ".lock" 終わり, "." 終わり）を拒否する（レッドチーム）
         reasons.append(PublishReason.INVALID_BRANCH_NAME)
-    if not _SHA.match(req.base_sha) or not _SHA.match(req.head_sha):
+    if not _SHA.fullmatch(req.base_sha) or not _SHA.fullmatch(req.head_sha):
         reasons.append(PublishReason.INVALID_SHA)
     elif req.base_sha != req.head_sha:
         reasons.append(PublishReason.SHA_MISMATCH)

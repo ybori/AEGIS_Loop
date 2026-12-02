@@ -306,6 +306,23 @@ def reference_triggers() -> dict[str, str]:
 # 1 件 = (type, name, tbl_name, 正規化した sql)。sql が無いもの（自動索引）は None。
 SchemaObject = tuple[str, str, str, str | None]
 _TABLE_CONSTRAINT_HEADS = frozenset({"CONSTRAINT", "PRIMARY", "UNIQUE", "CHECK", "FOREIGN"})
+# AL-086（AL-082 F4）: SQLite の字句解析で語を区切る空白は ASCII のこの 6 文字だけ
+# （実測: SQLite 3.53 で U+000B も空白、U+00A0・U+0085・U+2028・U+3000 等は識別子の文字）。
+# `str.strip()`・`str.split()` は Unicode の空白も落とすため、名前の先頭・末尾の U+00A0 等が
+# 消えて、別名の列が基準と一致した。
+_SQL_SPACE = " \t\n\v\f\r"
+_SQL_SPACE_RUN = re.compile(r"[ \t\n\v\f\r]+")
+
+
+def _sql_strip(text: str) -> str:
+    return text.strip(_SQL_SPACE)
+
+
+def _is_table_constraint(item: str) -> bool:
+    # SQLite のキーワードは ASCII の大文字小文字だけを同一視する
+    # （`"ı".upper() == "I"` 等の Unicode の変換は使わない）
+    word = _SQL_SPACE_RUN.split(item, maxsplit=1)[0]
+    return word.isascii() and word.upper() in _TABLE_CONSTRAINT_HEADS
 
 
 def _split_table_body(sql: str) -> tuple[str, list[str], str] | None:
@@ -340,10 +357,10 @@ def _split_table_body(sql: str) -> tuple[str, list[str], str] | None:
         elif ch == ")":
             depth -= 1
             if depth == 0:
-                items.append(sql[begin:i].strip())
-                return sql[:start].strip(), items, sql[i + 1 :].strip()
+                items.append(_sql_strip(sql[begin:i]))
+                return _sql_strip(sql[:start]), items, _sql_strip(sql[i + 1 :])
         elif ch == "," and depth == 1:
-            items.append(sql[begin:i].strip())
+            items.append(_sql_strip(sql[begin:i]))
             begin = i + 1
         i += 1
     return None
@@ -355,6 +372,9 @@ def normalize_schema_sql(kind: str, sql: str | None) -> str | None:
 
     Alembic の batch 操作は表を作り直すときに表の制約を順不同で書く（同じマイグレーションを
     2 回実行しても並びが変わる）。並びは SQLite の意味に影響しない。
+
+    AL-086: 要素の前後で落とす空白・語の区切りは SQLite の空白（ASCII の " \\t\\n\\v\\f\\r"）だけ。
+    名前・引用の中の文字（Unicode の空白を含む）は変えない。
     """
 
     if sql is None or kind != "table":
@@ -368,9 +388,8 @@ def normalize_schema_sql(kind: str, sql: str | None) -> str | None:
     columns: list[str] = []
     constraints: list[str] = []
     for it in items:
-        is_constraint = it.split(None, 1)[0].upper() in _TABLE_CONSTRAINT_HEADS
-        (constraints if is_constraint else columns).append(it)
-    return f"{head} ({', '.join(columns + sorted(constraints))}) {tail}".rstrip()
+        (constraints if _is_table_constraint(it) else columns).append(it)
+    return f"{head} ({', '.join(columns + sorted(constraints))}) {tail}".rstrip(_SQL_SPACE)
 
 
 def schema_objects(conn: sqlite3.Connection) -> list[SchemaObject]:
@@ -387,17 +406,92 @@ def schema_objects(conn: sqlite3.Connection) -> list[SchemaObject]:
     return sorted(out, key=lambda o: (o[0], o[1], o[2], o[3] or ""))
 
 
-@cache
-def reference_schema() -> tuple[SchemaObject, ...]:
-    """この版のマイグレーションで作った空の DB の全スキーマオブジェクト（比較の基準）。"""
+# AL-086（AL-082 F4）: SQLite が実際に解釈した各表の構造。文字列の照合（schema_objects）に
+# 加えて比べる。1 件 = (表名, 列, 索引, 外部キー)。
+# - 列: `table_xinfo` の (cid, 名前, 型, NOT NULL, 既定値, 主キーの順, hidden)。列の並びも比べる。
+# - 索引: `index_list` の (名前, unique, origin, partial) と `index_xinfo` の各行。
+#   自動索引（`sqlite_autoindex_<表>_<n>`）の番号は表の制約の並び（Alembic が順不同で書く。
+#   AL-080）で変わるため、自動索引だけは名前を除いて中身で比べる。並びは揃える。
+# - 外部キー: `foreign_key_list` の id（制約の並びで変わる）を除き、制約ごとにまとめて並びを揃える。
+SqlRow = tuple[object, ...]
+TableStructure = tuple[str, tuple[SqlRow, ...], tuple[SqlRow, ...], tuple[tuple[SqlRow, ...], ...]]
+_AUTOINDEX_PREFIX = "sqlite_autoindex_"
 
+
+def _rows(conn: sqlite3.Connection, sql: str, arg: str) -> list[SqlRow]:
+    return [tuple(r) for r in conn.execute(sql, (arg,)).fetchall()]
+
+
+def _table_structure(conn: sqlite3.Connection, table: str) -> TableStructure:
+    columns = _rows(
+        conn,
+        'SELECT cid, name, type, "notnull", dflt_value, pk, hidden '
+        "FROM pragma_table_xinfo(?) ORDER BY cid",
+        table,
+    )
+    indexes: list[SqlRow] = []
+    for name, unique, origin, partial in _rows(
+        conn, 'SELECT name, "unique", origin, partial FROM pragma_index_list(?)', table
+    ):
+        if not isinstance(name, str):
+            raise BackupError("schema_mismatch", "DB のスキーマが読めない形です。")
+        keys = tuple(
+            _rows(
+                conn,
+                'SELECT seqno, cid, name, "desc", coll, "key" '
+                "FROM pragma_index_xinfo(?) ORDER BY seqno",
+                name,
+            )
+        )
+        label = "" if name.startswith(_AUTOINDEX_PREFIX) else name
+        indexes.append((label, unique, origin, partial, keys))
+    by_id: dict[object, list[SqlRow]] = {}
+    for fk_id, *rest in _rows(
+        conn,
+        'SELECT id, seq, "table", "from", "to", on_update, on_delete, "match" '
+        "FROM pragma_foreign_key_list(?)",
+        table,
+    ):
+        by_id.setdefault(fk_id, []).append(tuple(rest))
+    foreign = sorted((tuple(sorted(v, key=repr)) for v in by_id.values()), key=repr)
+    return (table, tuple(columns), tuple(sorted(indexes, key=repr)), tuple(foreign))
+
+
+def schema_structure(conn: sqlite3.Connection) -> list[TableStructure]:
+    """全表の構造（表名の順）。読めなければ schema_mismatch。"""
+
+    try:
+        names = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"
+        ).fetchall()
+        if not all(isinstance(n, str) for (n,) in names):
+            raise BackupError("schema_mismatch", "DB のスキーマが読めない形です。")
+        return [_table_structure(conn, n) for (n,) in names]
+    except sqlite3.DatabaseError:
+        raise BackupError("schema_mismatch", "DB のスキーマが読めない形です。") from None
+
+
+@cache
+def _reference_facts() -> tuple[tuple[SchemaObject, ...], tuple[TableStructure, ...]]:
     from .db.migrate import upgrade
 
     with tempfile.TemporaryDirectory(prefix="aegis-ref-") as d:
         ref = Path(d) / "ref.sqlite"
         upgrade(ref)
         with closing(_open_sqlite(ref)) as conn:
-            return tuple(schema_objects(conn))
+            return tuple(schema_objects(conn)), tuple(schema_structure(conn))
+
+
+def reference_schema() -> tuple[SchemaObject, ...]:
+    """この版のマイグレーションで作った空の DB の全スキーマオブジェクト（比較の基準）。"""
+
+    return _reference_facts()[0]
+
+
+def reference_structure() -> tuple[TableStructure, ...]:
+    """この版のマイグレーションで作った空の DB の全表の構造（比較の基準。AL-086）。"""
+
+    return _reference_facts()[1]
 
 
 def _triggers(conn: sqlite3.Connection) -> dict[str, str]:
@@ -462,7 +556,12 @@ def _check_schema(conn: sqlite3.Connection, *, expect_revision: str | None = Non
     # AL-080 L3: 表・索引・トリガー・ビューの全件が、この版のマイグレーションで作った基準と
     # 一致すること（余分・欠落・定義の違いを拒否する。例: 検証結果を書き換える余分なトリガー）。
     # スキーマ版は上で head と一致を確認済み（基準も head で作る）。
-    if tuple(schema_objects(conn)) != reference_schema():
+    # AL-086（AL-082 F4）: 文字列に加えて、SQLite が解釈した各表の列・索引・外部キーも基準と比べる
+    # （名前の中の Unicode の空白等、文字列の正規化で見落とす違いを、解釈後の値で拒否する）。
+    if (
+        tuple(schema_objects(conn)) != reference_schema()
+        or tuple(schema_structure(conn)) != reference_structure()
+    ):
         raise BackupError(
             "schema_mismatch",
             "DB のスキーマ（表・索引・トリガー・ビュー）がこの版の定義と一致しません。",

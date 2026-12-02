@@ -149,7 +149,10 @@ def _scan_side(
             )
         )
     transition(db, run, RunStatus.NORMALIZING, actor=actor, now=now)
-    ok = bool(results) and all(r.status is ScannerRunStatus.SUCCESS for r in results)
+    # AL-085: 検査器が黙って飛ばしたファイル（coverage_gaps）がある側は完全な検査とみなさない
+    ok = bool(results) and all(
+        r.status is ScannerRunStatus.SUCCESS and not r.coverage_gaps for r in results
+    )
     if ok and not snapshot_complete:
         transition(
             db, run, RunStatus.PARTIAL, actor=actor, now=now, error_code="snapshot_incomplete"

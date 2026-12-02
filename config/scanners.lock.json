@@ -13,7 +13,7 @@
       "license_source": "PyPI wheel METADATA License-Expression",
       "license_status": "confirmed_metadata_only",
       "output_format": "semgrep --json (results[].check_id/path/start/end, version)",
-      "required_flags": ["--metrics=off", "--disable-version-check", "--config <repo-pinned local rules>"],
+      "required_flags": ["--metrics=off", "--disable-version-check", "--config <repo-pinned local rules>", "--x-ignore-semgrepignore-files", "--max-target-bytes=1000000"],
       "notes": "Semgrep Registry rules are not used (separate rules license). extra.lines is not stored."
     },
     {
@@ -27,7 +27,7 @@
       "license_status": "confirmed_metadata_only",
       "output_format": "trivy fs --format json (SchemaVersion 2); DB metadata.json UpdatedAt/NextUpdate",
       "required_flags": ["--skip-db-update", "--offline-scan", "--cache-dir <read-only DB snapshot>"],
-      "notes": "Vulnerability DB (mirror.gcr.io/aquasec/trivy-db:2) is fetched only by the trusted management step; DB data license is reviewed separately."
+      "notes": "Vulnerability DB (mirror.gcr.io/aquasec/trivy-db:2) is fetched only by the trusted management step; DB data license is reviewed separately. AL-092: dependency files in the snapshot (13 lockfile names Trivy reads, plus requirements-like .txt names it does not read) are matched against Results[].Target; unread ones are coverage gaps (partial)."
     },
     {
       "name": "gitleaks",
@@ -40,7 +40,7 @@
       "license_status": "confirmed_metadata_only",
       "output_format": "gitleaks dir -f json (RuleID/File/StartLine/Fingerprint)",
       "required_flags": ["--redact", "--no-banner", "--exit-code 0"],
-      "notes": "--redact=N (partial) leaks a prefix and is forbidden. Adapter drops Secret/Match regardless."
+      "notes": "--redact=N (partial) leaks a prefix and is forbidden. Adapter drops Secret/Match regardless. Fixed config (AL-092, passed as GITLEAKS_CONFIG_TOML): packages/adapters/src/aegis_adapters/rules/gitleaks-aegis-v1.toml = upstream v8.30.1 config/gitleaks.toml (MIT, sha256 e163e53b9e7e8a8511e77271e2b323ed057759542a6d988258afe3a1fa329caf; module h1:PmEvCfVI7ti9dV3s5aMZUY7sS2GxRvG3yzih7E+cS3w=) with only the global [allowlist] paths removed. Files Gitleaks still skips (archive-like names, application/* content, root .gitleaksignore/.gitleaks.toml) are counted as coverage gaps."
     },
     {
       "name": "bandit",

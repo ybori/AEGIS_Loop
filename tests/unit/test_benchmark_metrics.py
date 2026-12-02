@@ -308,8 +308,19 @@ def test_select_second_independent_sets() -> None:
     assert truth is None and {t.name for t in targets} == {"warehouse", "netbox", "wagtail"}
     targets, truth = B._select("cve3")
     assert truth == B.CVE3_TRUTH and len(targets) >= 30
-    assert set(B.SET_NAMES) == {"dev", "heldout", "cve", "realcode", "cve2", "realcode2", "cve3"}
-    assert "cve3" in B.ADVISORY_SETS
+    targets, truth = B._select("cve4")
+    assert truth == B.CVE4_TRUTH and 10 <= len(targets) <= 15
+    assert set(B.SET_NAMES) == {
+        "dev",
+        "heldout",
+        "cve",
+        "realcode",
+        "cve2",
+        "realcode2",
+        "cve3",
+        "cve4",
+    }
+    assert "cve3" in B.ADVISORY_SETS and "cve4" in B.ADVISORY_SETS
     try:
         B._select("nope")
     except ValueError:
@@ -435,4 +446,62 @@ def test_cve3_files_are_well_formed() -> None:
         assert isinstance(item["detectable"], bool) and item["line"] > 0 and item["note"]
         assert B.target_in_scope(t, item["path"])
     truths = B.load_truth(B.CVE3_TRUTH)
+    assert {t.advisory for t in truths} == set(advisories)  # 全アドバイザリに正解がある
+
+
+def test_fourth_set_is_disjoint_from_all_existing_sets() -> None:
+    old = (
+        {t.url.lower() for t in B.TARGETS}
+        | _repos(B.HELDOUT_TARGETS)
+        | _repos(B.CVE_TARGETS)
+        | _repos(B.REALCODE_TRIAGE)
+        | _repos(B.CVE2_TARGETS)
+        | _repos(B.REALCODE2_TRIAGE)
+        | _repos(B.CVE3_TARGETS)
+        | _skipped_repos(B.CVE_TARGETS)
+        | _skipped_repos(B.CVE2_TARGETS)
+        | _skipped_repos(B.CVE3_TARGETS)
+        | {"https://github.com/ybori/aegis_loop", "https://github.com/we45/vulnerable-flask-app"}
+    )
+    assert not _repos(B.CVE4_TARGETS) & old
+    # cve4 の除外候補のリポジトリも既存セットと重ならない（候補の段階で除いたため）
+    assert not _skipped_repos(B.CVE4_TARGETS) & old
+    assert not _advisories(B.CVE4_TARGETS) & (
+        _advisories(B.CVE_TARGETS) | _advisories(B.CVE2_TARGETS) | _advisories(B.CVE3_TARGETS)
+    )
+    raw = json.loads(B.CVE4_TARGETS.read_text(encoding="utf-8"))
+    # 選定窓: 公開 2018-01-01〜2026-11-30
+    assert all("2018-01-01" <= e["published"] <= "2026-11-30" for e in raw["targets"])
+
+
+def test_cve4_files_are_well_formed() -> None:
+    targets = B.load_targets(B.CVE4_TARGETS)
+    by_name = {t.name: t for t in targets}
+    assert len(by_name) == len(targets) and 10 <= len(targets) <= 15
+    assert len({t.url.lower() for t in targets}) == len(targets)  # 1 リポジトリ 1 対象
+    data = json.loads(B.CVE4_TARGETS.read_text(encoding="utf-8"))
+    assert data["osv_dump"]["sha256"] == (
+        "688ab5ad6f2237be993128d2fb984c692b45caf6b4edb1ba84323cb3d7638649"
+    )
+    raw = data["targets"]
+    advisories = {e["advisory"]: e for e in raw}
+    classes = [e["class"] for e in raw]
+    assert len(set(classes)) == len(classes)  # 第 1 巡のみ: クラスあたり 1 件
+    for e in raw:
+        assert e["license"] and e["license"] != "TODO"
+        assert 0 < e["py_lines_repo"] <= 20_000  # 規模の上限（選定の前に固定）
+    for t in targets:
+        assert t.include and len(t.commit) == 40 and len(t.fix_commit) == 40
+        assert t.commit != t.fix_commit
+    skipped = {e["advisory"] for e in data["skipped_candidates"]}
+    assert not skipped & set(advisories)
+    truth = json.loads(B.CVE4_TRUTH.read_text(encoding="utf-8"))
+    for item in truth["items"]:
+        t = by_name[item["target"]]
+        assert item["commit"] == t.commit
+        assert advisories[item["advisory"]]["name"] == t.name
+        assert advisories[item["advisory"]]["class"] == item["class"]
+        assert isinstance(item["detectable"], bool) and item["line"] > 0 and item["note"]
+        assert B.target_in_scope(t, item["path"])
+    truths = B.load_truth(B.CVE4_TRUTH)
     assert {t.advisory for t in truths} == set(advisories)  # 全アドバイザリに正解がある

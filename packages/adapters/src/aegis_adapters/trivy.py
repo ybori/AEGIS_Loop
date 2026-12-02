@@ -9,6 +9,8 @@
 - docker 引数は固定テンプレート。対象リポジトリや AI 出力を引数に使わない。
 - DB が欠落／古い（NextUpdate 超過）場合は status=partial とし鮮度ノートを付ける。
   「未検出だから安全」とは決して判断しない（AL-013 受入基準）。
+- 依存定義ファイルのうち Trivy が読まなかったもの（解析できない・読まない名前）は
+  ``coverage_gaps`` に数えて partial にする（AL-092。検査不能を合格にしない）。
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -33,6 +36,7 @@ from aegis_core.scanning import (
 )
 from aegis_core.states import Confidence, ScannerRunStatus, Severity
 
+from . import coverage
 from .base import ScanRequest, validate_result
 from .containers import container_name, run_container
 
@@ -308,9 +312,92 @@ def _misconfig_observation(target: str, mis: dict[str, object]) -> Observation:
     )
 
 
-def _parse_observations(stdout: str) -> tuple[Observation, ...]:
-    raw = json.loads(stdout)
-    report = _as_dict(raw)
+# --- 依存定義ファイルの突き合わせ（AL-092） ---------------------------------------
+#
+# Trivy は解析できない依存ファイル（壊れた poetry.lock・Pipfile.lock 等）や、固定の版が 1 つも無い
+# requirements.txt を、終了コード 0 のまま Results に出さずに飛ばす。requirements-dev.txt のような
+# 名前のファイルはそもそも読まない。スナップショットの依存定義ファイルを列挙し、Results[].Target
+# （Trivy が読んだファイル）と突き合わせる。版 0.76.2 の各解析器の Required() を読み、固定イメージで
+# 実測した（docs/evidence/AL-092-gitleaks-trivy-gaps.md）。ファイル名を変えて読ませることはしない。
+
+# Trivy 0.76.2 が名前の完全一致で読み、1 ファイルで 1 つの Target になるもの（実測した 13 種）。
+# pyproject.toml・package.json・Cargo.toml・composer.json・Pipfile・go.sum 等はロックファイルの補助
+# として読まれ、単独の Target にならないので数えない。
+TRIVY_LOCKFILE_NAMES: frozenset[str] = frozenset(
+    {
+        "requirements.txt",
+        "Pipfile.lock",
+        "poetry.lock",
+        "uv.lock",
+        "pylock.toml",
+        "package-lock.json",
+        "yarn.lock",
+        "pnpm-lock.yaml",
+        "bun.lock",
+        "go.mod",
+        "Cargo.lock",
+        "Gemfile.lock",
+        "composer.lock",
+    }
+)
+# PEP 751 の名前付きロックファイル（pylock.<name>.toml。name に "." を含まない）
+_PYLOCK_NAMED = re.compile(r"pylock\.[^./]+\.toml")
+# Trivy が設計上読まない場所（入った後のパッケージは別の方法で読む）: node_modules の中の
+# npm・yarn・pnpm のロックファイル、vendor の中の composer.lock
+_NODE_LOCKS = frozenset({"package-lock.json", "yarn.lock", "pnpm-lock.yaml"})
+# Trivy が読まない名前の pip の依存一覧（requirements-dev.txt・dev-requirements.txt・
+# requirements/base.txt・Requirements.txt 等）。大文字小文字を区別しない
+_REQUIREMENTS_LIKE = re.compile(r"(?:.+[-_.])?requirements(?:[-_.].+)?\.txt", re.IGNORECASE)
+
+
+def _dependency_files(root: Path) -> tuple[set[str], set[str]]:
+    """(Trivy が読むはずのファイル, Trivy が読まない名前の依存定義)。空のファイルは数えない。"""
+
+    recognized: set[str] = set()
+    unsupported: set[str] = set()
+    for rel, size in coverage.snapshot_files(root).items():
+        if size == 0:
+            continue
+        parts = rel.split("/")
+        name, dirs = parts[-1], parts[:-1]
+        if name in TRIVY_LOCKFILE_NAMES or _PYLOCK_NAMED.fullmatch(name):
+            if name in _NODE_LOCKS and "node_modules" in dirs:
+                continue
+            if name == "composer.lock" and "vendor" in dirs:
+                continue
+            recognized.add(rel)
+        elif _REQUIREMENTS_LIKE.fullmatch(name) or (
+            name.lower().endswith(".txt") and dirs and dirs[-1].lower() == "requirements"
+        ):
+            unsupported.add(rel)
+    return recognized, unsupported
+
+
+def _reported_targets(report: dict[str, object]) -> set[str]:
+    targets: set[str] = set()
+    for result in _as_list(report.get("Results")):
+        target = _str_field(_as_dict(result), "Target")
+        try:
+            targets.add(_strip_input_prefix(target))
+        except ValueError:
+            continue
+    return targets
+
+
+def _dependency_gaps(report: dict[str, object], root: Path) -> dict[str, int]:
+    """依存定義ファイルのうち Trivy が読まなかったものを理由ごとに数える（パスは返さない）。"""
+
+    recognized, unsupported = _dependency_files(root)
+    counts: dict[str, int] = {}
+    if unsupported:
+        counts[coverage.REASON_UNSUPPORTED_NAME] = len(unsupported)
+    missing = recognized - _reported_targets(report)
+    if missing:
+        counts[coverage.REASON_NOT_PARSED] = len(missing)
+    return counts
+
+
+def _observations(report: dict[str, object]) -> tuple[Observation, ...]:
     observations: list[Observation] = []
     for result in _as_list(report.get("Results")):
         result_dict = _as_dict(result)
@@ -362,16 +449,18 @@ class TrivyScanner:
                 )
             )
 
-        observations = _parse_observations(proc.stdout)
+        report = _as_dict(json.loads(proc.stdout))
+        observations = _observations(report)
+        # AL-092: 依存定義ファイルのうち Trivy が読まなかったもの（欠け）
+        gap_counts = _dependency_gaps(report, Path(request.snapshot_dir))
 
         # 鮮度判定: DB が古い/欠落なら partial。未検出でも success（＝安全）にしない。
-        notes: tuple[str, ...]
+        notes: tuple[str, ...] = ()
         if freshness.stale:
-            status = ScannerRunStatus.PARTIAL
-            notes = (freshness.reason,)
-        else:
-            status = ScannerRunStatus.SUCCESS
-            notes = ()
+            notes += (freshness.reason,)
+        if gap_counts:
+            notes += (coverage.gap_note(self.name, gap_counts),)
+        status = ScannerRunStatus.PARTIAL if notes else ScannerRunStatus.SUCCESS
 
         return validate_result(
             ScannerResult(
@@ -384,5 +473,6 @@ class TrivyScanner:
                 coverage="dependency/config manifests (trivy fs vuln, offline)",
                 db_updated_at=freshness.updated_at,
                 notes=notes,
+                coverage_gaps=coverage.as_gaps(gap_counts),
             )
         )

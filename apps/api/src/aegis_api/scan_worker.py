@@ -11,7 +11,8 @@ API で作成された run（queued）を取り出し、承認済みコミット
 3. 承認コミット（run.commit_sha）を gitsafe だけで作業ディレクトリへ書き出す
    （対象リポジトリは checkout しない・変更しない）。失敗は run=failed。
 4. 検査器を順に実行。例外は「検査不能」（ScannerResult status=error）として記録し、合格にしない。
-5. 取り込み: 全検査器 success のときだけ completed。一部でも success 以外なら partial。
+5. 取り込み: 全検査器 success（かつ検査器が黙って飛ばしたファイル＝coverage_gaps が無い。
+   AL-085）のときだけ completed。一部でも success 以外なら partial。
    使える結果が 1 つも無い（検査器 0 件・全て error）なら failed。
 6. 状態遷移はすべて比較交換（現在の状態が想定どおりのときだけ更新）。途中で停止（canceled）
    された run は上書きしない。作業ディレクトリは成否にかかわらず削除する。
@@ -20,6 +21,7 @@ API で作成された run（queued）を取り出し、承認済みコミット
 from __future__ import annotations
 
 import logging
+import re
 import shutil
 import uuid
 from collections.abc import Callable, Sequence
@@ -111,10 +113,12 @@ def _advance(
     now: datetime,
     error_code: str | None = None,
     coverage_gaps: dict[str, int] | None = None,
+    scanner_coverage_gaps: list[str] | None = None,
 ) -> bool:
     """run を src→dst に進める。DB 上の状態が src のままのときだけ更新し、監査と同時に確定する。
 
     coverage_gaps（書き出せなかったファイルの理由ごとの件数）があれば監査に残す（AL-081）。
+    scanner_coverage_gaps（検査器が黙って飛ばしたファイルの "検査器:理由:件数"）も同様（AL-085）。
 
     他者（停止 API・別ワーカー）が先に状態を変えていたら何もせず False を返す。
     この関数の前に未確定の変更があれば、成功時は一緒に確定し、失敗時は破棄する。
@@ -152,6 +156,8 @@ def _advance(
     if coverage_gaps:
         # 監査のメタデータはスカラーとその列だけ。理由（固定の語）と件数を "理由:件数" で残す
         metadata["coverage_gaps"] = [f"{r}:{n}" for r, n in sorted(coverage_gaps.items())]
+    if scanner_coverage_gaps:
+        metadata["scanner_coverage_gaps"] = list(scanner_coverage_gaps)
     record_audit(
         db,
         actor=actor,
@@ -292,13 +298,37 @@ def _ingest_all(
     return ingested
 
 
+_GAP_TOKEN = re.compile(r"[a-z][a-z0-9_-]{0,63}")
+
+
+def scanner_gap_items(results: Sequence[ScannerResult]) -> list[str]:
+    """検査器が黙って飛ばしたファイルを "検査器:理由:件数" の列にする（AL-085。監査用）。
+
+    検査器名・理由は固定の語の形のものだけをそのまま残す（それ以外は "other" に寄せる）。
+    パスは含めない。
+    """
+
+    counts: dict[tuple[str, str], int] = {}
+    for r in results:
+        if not r.is_usable():
+            continue
+        name = r.scanner if _GAP_TOKEN.fullmatch(r.scanner) else "other"
+        for reason, n in r.coverage_gaps:
+            if isinstance(n, bool) or not isinstance(n, int) or n <= 0:
+                continue
+            key = (name, reason if _GAP_TOKEN.fullmatch(reason) else "other")
+            counts[key] = counts.get(key, 0) + n
+    return [f"{s}:{reason}:{n}" for (s, reason), n in sorted(counts.items())]
+
+
 def _final_status(results: list[ScannerResult]) -> tuple[RunStatus, str | None]:
     usable = [r for r in results if r.is_usable()]
     if not results:
         return RunStatus.FAILED, "no_scanners"
     if not usable:
         return RunStatus.FAILED, "all_scanners_failed"
-    if all(r.status is ScannerRunStatus.SUCCESS for r in results):
+    # 検査器が success と言っても、黙って飛ばしたファイル（coverage_gaps）があれば完了にしない
+    if all(r.status is ScannerRunStatus.SUCCESS and not r.coverage_gaps for r in results):
         return RunStatus.COMPLETED, None
     return RunStatus.PARTIAL, "scan_incomplete"
 
@@ -356,6 +386,7 @@ def _run_claimed(
             now=now,
             error_code=code,
             coverage_gaps=snap_info.coverage_gap_counts(),
+            scanner_coverage_gaps=scanner_gap_items(ingested),
         )
     finally:
         shutil.rmtree(workspace, ignore_errors=True)
