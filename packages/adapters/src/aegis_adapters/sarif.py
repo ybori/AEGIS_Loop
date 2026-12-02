@@ -210,7 +210,9 @@ def _identifier_like(token: str) -> bool:
     """
 
     parts = re.split(r"[-_/]", token)
-    return all(p == "" or (len(p) <= _MAX_ID_PART and _ID_PART.match(p) is not None) for p in parts)
+    return all(
+        p == "" or (len(p) <= _MAX_ID_PART and _ID_PART.fullmatch(p) is not None) for p in parts
+    )
 
 
 def safe_rule_id(raw: str) -> str:
@@ -221,7 +223,8 @@ def safe_rule_id(raw: str) -> str:
     で、同じ入力からは常に同じ値になる（指紋・重複統合が決定的）。
     """
 
-    if _RULE_ID_OK.match(raw):
+    # AL-080 L4: fullmatch（`$` は末尾の改行の前でも一致し、"abc\n" を通していた）
+    if _RULE_ID_OK.fullmatch(raw):
         kinds = set(_REDACTED_KIND.findall(redact_text(raw)))
         # 既知の秘密の形は許さない。高エントロピー判定は、識別子の形の塊だけ許す
         if not (kinds - {"high_entropy"}) and all(

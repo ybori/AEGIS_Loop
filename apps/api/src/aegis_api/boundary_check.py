@@ -456,7 +456,54 @@ _IMAGE_REF = re.compile(
     rf"{_IMAGE_COMPONENT}(?:/{_IMAGE_COMPONENT})*@sha256:[0-9a-f]{{64}}"
 )
 _IMAGE_REF_MAX = 255
-_CONTAINER_PATH = re.compile(r"^/[A-Za-z0-9._/-]{0,255}$")
+# マウント先（コンテナ内）。fullmatch で照合する（AL-080 L5: `$` は末尾の改行を通すため使わない）。
+# `/` で始まる 1 つ以上の要素。要素は英数字と `._-` だけ（空・`.`・`..` の要素は下で拒否）。
+_CONTAINER_PATH = re.compile(r"(?:/[A-Za-z0-9._-]{1,255}){1,32}")
+_CONTAINER_PATH_MAX = 255
+# AL-080 L5: マウント先にしないシステムのパス（それ自体・配下・祖先のどれも拒否）。
+# 祖先も拒否するので `/`・`/var` も通らない。`/lib`・`/lib64`・`/libx32` 等は先頭の要素で判定する。
+_FORBIDDEN_CONTAINER_PATHS: tuple[tuple[str, ...], ...] = (
+    ("proc",),
+    ("sys",),
+    ("dev",),
+    ("etc",),
+    ("usr",),
+    ("bin",),
+    ("sbin",),
+    ("boot",),
+    ("root",),
+    ("run",),
+    ("var", "run"),
+)
+# AL-080 L5: マウント元の許可範囲（snapshot_root・work_dir）にしないホストのパス。
+# _SYSTEM_TREES はそれ自体と配下、_TOO_BROAD はそれ自体（とその祖先）を拒否する。
+# `/root` は root で動かすときのホーム（既定のデータディレクトリの置き場所）なので、配下は拒否せず、
+# ホームとその祖先の拒否（既存）に任せる。
+_SYSTEM_TREES: tuple[Path, ...] = tuple(
+    Path(p)
+    for p in (
+        "/proc",
+        "/sys",
+        "/dev",
+        "/etc",
+        "/usr",
+        "/bin",
+        "/sbin",
+        "/boot",
+        "/run",
+        "/var/run",
+        "/var/lib/docker",
+        "/snap",
+    )
+)
+_TOO_BROAD: tuple[Path, ...] = tuple(
+    Path(p)
+    for p in ("/", "/tmp", "/var", "/var/tmp", "/var/lib", "/home", "/opt", "/srv", "/mnt")  # noqa: S108 - 拒否する一覧
+)
+
+
+def _is_lib_dir(top: str) -> bool:
+    return top.startswith("lib")  # /lib・/lib32・/lib64・/libx32 等
 
 
 class AppLabError(ValueError):
@@ -518,30 +565,85 @@ class AppLab:
         )
 
 
-def _checked_snapshot_root(snapshot_root: str | Path) -> Path:
-    """マウント元の許可範囲（この実行のスナップショット・作業領域）を検証し、解決後のパスを返す。
+def _checked_area(path: str | Path, label: str) -> Path:
+    """マウント元の許可範囲の候補（snapshot_root・work_dir）を検証し、解決後のパスを返す。
 
-    呼び出し側（製品）が実行ごとに作った作業領域を明示的に渡す。ここで推測はしない。
-    根そのものが相対・`..` 入り・シンボリックリンク・ディレクトリ以外、またはファイルシステムの根・
-    ホームとその祖先なら拒否する（誤って広い範囲を許可しない）。
+    相対・`.`/`..` 入り・シンボリックリンク・ディレクトリ以外、ファイルシステムの根、
+    ホームとその祖先、
+    システムのディレクトリ（`/etc`・`/usr`・`/proc` 等とその配下）、広すぎる共有の場所（`/tmp` 等
+    そのもの）は拒否する。判定はシンボリックリンクを解決した実体でも行う（AL-080 L5）。
     """
 
-    raw = Path(snapshot_root)
-    if not raw.is_absolute() or ".." in raw.parts or raw.is_symlink():
-        raise AppLabError("snapshot_root must be an absolute, non-symlink directory path")
+    raw = Path(path)
+    # Path は `.` の要素を落とすので、渡された文字列でも確かめる
+    given = path if isinstance(path, str) else str(path)
+    if not raw.is_absolute() or ".." in raw.parts or "." in given.split("/") or raw.is_symlink():
+        raise AppLabError(f"{label} must be an absolute, non-symlink directory path")
     try:
         root = raw.resolve(strict=True)
     except (OSError, RuntimeError) as e:
-        raise AppLabError("snapshot_root must exist") from e
+        raise AppLabError(f"{label} must exist") from e
     if not root.is_dir():
-        raise AppLabError("snapshot_root must be a directory")
+        raise AppLabError(f"{label} must be a directory")
     try:
         home = Path.home().resolve()
     except (OSError, RuntimeError):
         home = None
     if root == Path(root.anchor) or (home is not None and (root == home or root in home.parents)):
-        raise AppLabError("snapshot_root is too broad")
+        raise AppLabError(f"{label} is too broad")
+    for candidate in {raw, root}:
+        parts = candidate.parts
+        if len(parts) > 1 and _is_lib_dir(parts[1]):
+            raise AppLabError(f"{label} must not be a system directory")
+        for system in _SYSTEM_TREES:
+            if candidate == system or system in candidate.parents:
+                raise AppLabError(f"{label} must not be a system directory")
+        if any(candidate == broad or candidate in broad.parents for broad in _TOO_BROAD):
+            raise AppLabError(f"{label} is too broad")
     return root
+
+
+def _checked_snapshot_root(snapshot_root: str | Path, work_dir: str | Path | None = None) -> Path:
+    """マウント元の許可範囲（この実行のスナップショット・作業領域）を検証し、解決後のパスを返す。
+
+    呼び出し側（製品）が実行ごとに作った作業領域を明示的に渡す。ここで推測はしない。
+    根そのものが相対・`..` 入り・シンボリックリンク・ディレクトリ以外、またはファイルシステムの根・
+    ホームとその祖先なら拒否する（誤って広い範囲を許可しない）。
+    AL-080 L5: システムのディレクトリ（`/etc`・`/usr` 等とその配下）も拒否する。`work_dir`
+    （製品の作業ディレクトリ。`Settings.work_dir`）を渡したときは、解決後の snapshot_root が
+    その配下（work_dir そのものは不可）でなければ拒否する。
+    """
+
+    root = _checked_area(snapshot_root, "snapshot_root")
+    if work_dir is not None:
+        work = _checked_area(work_dir, "work_dir")
+        if work not in root.parents:
+            raise AppLabError("snapshot_root must be inside the run's work directory")
+    return root
+
+
+def _checked_container_path(container_path: object) -> str:
+    """マウント先（コンテナ内の絶対パス）を検証する（AL-080 L5）。
+
+    fullmatch・空/`.`/`..` の要素なし・システムのパス（それ自体・配下・祖先）でないこと。
+    """
+
+    if (
+        not isinstance(container_path, str)
+        or len(container_path) > _CONTAINER_PATH_MAX
+        or _CONTAINER_PATH.fullmatch(container_path) is None
+    ):
+        raise AppLabError("invalid mount path")
+    parts = tuple(container_path.split("/")[1:])
+    if any(p in (".", "..") for p in parts):
+        raise AppLabError("invalid mount path")
+    if _is_lib_dir(parts[0]):
+        raise AppLabError("mount path must not be a system path")
+    for forbidden in _FORBIDDEN_CONTAINER_PATHS:
+        n = min(len(parts), len(forbidden))
+        if parts[:n] == forbidden[:n]:  # 同じ・配下・祖先
+            raise AppLabError("mount path must not be a system path")
+    return container_path
 
 
 def _validate_app_launch(
@@ -550,6 +652,7 @@ def _validate_app_launch(
     command: Sequence[str],
     mounts: Sequence[tuple[str, str]],
     snapshot_root: str | Path | None = None,
+    work_dir: str | Path | None = None,
 ) -> list[str]:
     if (
         not isinstance(image, str)
@@ -563,7 +666,7 @@ def _validate_app_launch(
     for part in command:
         if not isinstance(part, str) or "\x00" in part or len(part) > 4096:
             raise AppLabError("invalid command element")
-    root = _checked_snapshot_root(snapshot_root) if snapshot_root is not None else None
+    root = _checked_snapshot_root(snapshot_root, work_dir) if snapshot_root is not None else None
     if mounts and root is None:
         raise AppLabError("mounts require snapshot_root (the run's snapshot work area)")
     args: list[str] = []
@@ -583,8 +686,9 @@ def _validate_app_launch(
         if not (real.is_dir() or real.is_file()):
             # ソケット（docker.sock 等）・FIFO・デバイスは渡さない
             raise AppLabError("mount source must be a directory or regular file")
-        if ":" in str(real) or "," in str(real) or not _CONTAINER_PATH.match(container_path):
+        if ":" in str(real) or "," in str(real):
             raise AppLabError("invalid mount path")
+        container_path = _checked_container_path(container_path)  # AL-080 L5
         args += ["-v", f"{real}:{container_path}:ro"]  # 読み取り専用のみ・判定した実体を渡す
     return args
 
@@ -618,6 +722,7 @@ def docker_app_lab(
     command: Sequence[str] = (),
     mounts: Sequence[tuple[str, str]] = (),
     snapshot_root: str | Path | None = None,
+    work_dir: str | Path | None = None,
     binary: str = "docker",
     timeout: int = 30,
     ready_timeout: float = 20.0,
@@ -632,6 +737,11 @@ def docker_app_lab(
       （取得しない）。起動は `--pull never`。
     - AL-068: マウント元は `snapshot_root`（呼び出し側がこの実行のために作ったスナップショット・
       作業領域）の配下だけ。シンボリックリンクを解決した実体で判定し、その実体をマウントする。
+    - AL-080 L5: `snapshot_root` はシステムのディレクトリ（`/etc`・`/usr` 等とその配下）にできない。
+      製品から呼ぶときは `work_dir`（`Settings.work_dir`）も渡し、snapshot_root がその配下にある
+      ことを確かめる。マウント先は fullmatch で照合し、`/`・`/proc`・`/sys`・`/dev`・
+      `/etc`・`/usr`・`/bin`・`/sbin`・`/lib*`・`/run`・`/var/run`・`/root`・`/boot`
+      （配下・祖先も）と `.`/`..` の要素を拒否する。
     - 非 root・権限なし・読み取り専用ルート・資源上限。終了時に必ず破棄する。
     - 順序（AL-058、ADR-024 追記）: 対象は固定の隔離設定（`--network none` 等）で先に起動し、
       その netns を測る。渡した `AppLab` の利用者（連続検査・再検証）は、送信の束の前ごとに
@@ -639,7 +749,7 @@ def docker_app_lab(
       `AppLab.run_probes()` で送る。
     """
 
-    mount_args = _validate_app_launch(image, port, command, mounts, snapshot_root)
+    mount_args = _validate_app_launch(image, port, command, mounts, snapshot_root, work_dir)
     _require_local_image(binary, image, timeout)
     name = f"aegis-app-target-{secrets.token_hex(8)}"
     start = [
