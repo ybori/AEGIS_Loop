@@ -47,26 +47,46 @@ SECURITY_TEST_DIR = "security_tests"  # 再現テスト（AL-045 / ADR-020 §3�
 # 実行スクリプトの開始ディレクトリは固定値だけ（対象のデータから組み立てない）
 _SUITE_DIRS: frozenset[str] = frozenset({TEST_DIR, SECURITY_TEST_DIR})
 DEPS_MOUNT = "/deps"
+_INPUT_MOUNT = "/input"
 _DEP_PREFIX = "dependency_"
+
+# 対象のパス（コンテナ内）を実行スクリプトへ渡す環境変数（AL-057）。値は固定値だけ。
+TARGET_PATH_ENV = "AEGIS_TEST_PATH"
+# インタープリタの起動オプション（AL-057）。-I: 作業ディレクトリ・PYTHONPATH・ユーザーの
+# site-packages を sys.path に入れず、PYTHON* 環境変数を無視する（-E -P -s 相当）。
+# -B: -I で PYTHONDONTWRITEBYTECODE が無視されるため、バイトコードを書かないことを明示する。
+_PYTHON_FLAGS: tuple[str, ...] = ("-I", "-B")
 
 # 固定の実行スクリプト。合言葉（ノンス）は標準入力で受け取り、対象コードを読み込む前に
 # 標準入力を閉じる。全テストが最後まで実行されたときだけ、合言葉付きの結果を 1 行出す。
 # 読み込み時の終了・偽の「OK」出力では合言葉付きの結果が出ないため合格にならない。
+#
+# AL-057: 対象（/input）と依存（/deps）は、標準ライブラリの後ろ・site-packages の前に
+# 明示的に加える（-I のため作業ディレクトリは sys.path に入らない）。直下の `pprint.py` 等が
+# 標準ライブラリより先に読まれて結果を偽装することを防ぐ。/input が sys.path にあるため、
+# unittest の探索は /input を先頭に挿し直さない。
+# 結果行は json を使わず、対象コードが動く前に取り出した書き込み関数と文字列の書式だけで作る
+# （対象コードが json.dumps 等のモジュール属性を差し替えても結果が変わらない）。合言葉は
+# 関数内の局所変数だけに置き、`__main__` の大域変数として読めないようにする。
 _WRAPPER_TEMPLATE = (
-    "import json, sys, unittest\n"
-    "def _aegis(nonce):\n"
+    "import os, site, sys, unittest\n"
+    "def _aegis():\n"
+    "    write, flush, count = sys.__stdout__.write, sys.__stdout__.flush, len\n"
+    '    fmt = (\'AEGIS-RESULT {"nonce": "%s", "ran": %d, "failures": %d, \'\n'
+    '           \'"errors": %d, "skipped": %d, "unexpected": %d, "expected": %d}\\n\')\n'
+    "    nonce = sys.stdin.readline().strip()\n"
+    "    sys.stdin.close()\n"
+    "    extra = [p for p in os.environ.get('@ENV@', '').split(':') if p]\n"
+    "    sp = set(site.getsitepackages())\n"
+    "    at = next((i for i, p in enumerate(sys.path) if p in sp), len(sys.path))\n"
+    "    sys.path[at:at] = extra\n"
     "    suite = unittest.defaultTestLoader.discover('@SUITE@', top_level_dir='.')\n"
     "    r = unittest.TextTestRunner(stream=sys.stderr, verbosity=1).run(suite)\n"
-    "    out = {'nonce': nonce, 'ran': r.testsRun, 'failures': len(r.failures),\n"
-    "           'errors': len(r.errors), 'skipped': len(r.skipped),\n"
-    "           'unexpected': len(r.unexpectedSuccesses),\n"
-    "           'expected': len(r.expectedFailures)}\n"
-    "    sys.__stdout__.write('AEGIS-RESULT ' + json.dumps(out) + '\\n')\n"
-    "    sys.__stdout__.flush()\n"
-    "_n = sys.stdin.readline().strip()\n"
-    "sys.stdin.close()\n"
-    "_aegis(_n)\n"
-    "del _n\n"
+    "    write(fmt % (nonce, r.testsRun, count(r.failures), count(r.errors),\n"
+    "                 count(r.skipped), count(r.unexpectedSuccesses),\n"
+    "                 count(r.expectedFailures)))\n"
+    "    flush()\n"
+    "_aegis()\n"
 )
 
 
@@ -75,7 +95,7 @@ def _wrapper(suite_dir: str) -> str:
 
     if suite_dir not in _SUITE_DIRS:
         raise ValueError("unsupported test suite directory")
-    return _WRAPPER_TEMPLATE.replace("@SUITE@", suite_dir)
+    return _WRAPPER_TEMPLATE.replace("@ENV@", TARGET_PATH_ENV).replace("@SUITE@", suite_dir)
 
 
 _WRAPPER = _wrapper(TEST_DIR)
@@ -339,13 +359,18 @@ class ContainerUnittestRunner:
         if wrapper not in (_WRAPPER, _REPRO_WRAPPER):
             raise ValueError("unsupported wrapper")
         deps: list[str] = []
+        target_path = _INPUT_MOUNT
         if self.deps_dir is not None:
+            # 実行スクリプトは -I で PYTHONPATH を無視し、TARGET_PATH_ENV で /deps を
+            # 標準ライブラリの後ろに加える（AL-057）。PYTHONPATH はテストが起動する
+            # 子プロセス向けに従来どおり渡す。
             deps = [
                 "-v",
                 f"{self.deps_dir.resolve()}:{DEPS_MOUNT}:ro",
                 "-e",
                 f"PYTHONPATH={DEPS_MOUNT}",
             ]
+            target_path = f"{_INPUT_MOUNT}:{DEPS_MOUNT}"
         cmd = [
             self.binary,
             "run",
@@ -353,12 +378,15 @@ class ContainerUnittestRunner:
             "-i",
             *_HARDENING,
             *deps,
+            "-e",
+            f"{TARGET_PATH_ENV}={target_path}",
             "-v",
-            f"{snapshot_root.resolve()}:/input:ro",
+            f"{snapshot_root.resolve()}:{_INPUT_MOUNT}:ro",
             "-w",
-            "/input",
+            _INPUT_MOUNT,
             self.image,
             "python",
+            *_PYTHON_FLAGS,
             "-c",
             wrapper,
         ]
