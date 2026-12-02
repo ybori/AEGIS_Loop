@@ -123,6 +123,45 @@ def _snapshot_gaps(db: Session, run: Run) -> list[str]:
     ]
 
 
+# 検査器が黙って飛ばした理由（aegis_adapters.coverage の固定の語）の平易な言い換え（AL-085）
+_SCANNER_GAP_LABELS = {
+    "excluded_by_default": "検査器の既定の除外（tests/・vendor/・build/ 等）に当たるファイル",
+    "too_large": "大きすぎるため検査器が飛ばしたファイル",
+    "other": "検査したと報告されなかったファイル",
+}
+
+
+def _scanner_gaps(db: Session, run: Run) -> list[str]:
+    """検査器が黙って飛ばしたファイルを、検査器ごとに理由と件数つきで未検査として示す（AL-085）。
+
+    理由と件数は scan_worker が終端の遷移の監査（scanner_coverage_gaps）に残す。
+    """
+
+    items: list[str] = []
+    for ev in db.scalars(
+        select(AuditEvent).where(
+            AuditEvent.action == "run.transition", AuditEvent.entity_id == str(run.id)
+        )
+    ):
+        try:
+            meta = json.loads(ev.metadata_redacted)
+        except ValueError:
+            continue
+        gaps = meta.get("scanner_coverage_gaps") if isinstance(meta, dict) else None
+        if isinstance(gaps, list):
+            items = [g for g in gaps if isinstance(g, str)]
+    by_scanner: dict[str, list[str]] = {}
+    for item in items:
+        scanner, _, rest = item.partition(":")
+        reason, _, n = rest.rpartition(":")
+        label = _SCANNER_GAP_LABELS.get(reason, _SCANNER_GAP_LABELS["other"])
+        by_scanner.setdefault(scanner, []).append(f"{label} {n} 件")
+    return [
+        f"{scanner}: 検査できなかったファイルがあります（{'、'.join(parts)}）。その分は未検査です。"
+        for scanner, parts in by_scanner.items()
+    ]
+
+
 def build_report(
     db: Session, *, run_id: uuid.UUID, lib: ExplanationLibrary, now: datetime
 ) -> Report:
@@ -173,7 +212,7 @@ def build_report(
             for sr in scanner_runs
         ],
         findings=f_summaries,
-        not_scanned=_snapshot_gaps(db, run) + _not_scanned(scanner_runs),
+        not_scanned=(_snapshot_gaps(db, run) + _not_scanned(scanner_runs) + _scanner_gaps(db, run)),
         limitations=limitations,
     )
 

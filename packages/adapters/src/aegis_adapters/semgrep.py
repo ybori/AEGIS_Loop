@@ -8,6 +8,12 @@
 - docker 引数は固定テンプレート。対象パスはシェル文字列へ展開せず argv とマウント元に渡す。
 - `extra.lines`（ソース行）は保存しない。safe_summary はルール由来の短い一文に限る。
 - 出力は必ず validate_result を通し、秘密値・コード片の混入を多重防御で拒否する。
+- 対象側の設定で検査範囲を狭めさせない（ADR-030 案 C）: ``--x-ignore-semgrepignore-files`` で
+  対象の .semgrepignore と組み込みの既定の除外（tests/ vendor/ build/ 等）を使わない。上限は
+  ``--max-target-bytes=1000000`` を明示する（Opengrep と同じ）。
+- 検査不能を合格にしない（AL-085）: スナップショット内の検査すべきファイル（.py・.pyi・
+  テンプレート）のうち ``paths.scanned`` に無いもの（1 MB 超など）があれば partial にし、
+  理由ごとの件数を ``coverage_gaps`` に返す。
 """
 
 from __future__ import annotations
@@ -32,7 +38,7 @@ from aegis_core.scanning import (
 )
 from aegis_core.states import Confidence, ScannerRunStatus, Severity
 
-from . import wrapper_sinks
+from . import coverage, wrapper_sinks
 from .base import ScanRequest, validate_result
 from .containers import container_name, run_container
 
@@ -56,6 +62,10 @@ _ANALYZER_ARGS: tuple[str, ...] = ("python3", "-I", "-B", _WRAPPER_IN_CONTAINER,
 # 既定で有効にするか（ADR-018 の実測に基づく）。
 WRAPPER_SINKS_DEFAULT = True
 
+# 検査すべきファイル（AL-085）: 固定ルールの対象言語。python（.py・.pyi。実測で .pyw は対象外）と、
+# generic ルール（aegis.html.*）の paths.include のテンプレート。
+_TARGET_SUFFIXES: tuple[str, ...] = (".py", ".pyi", ".html", ".htm", ".jinja", ".jinja2", ".j2")
+
 # 固定の semgrep 引数テンプレート（ADR-007 の必須フラグを含む）。対象パスは含めない。
 _SEMGREP_ARGS: tuple[str, ...] = (
     "semgrep",
@@ -68,6 +78,12 @@ _SEMGREP_ARGS: tuple[str, ...] = (
     "--metrics=off",
     "--disable-version-check",
     "--quiet",
+    # ADR-030 案 C（採用）: 対象の .semgrepignore と組み込みの既定の除外（tests/ vendor/
+    # build/ dist/ node_modules/ .venv/ 等）を使わない（Opengrep と同じ。1.187.0 で動作を実測）。
+    # スナップショットも .semgrepignore を書き出さない（AL-039）。
+    "--x-ignore-semgrepignore-files",
+    # 1 ファイルの上限（既定と同じ値を明示）。超えるファイルは検査されず too_large の欠けになる
+    f"--max-target-bytes={coverage.SEMGREP_MAX_TARGET_BYTES}",
     _INPUT_MOUNT,
 )
 
@@ -270,6 +286,52 @@ def _rules_digest(with_wrappers: bool = False) -> str:
     return h.hexdigest()
 
 
+def _scanned_paths(data: object) -> set[str] | None:
+    """``paths.scanned``（Semgrep が検査したファイル）をスナップショット相対パスにする。
+
+    一覧が無い・形が不正なら None（何を検査したか分からない）。正規化できない項目は捨てる
+    （照合に使えないので、その分は欠けとして数えられる）。
+    """
+
+    paths = data.get("paths") if isinstance(data, dict) else None
+    scanned = paths.get("scanned") if isinstance(paths, dict) else None
+    if not isinstance(scanned, list) or not all(isinstance(p, str) for p in scanned):
+        return None
+    out: set[str] = set()
+    for p in scanned:
+        try:
+            out.add(_strip_mount_prefix(p))
+        except ValueError:
+            continue
+    return out
+
+
+def _coverage_gaps(data: object, snapshot_dir: Path) -> tuple[dict[str, int], tuple[str, ...]]:
+    """検査すべきファイルと paths.scanned を突き合わせる（AL-085）。
+
+    戻り値: (理由ごとの件数, 注記)。
+    """
+
+    expected = coverage.target_files(snapshot_dir, _TARGET_SUFFIXES)
+    if not expected:
+        return {}, ()
+    scanned = _scanned_paths(data)
+    if scanned is None:
+        counts = {coverage.REASON_OTHER: len(expected)}
+        notes: tuple[str, ...] = ("semgrep output did not list scanned files",)
+    else:
+        # 既定の除外は引数で無効にしている（ADR-030）。上限超え以外は理由不明（other）として数える
+        counts = coverage.classify_unscanned(
+            coverage.unscanned(expected, scanned),
+            ignored_dirs=frozenset(),
+            max_bytes=coverage.SEMGREP_MAX_TARGET_BYTES,
+        )
+        notes = ()
+    if not counts:
+        return {}, ()
+    return counts, (*notes, coverage.gap_note("semgrep", counts))
+
+
 def _semgrep_args(extra_config: str | None) -> tuple[str, ...]:
     """固定テンプレートに、生成規則の --config を（あれば）足す。対象パスは含めない。"""
 
@@ -344,10 +406,11 @@ class SemgrepScanner:
         duration_ms: int | None = None,
         error_code: str | None = None,
         notes: tuple[str, ...] = (),
+        coverage_gaps: tuple[tuple[str, int], ...] = (),
     ) -> ScannerResult:
-        coverage = "Python files in the snapshot (local rules semgrep-python-v1)"
+        scope = "Python files in the snapshot (local rules semgrep-python-v1)"
         if self._wrapper_sinks:
-            coverage += " + wrapper-function call sites (ADR-018, approximate)"
+            scope += " + wrapper-function call sites (ADR-018, approximate)"
         return validate_result(
             ScannerResult(
                 scanner=self.name,
@@ -356,11 +419,12 @@ class SemgrepScanner:
                 rule_namespace=_RULE_NAMESPACE,
                 status=status,
                 observations=observations,
-                coverage=coverage,
+                coverage=scope,
                 duration_ms=duration_ms,
                 rules_digest=_rules_digest(self._wrapper_sinks),
                 error_code=error_code,
                 notes=notes,
+                coverage_gaps=coverage_gaps,
             )
         )
 
@@ -453,14 +517,23 @@ class SemgrepScanner:
 
         errors = data.get("errors") if isinstance(data, dict) else None
         error_count = len(errors) if isinstance(errors, list) else 0
-        notes = ((f"{error_count} scanner errors",) if error_count else ()) + problems + info
-        status = ScannerRunStatus.PARTIAL if error_count or problems else ScannerRunStatus.SUCCESS
+        # AL-085: 既定の除外・大きさの上限で黙って飛ばされたファイルを欠けとして数える
+        gap_counts, gap_notes = _coverage_gaps(data, request.snapshot_dir)
+        notes = (
+            ((f"{error_count} scanner errors",) if error_count else ())
+            + gap_notes
+            + problems
+            + info
+        )
+        incomplete = bool(error_count or problems or gap_counts)
+        status = ScannerRunStatus.PARTIAL if incomplete else ScannerRunStatus.SUCCESS
 
         return self._result(
             status,
             observations,
             duration_ms=duration_ms,
             notes=notes,
+            coverage_gaps=coverage.as_gaps(gap_counts),
         )
 
 
@@ -472,7 +545,11 @@ class _ImagePin:
     image_digest: str = _IMAGE_DIGEST
     version: str = _VERSION
     required_flags: tuple[str, ...] = field(
-        default_factory=lambda: ("--metrics=off", "--disable-version-check")
+        default_factory=lambda: (
+            "--metrics=off",
+            "--disable-version-check",
+            "--x-ignore-semgrepignore-files",  # ADR-030 案 C
+        )
     )
 
 

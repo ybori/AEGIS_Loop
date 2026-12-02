@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import subprocess
 import time
 from collections.abc import Sequence
@@ -37,6 +36,7 @@ from aegis_core.scanning import (
 )
 from aegis_core.states import Confidence, ScannerRunStatus, Severity
 
+from . import coverage
 from .base import ScanRequest, validate_result
 from .containers import container_name, run_container
 from .semgrep import ScannerRunner
@@ -249,6 +249,7 @@ class BanditScanner:
         duration_ms: int | None = None,
         error_code: str | None = None,
         notes: tuple[str, ...] = (),
+        coverage_gaps: tuple[tuple[str, int], ...] = (),
     ) -> ScannerResult:
         return validate_result(
             ScannerResult(
@@ -265,6 +266,7 @@ class BanditScanner:
                 rules_digest=_rules_digest(),
                 error_code=error_code,
                 notes=notes,
+                coverage_gaps=coverage_gaps,
             )
         )
 
@@ -323,26 +325,24 @@ class BanditScanner:
             notes.append(f"{len(error_list)} files could not be scanned")
         # Bandit は読めないディレクトリを黙って飛ばし、0 件の成功を返す（実測）。
         # スナップショット側の .py と、Bandit が処理したと報告したファイルを突き合わせる。
-        unscanned = len(_expected_files(request.snapshot_dir) - _reported_files(data, error_list))
+        expected = coverage.target_files(request.snapshot_dir, _PY_SUFFIXES)
+        missing = coverage.unscanned(expected, _reported_files(data, error_list))
+        unscanned = len(missing)
+        # 既定の除外は -x で無効化しており、大きさの上限も無い。理由はすべて other（AL-085）
+        gap_counts = coverage.classify_unscanned(missing, ignored_dirs=frozenset(), max_bytes=None)
         if unscanned:
             notes.append(f"{unscanned} Python files were not reported as scanned")
         if dropped:
             notes.append(f"{dropped} results ignored (outside kept tests or literal shell command)")
         partial = bool(error_list) or unscanned > 0
         status = ScannerRunStatus.PARTIAL if partial else ScannerRunStatus.SUCCESS
-        return self._result(status, ordered, duration_ms=duration_ms, notes=tuple(notes))
-
-
-def _expected_files(root: Path) -> set[str]:
-    """スナップショット内で Bandit が検査すべきファイル（シンボリックリンクは辿らない）。"""
-
-    found: set[str] = set()
-    for dirpath, _dirs, files in os.walk(root):
-        for name in files:
-            p = Path(dirpath) / name
-            if name.endswith(_PY_SUFFIXES) and p.is_file() and not p.is_symlink():
-                found.add(p.relative_to(root).as_posix())
-    return found
+        return self._result(
+            status,
+            ordered,
+            duration_ms=duration_ms,
+            notes=tuple(notes),
+            coverage_gaps=coverage.as_gaps(gap_counts),
+        )
 
 
 def _reported_files(data: dict[str, object], errors: list[dict[str, object]]) -> set[str]:
