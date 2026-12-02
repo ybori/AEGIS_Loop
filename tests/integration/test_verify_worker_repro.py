@@ -84,12 +84,19 @@ def _audits(c: Ctx, action: str) -> list[tuple[str, dict[str, object]]]:
 # --- 外部の指摘（元の検査に対象が無い） ---------------------------------------------------
 
 
-def test_external_finding_fixed_by_repro_fail_to_pass_is_verified(rctx: Ctx) -> None:
+def test_external_finding_fixed_by_repro_fail_to_pass_is_unknown(rctx: Ctx) -> None:
+    """AL-072 / ADR-026 Q2: 再現テストの失敗→合格だけが根拠なら unknown（従来は verified）。
+
+    再現テストは対象コードと同じプロセスで動き、作り込んだコードで合格を装える（AL-071 E1）。
+    判定をテストの外に置く形式（AL-073）ができるまで、外部の指摘を確認済みにしない。
+    """
     runner = SuiteFakeRunner()
     _use(rctx, runner)
     _approve(rctx, FIX)
     body = _verify(rctx).json()
-    assert body["result"] == "pass" and body["status"] == "verified", body
+    assert body["result"] == "unknown" and body["status"] != "verified", body
+    assert body["reasons"] == ["repro_only_in_process"]
+    assert body["test_basis"] == "in_process"
     # 固定テストと再現テストを、元・候補の両方で実行する
     assert sorted(runner.calls) == sorted(
         [("tests", "base"), ("tests", "candidate"), ("repro", "base"), ("repro", "candidate")]
@@ -242,10 +249,14 @@ def test_repro_counts_compared_through_container_runner(
     tmp_path: Path, cand_ran: int, result: str
 ) -> None:
     for c in _setup(tmp_path, files=REPRO_FILES):
-        _use(c, ContainerUnittestRunner(binary=_fake_docker(tmp_path, cand_ran)))
+        # 対象が元の検査にある状況で比べる（AL-072: 再現テストだけが根拠なら件数が合っても
+        # unknown になり、件数比較の効果を見分けられないため）
+        _use(c, ContainerUnittestRunner(binary=_fake_docker(tmp_path, cand_ran)), blind=False)
         _approve(c, FIX)
         body = _verify(c).json()
         assert body["result"] == result, body
+        if result == "unknown":
+            assert "repro_unknown" in body["reasons"], body
         ((_, meta),) = _audits(c, "repair.repro_tests")
         assert meta["baseline"] == "failed" and meta["ran"] == 2
         assert meta["candidate"] == ("passed" if result == "pass" else "unknown")

@@ -116,6 +116,38 @@ _WEAKEN_TERMS = (
     r"\bsys\.modules\b",
     r"\bbuiltins\b",
     r"\batexit\b",
+    # AL-072 / ADR-026 推奨 2（Q3）: 同じプロセスで動くテストの判定を偽る手口（AL-071 の実験 E1）。
+    # A1: フレームをたどって実行スクリプトの局所変数（合言葉）を読む。A2: unittest の結果
+    # オブジェクトの記録関数を無効化する。どちらも従来の禁止語を含まず受理されていた。
+    # `getattr` と文字列連結で回避できる点は既存の語と同じで、多層防御の 1 つにすぎない。
+    # フレーム・トレース・GC の内省
+    r"\b_getframe",  # sys._getframe / sys._getframemodulename
+    r"\b_current_frames\b",
+    r"\bf_back\b",
+    r"\bf_locals\b",
+    r"\bf_globals\b",
+    r"\btb_frame\b",
+    r"\bcurrentframe\b",  # inspect.currentframe / from inspect import currentframe
+    r"\binspect\.(stack|trace)\b",
+    r"\bget(outer|inner)frames\b",
+    r"\bwalk_stack\b",
+    r"\bcapture_locals\b",
+    r"\bsettrace",  # sys.settrace / threading.settrace / settrace_all_threads
+    r"\bsetprofile",
+    r"\bsys\.monitoring\b",
+    r"\bgc\.get_(objects|referrers|referents)\b",
+    r"\bget_referrers\b",
+    r"\bget_referents\b",
+    r"\bfrom\s+gc\s+import\b",
+    # 文字列で組み立てたモジュール名の読み込み（`__import__("g" "c")` 等。上の語を避ける常套手段）
+    r"\b__import__\b",
+    # 実行スクリプトの結果行・unittest の結果の記録（TestResult の属性）
+    r"AEGIS-RESULT",
+    r"\bTestResult\b",
+    r"\badd(Failure|Error|Skip|Success|SubTest|ExpectedFailure|UnexpectedSuccess)\b",
+    r"\bwasSuccessful\b",
+    r"\btestsRun\b",
+    r"\b(start|stop)Test(Run)?\b",
 )
 _TEST_WEAKENING = re.compile("|".join(_WEAKEN_TERMS), re.IGNORECASE)
 

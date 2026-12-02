@@ -1,10 +1,13 @@
 # ADR-026 テスト結果の偽装への対策: プロセス外の観測の比較と、判定をテストの外に置く再現テスト
 
-- 状態: 提案（レビュー待ち）
-- 日付: 2026-12-02
-- 関連: AL-071, AL-057, AL-045, AL-038, AL-042, ADR-013, ADR-014, ADR-020, FR11, NFR01, NFR02, T10, T11,
+- 状態: 採用（2026-12-02 利用者決定: 推奨案と Q1〜Q4 の推奨回答）
+- 日付: 2026-12-02（提案・採用。推奨 2・3 と Q2 は AL-072 で実装、推奨 4（案 G）は AL-073）
+- 関連: AL-071, AL-072, AL-073, AL-057, AL-045, AL-038, AL-042, ADR-013, ADR-014, ADR-020, FR11, NFR01, NFR02, T10, T11,
   [AL-057 の記録](../evidence/AL-057-test-runner-shadowing.md) §6, [赤チーム検証](../evidence/redteam-inputs.md) §3,
-  [AL-071 の記録](../evidence/AL-071-adr-proposals.md)
+  [AL-071 の記録](../evidence/AL-071-adr-proposals.md), [AL-072 の実装記録](../evidence/AL-072-repro-forgery.md)
+
+> 以下の「背景」〜「採らない場合」は提案時の本文のまま残す。採用した内容と実装での差分は末尾の
+> 「決定（2026-12-02）」「実装での差分（AL-072）」を正とする。
 
 ## 背景
 AL-057 の残リスク: 固定テスト（AL-038）と再現テスト（AL-045）は対象コードと同じプロセスで動く。テストが読み込むモジュールが
@@ -138,3 +141,35 @@ AL-071 は「結果をテストのプロセスの外から観測する方式」�
 ## 採らない場合
 AL-057 の残リスクは現状のまま（[AL-057 §6](../evidence/AL-057-test-runner-shadowing.md)）。同じプロセスで動くテストの合格は、作り込んだコードで
 偽装できる。本 ADR の実験（E1・E3）はその具体例として証跡に残る。
+
+## 決定（2026-12-02）
+利用者「推奨で進めて」（2026-12-02）により、推奨案と Q1〜Q4 の推奨回答を採用した（[AL-072](../issues/AL-072.md) の判断記録）。
+
+| 問 | 決定 |
+|---|---|
+| Q1 | 監督者方式（案 B・C）は採らない。案 D・E も偽装対策として実装しない |
+| Q2 | **再現テストだけを根拠にした verified（対象の指摘が元の検査に無く、再現テストの失敗→合格だけで合格とする場合）を、案 G の形式ができるまで unknown に下げ、理由 `repro_only_in_process` を付ける**（下記の注記を参照） |
+| Q3 | 差分の禁止語（`_WEAKEN_TERMS`）にフレーム・GC の内省語を加え、誤拒否を手元の資料で測る |
+| Q4 | 案 G（判定をテストの外に置く再現テスト、関数単位の JSON から）を後続 Issue [AL-073](../issues/AL-073.md) として起票済み |
+
+**Q2 の注記（本文との食い違い）**: 提案時の本文は Q2 の推奨を「(a) 維持して注記する」とし、推奨 3 に「判定の結果そのものは変えない（Q2）」
+と書いていた。一方、採用の判断を記録した AL-072 は「(Q2) …verified を unknown に下げ、理由を付ける」と定める。AL-072 の記載に従い、
+安全側の (b) を実装した（verified が出にくくなる方向で、安全境界を緩めない）。(a) に戻す場合は外部の指摘が再び再現テストだけで
+verified になるため、人の判断で本 ADR を改めること。
+
+## 実装での差分（AL-072）
+提案本文と異なる点と理由。安全境界を緩める変更はない。詳細と測定は [AL-072 の実装記録](../evidence/AL-072-repro-forgery.md)。
+
+1. **判定（Q2）**: `aegis_core.verification.verify` で、対象が元の検査に無く再現テストが失敗→合格のとき、従来は理由なし（pass）だったものを
+   `repro_only_in_process`（判断不能 = unknown）にした。確定的な不合格理由（候補の固定テストの失敗・新規指摘・未承認等）があれば従来どおり fail。
+   対象が元の検査にあり候補で消えた場合（再現テストの有無を問わず）は変えていない。
+2. **禁止語（推奨 2・Q3）**: 推奨 2 の 5 語（`_getframe`・`f_back`・`f_locals`・`gc.get_objects`・`gc.get_referrers`）に加え、同じ情報に届く
+   内省（`f_globals`・`tb_frame`・`sys._current_frames`・`inspect.currentframe/stack/trace`・`getouterframes`・`traceback.walk_stack`・
+   `capture_locals`・`settrace`・`setprofile`・`sys.monitoring`・`gc.get_referents`・`from gc import`）、文字列で組み立てたモジュール名の読み込み
+   （`__import__`）、実行スクリプトの結果行（`AEGIS-RESULT`）、unittest の結果の記録（`TestResult`・`addFailure` 等の `add*`・`wasSuccessful`・
+   `testsRun`・`startTest`/`stopTest`）を加えた。大文字小文字は既存の語と同じく区別しない。`getattr` と文字列連結で回避できる点は変わらない。
+3. **判定の根拠（推奨 3）**: 判定（`Verdict.basis`）・監査（`repair.verify` の `test_basis`）・API（verify-run の応答と確認結果の `test_basis`、
+   説明の `test_basis_note`）・画面（「システムがやったこと」の注記と詳細の `test basis`）に `in_process` / `none` を残す。
+   提案本文の `out_of_process` は案 G の実装（AL-073）まで値として持たない（使われない値で外の観測と誤読されないため）。
+   保存先は既存の監査メタデータ（再現テストの結果と同じ方式）で、DB の列は追加していない（理由は実装記録）。
+

@@ -127,8 +127,12 @@ def test_fail_verification_has_reason_texts(ctx: Ctx) -> None:
 def test_external_style_finding_with_repro_tests(rctx: Ctx) -> None:
     _use(rctx, SuiteFakeRunner())
     _approve(rctx, FIX)
-    assert _verify(rctx).json()["result"] == "pass"
+    # AL-072 / ADR-026 Q2: 再現テストだけが根拠の確認は unknown（従来は pass）
+    assert _verify(rctx).json()["result"] == "unknown"
     body = _get_ver(rctx).json()
+    assert body["result"] == "unknown" and body["repair_status"] != "verified"
+    assert body["reasons"] == ["repro_only_in_process"]
+    assert body["test_basis"] == "in_process"
     assert body["repro"]["used"] is True
     assert body["repro"]["baseline"] == "failed" and body["repro"]["candidate"] == "passed"
     assert body["repro"]["baseline_label"] == "不合格"

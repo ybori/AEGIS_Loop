@@ -16,9 +16,11 @@ from typing import Any
 
 from .explanations import FORBIDDEN_TERMS, ForbiddenTermError
 from .states import VerificationResult
-from .verification import TestOutcome, VerificationReason
+from .verification import ResultBasis, TestOutcome, VerificationReason
 
 STEP_KEYS = ("isolate", "scan", "tests", "repro", "compare")
+# 判定の根拠ごとの注記（AL-072 / ADR-026 推奨 3）。テストの結果を使わない確認（none）は注記しない
+BASIS_NOTE_KEYS = (ResultBasis.IN_PROCESS.value,)
 
 
 @dataclass(frozen=True)
@@ -58,6 +60,7 @@ class VerificationTexts:
     repro_expectation: str
     reasons: dict[str, ReasonText]
     fallback: ReasonText
+    basis_notes: dict[str, str]
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> VerificationTexts:
@@ -87,6 +90,13 @@ class VerificationTexts:
         extra = set(reasons_raw) - set(reasons)
         if extra:
             raise ValueError(f"unknown reason codes in texts: {sorted(extra)}")
+        basis_raw = raw.get("test_basis", {})
+        if not isinstance(basis_raw, dict):
+            raise ValueError("missing test_basis texts")
+        basis_notes = {k: _str(basis_raw, k, "test_basis") for k in BASIS_NOTE_KEYS}
+        extra_basis = set(basis_raw) - set(basis_notes)
+        if extra_basis:
+            raise ValueError(f"unknown test_basis keys in texts: {sorted(extra_basis)}")
         fb = raw.get("fallback_reason", {})
         fallback = ReasonText(
             "", _str(fb, "text", "fallback_reason"), _str(fb, "action", "fallback_reason"), False
@@ -98,6 +108,7 @@ class VerificationTexts:
             repro_expectation=_str(raw, "repro_expectation", "root"),
             reasons=reasons,
             fallback=fallback,
+            basis_notes=basis_notes,
         )
 
     @classmethod
@@ -113,6 +124,11 @@ class VerificationTexts:
         if found is not None:
             return found
         return ReasonText(code, self.fallback.text, self.fallback.action, False)
+
+    def basis_note(self, basis: str | None) -> str | None:
+        """判定の根拠の注記。注記の無い根拠（none）・記録なし・未知の値は None（推測しない）。"""
+
+        return self.basis_notes.get(basis or "")
 
     def outcome(self, value: str | None) -> str:
         return self.outcomes.get(value or "", self.outcomes[TestOutcome.UNKNOWN.value])

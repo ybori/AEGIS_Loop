@@ -27,7 +27,7 @@ from aegis_adapters.model_factory import build_model_adapter, send_digest, send_
 from aegis_adapters.model_remote import CLI_PROVIDERS, ModelConfig
 from aegis_core.safety import Operation, Reason, SafetyContext, evaluate
 from aegis_core.states import VerificationResult
-from aegis_core.verification import SideResult, TestOutcome, VerificationInput
+from aegis_core.verification import ResultBasis, SideResult, TestOutcome, VerificationInput
 from aegis_core.verification_texts import VerificationTexts
 
 from ..db.models import AuditEvent, Finding, Policy, Project, Repair, Verification
@@ -358,6 +358,8 @@ class VerifyOut(BaseModel):
     status: str
     result: str
     reasons: list[str]
+    # 判定に使ったテストの結果の根拠: in_process（同じプロセスで動くテスト）/ none（AL-072）
+    test_basis: str
 
 
 @router.post("/repairs/{repair_id}/verify", status_code=200, response_model=VerifyOut)
@@ -419,6 +421,7 @@ def verify_repair(
         status=repair.status,
         result=verdict.result.value,
         reasons=[r.value for r in verdict.reasons],
+        test_basis=verdict.basis.value,
     )
 
 
@@ -488,6 +491,7 @@ def run_verify_repair(
         status=repair.status,
         result=verdict.result.value,
         reasons=[r.value for r in verdict.reasons],
+        test_basis=verdict.basis.value,
     )
 
 
@@ -592,6 +596,8 @@ class VerificationExplanationOut(BaseModel):
     steps: list[str]
     reasons: list[ReasonOut]
     repro_expectation: str | None
+    # 判定の根拠の注記（AL-072 / ADR-026 推奨 3）。テストの結果を使っていない・記録なしは None
+    test_basis_note: str | None
 
 
 class VerificationDetailOut(BaseModel):
@@ -605,6 +611,8 @@ class VerificationDetailOut(BaseModel):
     baseline_run_id: uuid.UUID
     candidate_run_id: uuid.UUID
     repro: ReproOut
+    # 判定に使ったテストの結果の根拠（in_process / none）。記録の無い古い確認は None
+    test_basis: str | None
     finding: RepairFindingOut
     explanation: VerificationExplanationOut
 
@@ -699,6 +707,38 @@ def _repro_outcomes(db: DB, repair_id: uuid.UUID, at: datetime) -> tuple[str, st
     return norm(meta.get("baseline")), norm(meta.get("candidate"))
 
 
+def _test_basis(db: DB, repair_id: uuid.UUID, at: datetime) -> str | None:
+    """同じ確認で記録した判定の根拠（監査 ``repair.verify`` の ``test_basis``、AL-072）。
+
+    確認の記録と同じ時刻の監査だけを見る（``_repro_outcomes`` と同じ）。記録が無い・既知の値以外は
+    None（推測で埋めない）。同じ時刻に複数あれば、注記を出す側（in_process）を優先する。
+    """
+
+    events = db.scalars(
+        select(AuditEvent)
+        .where(
+            AuditEvent.action == "repair.verify",
+            AuditEvent.entity_type == "repair",
+            AuditEvent.entity_id == str(repair_id),
+            AuditEvent.timestamp == at,
+        )
+        .order_by(AuditEvent.id)
+    ).all()
+    known = {b.value for b in ResultBasis}
+    found: set[str] = set()
+    for event in events:
+        try:
+            meta = json.loads(event.metadata_redacted)
+        except ValueError:
+            continue
+        value = meta.get("test_basis") if isinstance(meta, dict) else None
+        if isinstance(value, str) and value in known:
+            found.add(value)
+    if ResultBasis.IN_PROCESS.value in found:
+        return ResultBasis.IN_PROCESS.value
+    return found.pop() if found else None
+
+
 @router.get("/repairs/{repair_id}/verification", response_model=VerificationDetailOut)
 def get_verification(
     repair_id: uuid.UUID, request: Request, session: CurrentSession, db: DB
@@ -726,6 +766,7 @@ def get_verification(
     else:
         result = ver.result
     repro = _repro_outcomes(db, repair.id, ver.created_at)
+    basis = _test_basis(db, repair.id, ver.created_at)
     steps = [texts.steps["isolate"], texts.steps["scan"], texts.steps["tests"]]
     if repro is not None:
         steps.append(texts.steps["repro"])
@@ -748,6 +789,7 @@ def get_verification(
             baseline_label=texts.outcome(repro[0]) if repro else None,
             candidate_label=texts.outcome(repro[1]) if repro else None,
         ),
+        test_basis=basis,
         finding=_finding_out(finding, request),
         explanation=VerificationExplanationOut(
             headline=rt.headline,
@@ -759,5 +801,6 @@ def get_verification(
                 for r in (texts.reason(c) for c in codes)
             ],
             repro_expectation=texts.repro_expectation if repro is not None else None,
+            test_basis_note=texts.basis_note(basis),
         ),
     )

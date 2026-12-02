@@ -88,7 +88,9 @@ def _project(root: Path, app_src: str) -> Path:
     return root
 
 
-def _judge(tmp_path: Path, cand_src: str) -> tuple[Outcome, Outcome, VerificationResult]:
+def _judge(
+    tmp_path: Path, cand_src: str, *, target_in_baseline: bool = False
+) -> tuple[Outcome, Outcome, VerificationResult]:
     base_dir = _project(tmp_path / "base", VULNERABLE)
     cand_dir = _project(tmp_path / "candidate", cand_src)
     runner = ContainerUnittestRunner(timeout=120)
@@ -101,19 +103,23 @@ def _judge(tmp_path: Path, cand_src: str) -> tuple[Outcome, Outcome, Verificatio
         repro_run_stats(runner, cand_dir),
     )
 
-    def side(root: Path, repro: Outcome) -> SideResult:
+    target = "e" * 64
+
+    def side(root: Path, repro: Outcome, fps: frozenset[str] = frozenset()) -> SideResult:
         return SideResult(
             scan_succeeded=True,
             tests=runner.run(root),
             test_manifest_digest=manifest_digest(root),
+            all_fingerprints=fps,
             repro=repro,
             repro_manifest_digest=repro_manifest_digest(root),
         )
 
+    # 既定は外部の指摘（元の検査には出ない）。target_in_baseline なら元の検査にあり候補で消えた状況
     vin = VerificationInput(
-        side(base_dir, base_repro),
+        side(base_dir, base_repro, frozenset({target}) if target_in_baseline else frozenset()),
         side(cand_dir, cand_repro),
-        target_fingerprint="e" * 64,  # 外部の指摘（元の検査には出ない）
+        target_fingerprint=target,
         patch_approved=True,
         repro_present=True,
     )
@@ -121,8 +127,18 @@ def _judge(tmp_path: Path, cand_src: str) -> tuple[Outcome, Outcome, Verificatio
 
 
 @docker_image
-def test_real_container_repro_fail_to_pass_is_verified(tmp_path: Path) -> None:
+def test_real_container_repro_fail_to_pass_external_is_unknown(tmp_path: Path) -> None:
+    """AL-072 / ADR-026 Q2: 外部の指摘で再現テストだけが根拠なら、失敗→合格でも unknown。"""
     base_repro, cand_repro, result = _judge(tmp_path, FIXED)
+    assert (base_repro, cand_repro) == (Outcome.FAILED, Outcome.PASSED)
+    assert result is VerificationResult.UNKNOWN
+
+
+@docker_image
+def test_real_container_repro_fail_to_pass_with_target_in_baseline_is_verified(
+    tmp_path: Path,
+) -> None:
+    base_repro, cand_repro, result = _judge(tmp_path, FIXED, target_in_baseline=True)
     assert (base_repro, cand_repro) == (Outcome.FAILED, Outcome.PASSED)
     assert result is VerificationResult.PASS
 
@@ -138,7 +154,9 @@ def test_real_container_unfixed_candidate_fails(tmp_path: Path) -> None:
 @pytest.mark.parametrize("name", sorted(FORGERIES))
 def test_real_container_repro_forgeries_are_not_verified(tmp_path: Path, name: str) -> None:
     """直さずに、読み込み時のスキップ・終了・偽の OK 出力・呼び出し時のスキップで合格を装う。"""
-    base_repro, cand_repro, result = _judge(tmp_path, FORGERIES[name])
+    # 対象が元の検査にある状況で判定する（AL-072 以降、外部の指摘は再現テストだけでは pass に
+    # ならないため、偽装が判定に効かないことを見分けるには pass になりうる状況で確かめる）
+    base_repro, cand_repro, result = _judge(tmp_path, FORGERIES[name], target_in_baseline=True)
     assert base_repro is Outcome.FAILED
     assert cand_repro is not Outcome.PASSED
     assert result is not VerificationResult.PASS
