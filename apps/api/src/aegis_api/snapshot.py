@@ -6,6 +6,7 @@
   submodule（160000）は書き出さずに記録する。
 - パスは正規化し、書き出し先の外に出るもの・.git 配下は拒否する。
 - 1 ファイル・合計サイズの上限を超えたものは書き出さずに記録する。
+- 名前を UTF-8 として復号できないもの（AL-081）は書き出さずに記録する（検査範囲の欠け）。
 """
 
 from __future__ import annotations
@@ -64,11 +65,35 @@ class SnapshotInfo:
 
         return [(p, r) for p, r in self.skipped if r not in BY_DESIGN_SKIPS]
 
+    def coverage_gap_counts(self) -> dict[str, int]:
+        """欠けの理由ごとの件数（監査に残す用。パスは対象側の文字列なので含めない）。"""
 
-def _parse_ls_tree(raw: bytes) -> list[tuple[str, str, str, str]]:
-    """`ls-tree -r -z --full-tree` の出力を (mode, type, oid, path) に分解する。"""
+        counts: dict[str, int] = {}
+        for _, reason in self.coverage_gaps:
+            counts[reason] = counts.get(reason, 0) + 1
+        return dict(sorted(counts.items()))
 
-    entries: list[tuple[str, str, str, str]] = []
+
+# 名前を UTF-8 として復号できないファイルの理由（AL-081）。設計上の除外ではない＝検査範囲の欠け
+UNREPRESENTABLE_FILENAME = "unrepresentable_filename"
+
+
+@dataclass(frozen=True)
+class _TreeEntry:
+    mode: str
+    typ: str
+    oid: str
+    path: str  # 表示・記録用。復号できないバイトは \xNN で表す（孤立サロゲートを含まない）
+    decodable: bool  # 元のバイト列が UTF-8 として正しいか
+
+
+def _parse_ls_tree(raw: bytes) -> list[_TreeEntry]:
+    """`ls-tree -r -z --full-tree` の出力を分解する。名前はバイト列のまま UTF-8 か判定する。
+
+    -z の出力は名前を引用符で囲まず、バイト列のまま返す（core.quotePath に依らない）。
+    """
+
+    entries: list[_TreeEntry] = []
     for rec in raw.split(b"\0"):
         if not rec:
             continue
@@ -77,7 +102,13 @@ def _parse_ls_tree(raw: bytes) -> list[tuple[str, str, str, str]]:
         if len(parts) != 3 or not path:
             raise SnapshotError("unexpected ls-tree output")
         mode, typ, oid = parts
-        entries.append((mode, typ, oid, path.decode("utf-8", "surrogateescape")))
+        try:
+            entries.append(_TreeEntry(mode, typ, oid, path.decode("utf-8"), True))
+        except UnicodeDecodeError:
+            # 書き出しても Semgrep 等は名前を扱えず黙って飛ばす（エラー 0 の success になる）。
+            # 指摘のパス・指紋・DB・レポートにも表せないので、書き出さずに欠けとして記録する
+            shown = path.decode("utf-8", "backslashreplace")
+            entries.append(_TreeEntry(mode, typ, oid, shown, False))
     return entries
 
 
@@ -144,13 +175,16 @@ def export_snapshot(repo: Path, rev: str, dest: Path) -> SnapshotInfo:
 
     info = SnapshotInfo(commit_sha=sha, root=dest)
     regular: list[tuple[str, str, str]] = []
-    for mode, typ, oid, path in entries:
+    for ent in entries:
+        mode, typ, oid, path = ent.mode, ent.typ, ent.oid, ent.path
         if mode == "120000":
             info.skipped.append((path, "symlink"))
         elif mode == "160000" or typ == "commit":
             info.skipped.append((path, "submodule"))
         elif path.rsplit("/", 1)[-1].lower() in SCANNER_CONTROL_FILES:
             info.skipped.append((path, "scanner_control_file"))
+        elif not ent.decodable:
+            info.skipped.append((path, UNREPRESENTABLE_FILENAME))
         elif typ == "blob" and mode in ("100644", "100755"):
             regular.append((mode, oid, path))
         else:
