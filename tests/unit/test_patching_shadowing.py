@@ -13,7 +13,7 @@ pytestmark = pytest.mark.safety
 
 
 def _diff(path: str) -> str:
-    lines = [f"diff --git a/{path} b/{path}", "--- a/" + path, "+++ b/" + path, "@@ -1,2 +1,2 @@"]
+    lines = [f"diff --git a/{path} b/{path}", "--- a/" + path, "+++ b/" + path, "@@ -1 +1 @@"]
     lines += ["-old line", "+new line"]
     return "\n".join(lines) + "\n"
 

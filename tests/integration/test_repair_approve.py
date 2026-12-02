@@ -21,7 +21,7 @@ pytestmark = pytest.mark.safety
 SHA = "a" * 40
 GOOD_DIFF = (
     "diff --git a/app/tasks.py b/app/tasks.py\n--- a/app/tasks.py\n"
-    "+++ b/app/tasks.py\n@@ -1,2 +1,3 @@\n-bad\n+good\n+safe\n"
+    "+++ b/app/tasks.py\n@@ -1 +1,2 @@\n-bad\n+good\n+safe\n"
 )
 
 

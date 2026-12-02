@@ -362,7 +362,7 @@ SHIFT_SOURCE = (
 )
 SHIFT_FIX = (
     "diff --git a/app/tasks.py b/app/tasks.py\n--- a/app/tasks.py\n+++ b/app/tasks.py\n"
-    "@@ -1,3 +1,14 @@\n import os\n-run(bad())\n"
+    "@@ -1,3 +1,13 @@\n import os\n-run(bad())\n"
     + "".join(f"+# added {i}\n" for i in range(10))
     + "+run(good())\n x0 = 0\n"
 )
