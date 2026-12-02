@@ -113,8 +113,9 @@ EVALUATION_ONLY_REQUIRED = (
     "and ai_enabled checks, so it must never be used on user projects. To send the benchmark "
     "slices to this model, pass --acknowledge-evaluation-only together with --yes."
 )
-_PINNED_COMMIT = re.compile(r"^[0-9a-f]{40}$")
-_TARGET_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+# fullmatch で照合する（AL-083: `$` は末尾の改行の直前にも一致するため使わない）。
+_PINNED_COMMIT = re.compile(r"[0-9a-f]{40}")
+_TARGET_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 
 
 def _load_bo() -> ModuleType:
@@ -179,10 +180,10 @@ def benchmark_target_problem(targets: Sequence[Any]) -> str | None:
         return "no benchmark targets"
     names: set[str] = set()
     for t in targets:
-        if not isinstance(t.name, str) or not _TARGET_NAME.match(t.name) or t.name in names:
+        if not isinstance(t.name, str) or not _TARGET_NAME.fullmatch(t.name) or t.name in names:
             return f"benchmark target name invalid or duplicated: {t.name!r}"
         names.add(t.name)
-        if not isinstance(t.commit, str) or not _PINNED_COMMIT.match(t.commit):
+        if not isinstance(t.commit, str) or not _PINNED_COMMIT.fullmatch(t.commit):
             return f"{t.name}: commit is not pinned (40 hex digits)"
         if not isinstance(t.url, str) or not (t.url.startswith("https://") or t.url == str(ROOT)):
             return f"{t.name}: url must be https or this repository"

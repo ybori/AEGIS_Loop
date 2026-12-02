@@ -95,15 +95,16 @@ MAX_LABEL_CHARS: Final = 200
 MAX_SLICE_ID_CHARS: Final = 128
 
 SLICE_ALIAS: Final = "S001"  # 1 回の送信は 1 切り出し
-_ALIAS_SUFFIX = re.compile(r"^\.[A-Za-z0-9]{1,8}$")
-_HEX64 = re.compile(r"^[0-9a-f]{64}$")
+# fullmatch で照合する（AL-083: `$` は末尾の改行の直前にも一致するため使わない）。
+_ALIAS_SUFFIX = re.compile(r"\.[A-Za-z0-9]{1,8}")
+_HEX64 = re.compile(r"[0-9a-f]{64}")
 
 MAX_HYPOTHESES: Final = 20
 MAX_RATIONALE_CHARS: Final = 600
 MAX_DESCRIPTION_CHARS: Final = 300
 MAX_REPRO_CHARS: Final = 4000
 
-_SLICE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}$")
+_SLICE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}")  # fullmatch（AL-083）
 _CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 AUDIT_SYSTEM_PROMPT: Final = (
@@ -182,7 +183,7 @@ class Slice:
         return self.sink.line
 
     def validate(self) -> Slice:
-        if not _SLICE_ID.match(self.id):
+        if not _SLICE_ID.fullmatch(self.id):
             raise SliceRejected("slice_id_invalid")
         if not 1 <= len(self.spans) <= MAX_SPANS:
             raise SliceRejected("span_count_invalid")
@@ -301,7 +302,7 @@ class SendAliases:
 
 def _alias_suffix(path: str) -> str:
     suffix = PurePosixPath(path).suffix
-    if _ALIAS_SUFFIX.match(suffix) and redact_text(suffix) == suffix:
+    if _ALIAS_SUFFIX.fullmatch(suffix) and redact_text(suffix) == suffix:
         return suffix
     return ""
 
@@ -952,7 +953,7 @@ class AuditRun:
         if (
             not isinstance(digests, tuple)
             or not 1 <= len(digests) <= approval.max_slices
-            or not all(isinstance(d, str) and _HEX64.match(d) for d in digests)
+            or not all(isinstance(d, str) and _HEX64.fullmatch(d) for d in digests)
         ):
             raise AuditRefused("payload_not_approved")  # 送る本文を承認していない（AL-063）
         self.model = model
