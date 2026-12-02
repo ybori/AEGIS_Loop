@@ -45,6 +45,8 @@ MOUNT_PREFIX = "/input/"
 
 # 検査コンテナの隔離条件（apps/api boundary_check の DockerRunner と同じ強化パターン）。
 _HARDENING: tuple[str, ...] = (
+    "--pull",
+    "never",  # AL-074 / ADR-027 Q5: イメージを取得しない（無ければ起動せずに失敗する）
     "--network",
     "none",
     "--read-only",
