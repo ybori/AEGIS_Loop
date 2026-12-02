@@ -3,7 +3,13 @@
 `POST /api/v1/projects/{id}/imports/sarif`。認証・CSRF・オリジン検査（共通）を通ったあとで
 だけ本文を読む。本文は 10 MB・JSON の入れ子 64 段までで、上限は復号前に確認する。
 可否は検査の開始（START_STATIC_SCAN）と同じ既定拒否の判定に、プロジェクトが有効であること・
-登録したパスがすり替えられていないこと（TOCTOU）を加えて行う。
+登録したパスがすり替えられていないこと（TOCTOU）を加えて行う（``imports.import_gate``）。
+
+この経路は常に外部の取り込み（AL-065 / 脅威モデル §8 G5）。製品内部の経路の名前
+（``active-test``・``ai-audit``）・製品を名乗る名前（``aegis``）とその似た表記は、
+本文の形式検査より先に 403 で拒否し、他の拒否と同じ形（``run.import`` / denied）で
+監査に残す。内部の取り込みを選ぶ項目は無く（未知の項目は 422）、指摘の確度は
+medium 止まりになる。
 """
 
 from __future__ import annotations
@@ -16,9 +22,8 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from aegis_adapters.sarif import SarifError, parse_sarif
-from aegis_core.safety import Operation, SafetyContext, evaluate
-from aegis_core.states import AuditOutcome, ProjectStatus
+from aegis_adapters.sarif import SarifError, parse_sarif, reserved_source_match
+from aegis_core.states import AuditOutcome
 
 from ..boundaries import current_boundaries
 from ..db.audit import record_audit
@@ -29,13 +34,13 @@ from ..gitsafe import GitError, resolve_commit
 from ..imports import (
     MAX_BODY_BYTES,
     AlreadyImported,
+    ReservedSourceName,
     document_digest,
+    import_gate,
     json_depth_exceeds,
     record_import,
     tree_paths,
 )
-from ..policy import latest_policy, to_snapshot
-from ..registration import registered_root_intact
 from .runs import RunOut
 
 router = APIRouter(prefix="/api/v1", tags=["imports"])
@@ -94,6 +99,12 @@ def _parse_body(raw: bytes) -> SarifImportIn:
         data = json.loads(raw)
     except (ValueError, RecursionError) as e:
         raise ApiError(422, "invalid_json", "request body is not valid JSON") from e
+    # 予約名は形式検査より先に判定する（前後の空白・全角などの似た表記も監査付きで拒否するため）
+    name = data.get("source_name") if isinstance(data, dict) else None
+    if isinstance(name, str):
+        reserved = reserved_source_match(name)
+        if reserved is not None:
+            raise ReservedSourceName(reserved)
     try:
         return SarifImportIn.model_validate(data)
     except ValidationError as e:
@@ -114,9 +125,8 @@ def import_sarif(
     project = db.get(Project, project_id)
     if project is None:
         raise ApiError(404, "not_found", "project not found")
-    body = _parse_body(raw)
 
-    def deny(reasons: list[str]) -> ApiError:
+    def deny(reasons: list[str], metadata: dict[str, str]) -> ApiError:
         record_audit(
             db,
             actor=session.actor,
@@ -125,36 +135,27 @@ def import_sarif(
             entity_id=str(project_id),
             outcome=AuditOutcome.DENIED,
             at=now,
-            metadata={"reasons": list(reasons), "source_name": body.source_name},
+            metadata={"reasons": list(reasons), **metadata},
         )
         db.commit()
         return ApiError(403, "not_allowed", "import not permitted: " + ", ".join(reasons))
 
-    policy = latest_policy(db, project_id)
-    decision = evaluate(
-        Operation.START_STATIC_SCAN,
-        SafetyContext(
-            target_registered=project.registered_commit_sha is not None,
-            owner_attested=project.owner_attested_at is not None,
-            policy=to_snapshot(policy),
-            requested_profile=policy.allowed_profile if policy is not None else None,
-            boundaries=current_boundaries(
-                request.app.state.settings, request.app.state.static_boundary
-            ),
-            human_approved=False,
-            now=now,
+    try:
+        body = _parse_body(raw)
+    except ReservedSourceName as e:
+        # 送られた名前そのものは残さず、該当した予約名だけを残す
+        raise deny([e.code], {"reserved_name": e.reserved}) from e
+
+    policy, reasons = import_gate(
+        db,
+        project,
+        boundaries=current_boundaries(
+            request.app.state.settings, request.app.state.static_boundary
         ),
+        now=now,
     )
-    reasons = [r.value for r in decision.reasons]
-    if policy is None:
-        reasons.append("policy_missing")
-    if project.status != ProjectStatus.ACTIVE.value:
-        reasons.append("project_not_active")
-    if not registered_root_intact(project.root_ref):
-        reasons.append("target_path_changed")
-    reasons = list(dict.fromkeys(reasons))
     if reasons or policy is None:
-        raise deny(reasons)
+        raise deny(reasons, {"source_name": body.source_name})
 
     repo = project.root_ref
     try:
@@ -198,5 +199,8 @@ def import_sarif(
     except AlreadyImported as e:
         db.rollback()
         raise ApiError(409, "already_imported", f"already imported as run {e.run_id}") from e
+    except ReservedSourceName as e:  # 多重防御（上で拒否済みのため通常は到達しない）
+        db.rollback()
+        raise deny([e.code], {"reserved_name": e.reserved}) from e
     db.commit()
     return SarifImportOut(run=RunOut.of(run), counts=ImportCountsOut(**counts.as_metadata()))
