@@ -33,7 +33,9 @@ from typing import Any
 
 FORMAT_VERSION = 1
 # 危険な呼び出し・入口の判定規則の版。規則を変えたら上げる（記憶の再利用判定に使う）。
-CATALOG_VERSION = "codemap-catalog-v1"
+# v2（AL-062）: try/except の代替 import の別名でも危険な呼び出しを判定する。種の指定できる
+# 乱数生成器の作成（random.Random・numpy.random.RandomState・numpy.random.default_rng）を加える。
+CATALOG_VERSION = "codemap-catalog-v2"
 
 # --- 上限（決定的・有界） --------------------------------------------------------------
 MAX_FILES = 20_000
@@ -391,6 +393,10 @@ QUALIFIED_SINKS: dict[str, str] = {
         "numpy.random.randint",
         "numpy.random.choice",
         "numpy.random.permutation",
+        # 種を指定できる乱数生成器の作成（予測可能な乱数。AL-062）
+        "random.Random",
+        "numpy.random.RandomState",
+        "numpy.random.default_rng",
     ),
     **_names("jwt", "jwt.decode", "jose.jwt.decode", "jwt.api_jwt.decode"),
 }
@@ -696,6 +702,9 @@ class Module:
     lines: int
     line_chars: list[int]
     bindings: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    # 同じ名前への import の別名すべて（try/except ImportError の代替 import など。AL-062）。
+    # 危険な呼び出しの判定にだけ使う（呼び出しの解決は最後の別名 bindings のまま）。
+    alt_bindings: dict[str, list[tuple[str, ...]]] = field(default_factory=dict)
     funcs: dict[str, int] = field(default_factory=dict)  # 修飾名 → fid（最初の定義）
     classes: dict[str, Klass] = field(default_factory=dict)
     imported: set[str] = field(default_factory=set)  # import したモジュール名（ドット名）
@@ -951,10 +960,13 @@ class Analyzer:
                 for alias in node.names:
                     mod.imported.add(alias.name)
                     if alias.asname:
-                        mod.bindings[alias.asname] = ("module", alias.name)
+                        b: tuple[str, ...] = ("module", alias.name)
+                        local = alias.asname
                     else:
-                        top = alias.name.split(".")[0]
-                        mod.bindings[top] = ("module", top)
+                        local = alias.name.split(".")[0]
+                        b = ("module", local)
+                    mod.bindings[local] = b
+                    mod.alt_bindings.setdefault(local, []).append(b)
                     count += 1
             else:
                 base = self._resolve_from(mod, node.module, node.level)
@@ -967,9 +979,11 @@ class Analyzer:
                     local = alias.asname or alias.name
                     sub = f"{base}.{alias.name}"
                     if self.find_module(sub, mod) is not None:
-                        mod.bindings[local] = ("module", sub)
+                        b = ("module", sub)
                     else:
-                        mod.bindings[local] = ("symbol", base, alias.name)
+                        b = ("symbol", base, alias.name)
+                    mod.bindings[local] = b
+                    mod.alt_bindings.setdefault(local, []).append(b)
                     count += 1
             if count > MAX_IMPORTS_PER_MODULE:
                 self.res.truncated.add("import_limit")
@@ -981,10 +995,12 @@ class Analyzer:
             if "." not in qual:
                 mod.bindings[qual] = ("class", qual)
 
-    def _full_name(self, mod: Module, parts: Sequence[str]) -> str | None:
+    def _full_name(
+        self, mod: Module, parts: Sequence[str], binding: tuple[str, ...] | None = None
+    ) -> str | None:
         """ドット名の先頭を import で解決した完全名（import されていない名前は None）。"""
 
-        b = mod.bindings.get(parts[0])
+        b = binding if binding is not None else mod.bindings.get(parts[0])
         if b is None:
             return None
         if b[0] == "module":
@@ -1260,6 +1276,15 @@ class Analyzer:
         kind = self._qualified_kind(full, call)
         if kind is not None:
             return "sink", (kind, full)
+        # try/except の代替 import（``from xml.etree import cElementTree as ElementTree`` の
+        # 後に ``from elementtree import ElementTree``）: どれかの別名で危険な呼び出しなら数える
+        for alt in mod.alt_bindings.get(head, []):
+            if alt == binding:
+                continue
+            alt_full = self._full_name(mod, parts, alt)
+            alt_kind = self._qualified_kind(alt_full, call) if alt_full else None
+            if alt_full is not None and alt_kind is not None:
+                return "sink", (alt_kind, alt_full)
         where, fid = self._project_target(mod, full)
         if where == "func" and fid is not None:
             return "func", (fid, "exact")
