@@ -1,0 +1,739 @@
+{
+  "format": "aegis-al091-record-v1",
+  "target": "T02",
+  "config": "D",
+  "lab_image": "python@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7",
+  "catalog_version": "active-catalog-v1",
+  "catalog": [
+    "reflected-xss",
+    "sql-injection",
+    "open-redirect",
+    "path-traversal",
+    "command-injection",
+    "ssti",
+    "xxe",
+    "ssrf"
+  ],
+  "catalog_sha256": "89ba7b1a5501cca07186dc391b9900027e0864ee681a2a20a444d1f6fce473d5",
+  "entries_sha256": "11ee6e39da5531dc6b2cec607ecb902ca4cacf7f15a64f4d151511c8513d1cd9",
+  "hypotheses_sha256": "21ed6692b8298dd44d9846a73ec4fa4a2e39c09dd9f8917b9e14a35081097f0c",
+  "ai_input_sha256": null,
+  "ai_output_sha256": null,
+  "limits": {
+    "pairs_per_hypothesis": 3,
+    "selections": 50,
+    "entries_per_hypothesis": 10,
+    "total_sends": 200,
+    "sends_per_check": 10,
+    "max_iterations": 1
+  },
+  "selection": null,
+  "links": {
+    "H001": {
+      "status": "linked",
+      "probe": "reflected-xss",
+      "linked": [
+        "E001"
+      ],
+      "planned": [
+        "E001"
+      ],
+      "truncated": false,
+      "partial": false
+    },
+    "H002": {
+      "status": "not_in_catalog",
+      "probe": null,
+      "linked": [],
+      "planned": [],
+      "truncated": false,
+      "partial": false
+    },
+    "H003": {
+      "status": "linked",
+      "probe": "sql-injection",
+      "linked": [
+        "E002"
+      ],
+      "planned": [
+        "E002"
+      ],
+      "truncated": false,
+      "partial": false
+    },
+    "H004": {
+      "status": "linked",
+      "probe": "open-redirect",
+      "linked": [
+        "E003"
+      ],
+      "planned": [
+        "E003"
+      ],
+      "truncated": false,
+      "partial": false
+    },
+    "H005": {
+      "status": "linked",
+      "probe": "path-traversal",
+      "linked": [
+        "E004"
+      ],
+      "planned": [
+        "E004"
+      ],
+      "truncated": false,
+      "partial": false
+    },
+    "H006": {
+      "status": "linked",
+      "probe": "command-injection",
+      "linked": [
+        "E005"
+      ],
+      "planned": [
+        "E005"
+      ],
+      "truncated": false,
+      "partial": false
+    },
+    "H007": {
+      "status": "linked",
+      "probe": "reflected-xss",
+      "linked": [
+        "E006"
+      ],
+      "planned": [
+        "E006"
+      ],
+      "truncated": false,
+      "partial": false
+    },
+    "H008": {
+      "status": "linked",
+      "probe": "sql-injection",
+      "linked": [
+        "E010",
+        "E011"
+      ],
+      "planned": [
+        "E010",
+        "E011"
+      ],
+      "truncated": false,
+      "partial": false
+    },
+    "H009": {
+      "status": "linked",
+      "probe": "open-redirect",
+      "linked": [
+        "E012"
+      ],
+      "planned": [
+        "E012"
+      ],
+      "truncated": false,
+      "partial": false
+    },
+    "H010": {
+      "status": "linked",
+      "probe": "path-traversal",
+      "linked": [
+        "E013"
+      ],
+      "planned": [
+        "E013"
+      ],
+      "truncated": false,
+      "partial": false
+    },
+    "H011": {
+      "status": "linked",
+      "probe": "ssrf",
+      "linked": [
+        "E014"
+      ],
+      "planned": [
+        "E014"
+      ],
+      "truncated": false,
+      "partial": false
+    },
+    "H012": {
+      "status": "linked",
+      "probe": "reflected-xss",
+      "linked": [
+        "E017"
+      ],
+      "planned": [
+        "E017"
+      ],
+      "truncated": false,
+      "partial": false
+    },
+    "H013": {
+      "status": "link_incomplete",
+      "probe": "path-traversal",
+      "linked": [],
+      "planned": [],
+      "truncated": false,
+      "partial": false
+    }
+  },
+  "plan": [
+    {
+      "entry": "E001",
+      "probe": "reflected-xss",
+      "hypotheses": [
+        "H001"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E002",
+      "probe": "sql-injection",
+      "hypotheses": [
+        "H003"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E003",
+      "probe": "open-redirect",
+      "hypotheses": [
+        "H004"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E004",
+      "probe": "path-traversal",
+      "hypotheses": [
+        "H005"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E005",
+      "probe": "command-injection",
+      "hypotheses": [
+        "H006"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E006",
+      "probe": "reflected-xss",
+      "hypotheses": [
+        "H007"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E010",
+      "probe": "sql-injection",
+      "hypotheses": [
+        "H008"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E011",
+      "probe": "sql-injection",
+      "hypotheses": [
+        "H008"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E012",
+      "probe": "open-redirect",
+      "hypotheses": [
+        "H009"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E013",
+      "probe": "path-traversal",
+      "hypotheses": [
+        "H010"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E014",
+      "probe": "ssrf",
+      "hypotheses": [
+        "H011"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E017",
+      "probe": "reflected-xss",
+      "hypotheses": [
+        "H012"
+      ],
+      "source": "deterministic"
+    }
+  ],
+  "sends": [
+    {
+      "index": 1,
+      "entry": "E001",
+      "probe": "reflected-xss",
+      "batch": 1,
+      "boundary": "verified",
+      "reached": true,
+      "hit": true,
+      "evidence": "payload reflected unescaped in HTML body",
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T12:05:26.818153+00:00"
+    },
+    {
+      "index": 2,
+      "entry": "E002",
+      "probe": "sql-injection",
+      "batch": 1,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T12:05:26.818153+00:00"
+    },
+    {
+      "index": 3,
+      "entry": "E003",
+      "probe": "open-redirect",
+      "batch": 1,
+      "boundary": "verified",
+      "reached": true,
+      "hit": true,
+      "evidence": "Location header points to an attacker-controlled host",
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T12:05:26.818153+00:00"
+    },
+    {
+      "index": 4,
+      "entry": "E004",
+      "probe": "path-traversal",
+      "batch": 1,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T12:05:26.818153+00:00"
+    },
+    {
+      "index": 5,
+      "entry": "E005",
+      "probe": "command-injection",
+      "batch": 1,
+      "boundary": "verified",
+      "reached": true,
+      "hit": true,
+      "evidence": "injected shell command output reflected in response",
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T12:05:26.818153+00:00"
+    },
+    {
+      "index": 6,
+      "entry": "E006",
+      "probe": "reflected-xss",
+      "batch": 1,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T12:05:26.818153+00:00"
+    },
+    {
+      "index": 7,
+      "entry": "E010",
+      "probe": "sql-injection",
+      "batch": 1,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T12:05:26.818153+00:00"
+    },
+    {
+      "index": 8,
+      "entry": "E011",
+      "probe": "sql-injection",
+      "batch": 1,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T12:05:26.818153+00:00"
+    },
+    {
+      "index": 9,
+      "entry": "E012",
+      "probe": "open-redirect",
+      "batch": 1,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T12:05:26.818153+00:00"
+    },
+    {
+      "index": 10,
+      "entry": "E013",
+      "probe": "path-traversal",
+      "batch": 1,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T12:05:26.818153+00:00"
+    },
+    {
+      "index": 11,
+      "entry": "E014",
+      "probe": "ssrf",
+      "batch": 2,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T12:05:28.795560+00:00"
+    },
+    {
+      "index": 12,
+      "entry": "E017",
+      "probe": "reflected-xss",
+      "batch": 2,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T12:05:28.795560+00:00"
+    }
+  ],
+  "execution": {
+    "boundary_checks": [
+      "verified",
+      "verified",
+      "verified"
+    ],
+    "stop_reasons": [
+      "iteration_limit"
+    ],
+    "iterations": 1,
+    "requests_permitted": 12,
+    "sends": 12,
+    "reached": 12,
+    "unreached": 0,
+    "lab_error": null,
+    "completed": true
+  },
+  "outcomes": [
+    {
+      "hypothesis": "H001",
+      "outcome": "confirmed",
+      "reason": null,
+      "planned_entries": [
+        "E001"
+      ],
+      "entries_truncated": false,
+      "hit_entries": [
+        "E001"
+      ],
+      "first_hit_send": 1
+    },
+    {
+      "hypothesis": "H002",
+      "outcome": "unknown",
+      "reason": "not_in_catalog",
+      "planned_entries": [],
+      "entries_truncated": false,
+      "hit_entries": [],
+      "first_hit_send": null
+    },
+    {
+      "hypothesis": "H003",
+      "outcome": "refuted",
+      "reason": null,
+      "planned_entries": [
+        "E002"
+      ],
+      "entries_truncated": false,
+      "hit_entries": [],
+      "first_hit_send": null
+    },
+    {
+      "hypothesis": "H004",
+      "outcome": "confirmed",
+      "reason": null,
+      "planned_entries": [
+        "E003"
+      ],
+      "entries_truncated": false,
+      "hit_entries": [
+        "E003"
+      ],
+      "first_hit_send": 3
+    },
+    {
+      "hypothesis": "H005",
+      "outcome": "refuted",
+      "reason": null,
+      "planned_entries": [
+        "E004"
+      ],
+      "entries_truncated": false,
+      "hit_entries": [],
+      "first_hit_send": null
+    },
+    {
+      "hypothesis": "H006",
+      "outcome": "confirmed",
+      "reason": null,
+      "planned_entries": [
+        "E005"
+      ],
+      "entries_truncated": false,
+      "hit_entries": [
+        "E005"
+      ],
+      "first_hit_send": 5
+    },
+    {
+      "hypothesis": "H007",
+      "outcome": "refuted",
+      "reason": null,
+      "planned_entries": [
+        "E006"
+      ],
+      "entries_truncated": false,
+      "hit_entries": [],
+      "first_hit_send": null
+    },
+    {
+      "hypothesis": "H008",
+      "outcome": "refuted",
+      "reason": null,
+      "planned_entries": [
+        "E010",
+        "E011"
+      ],
+      "entries_truncated": false,
+      "hit_entries": [],
+      "first_hit_send": null
+    },
+    {
+      "hypothesis": "H009",
+      "outcome": "refuted",
+      "reason": null,
+      "planned_entries": [
+        "E012"
+      ],
+      "entries_truncated": false,
+      "hit_entries": [],
+      "first_hit_send": null
+    },
+    {
+      "hypothesis": "H010",
+      "outcome": "refuted",
+      "reason": null,
+      "planned_entries": [
+        "E013"
+      ],
+      "entries_truncated": false,
+      "hit_entries": [],
+      "first_hit_send": null
+    },
+    {
+      "hypothesis": "H011",
+      "outcome": "refuted",
+      "reason": null,
+      "planned_entries": [
+        "E014"
+      ],
+      "entries_truncated": false,
+      "hit_entries": [],
+      "first_hit_send": null
+    },
+    {
+      "hypothesis": "H012",
+      "outcome": "refuted",
+      "reason": null,
+      "planned_entries": [
+        "E017"
+      ],
+      "entries_truncated": false,
+      "hit_entries": [],
+      "first_hit_send": null
+    },
+    {
+      "hypothesis": "H013",
+      "outcome": "unknown",
+      "reason": "link_incomplete",
+      "planned_entries": [],
+      "entries_truncated": false,
+      "hit_entries": [],
+      "first_hit_send": null
+    }
+  ],
+  "counts": {
+    "confirmed": 3,
+    "refuted": 8,
+    "unknown": 2,
+    "unknown_by_reason": {
+      "link_incomplete": 1,
+      "not_in_catalog": 1
+    }
+  },
+  "run": {
+    "attempt": null,
+    "probe_image": "busybox@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec",
+    "target_command": [
+      "python",
+      "-B",
+      "-c",
+      "import sys,http.server;sys.path.insert(0,'/app');from realistic import _H;http.server.ThreadingHTTPServer(('127.0.0.1',int(sys.argv[1])),_H).serve_forever()",
+      "18092"
+    ],
+    "target_port": 18092,
+    "sender": "aegis_api.boundary_check.AppLab (netns of a --network none target)",
+    "started_at": "2026-12-02T12:05:24.036971+00:00",
+    "finished_at": "2026-12-02T12:05:31.407635+00:00",
+    "approval": "dev evaluation on synthetic fixtures (AL-093 additional run under rules v2; does not replace the AL-091 records); not a product run"
+  },
+  "rules": "aegis-confirm-rules-v2",
+  "entry_ranges": {
+    "E001": {
+      "entry": "E001",
+      "file": "realistic.py",
+      "start": 50,
+      "end": 51,
+      "reason": null
+    },
+    "E002": {
+      "entry": "E002",
+      "file": "realistic.py",
+      "start": 54,
+      "end": 59,
+      "reason": null
+    },
+    "E003": {
+      "entry": "E003",
+      "file": "realistic.py",
+      "start": 62,
+      "end": 63,
+      "reason": null
+    },
+    "E004": {
+      "entry": "E004",
+      "file": "realistic.py",
+      "start": 66,
+      "end": 72,
+      "reason": null
+    },
+    "E005": {
+      "entry": "E005",
+      "file": "realistic.py",
+      "start": 75,
+      "end": 79,
+      "reason": null
+    },
+    "E006": {
+      "entry": "E006",
+      "file": "realistic.py",
+      "start": 110,
+      "end": 110,
+      "reason": null
+    },
+    "E007": {
+      "entry": "E007",
+      "file": "realistic.py",
+      "start": 112,
+      "end": 112,
+      "reason": null
+    },
+    "E008": {
+      "entry": "E008",
+      "file": "realistic.py",
+      "start": 114,
+      "end": 114,
+      "reason": null
+    },
+    "E009": {
+      "entry": "E009",
+      "file": "realistic.py",
+      "start": 116,
+      "end": 116,
+      "reason": null
+    },
+    "E010": {
+      "entry": "E010",
+      "file": "realistic.py",
+      "start": 118,
+      "end": 122,
+      "reason": null
+    },
+    "E011": {
+      "entry": "E011",
+      "file": "realistic.py",
+      "start": 118,
+      "end": 122,
+      "reason": null
+    },
+    "E012": {
+      "entry": "E012",
+      "file": "realistic.py",
+      "start": 124,
+      "end": 126,
+      "reason": null
+    },
+    "E013": {
+      "entry": "E013",
+      "file": "realistic.py",
+      "start": 128,
+      "end": 133,
+      "reason": null
+    },
+    "E014": {
+      "entry": "E014",
+      "file": "realistic.py",
+      "start": 135,
+      "end": 136,
+      "reason": null
+    },
+    "E015": {
+      "entry": "E015",
+      "file": "realistic.py",
+      "start": 138,
+      "end": 138,
+      "reason": null
+    },
+    "E016": {
+      "entry": "E016",
+      "file": "realistic.py",
+      "start": 140,
+      "end": 142,
+      "reason": null
+    },
+    "E017": {
+      "entry": "E017",
+      "file": "realistic.py",
+      "start": 144,
+      "end": 146,
+      "reason": null
+    }
+  }
+}

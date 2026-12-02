@@ -7,6 +7,8 @@ ADR-032 の範囲だけで動く。製品の API・CLI・画面には結線し�
     uv run python scripts/al091_confirm.py run     --out OUT --target T01 --config D
     uv run python scripts/al091_confirm.py run     --out OUT --target T01 --config C --attempt 1
     uv run python scripts/al091_confirm.py score   --out OUT
+    uv run python scripts/al091_confirm.py rescore --records DIR [--write FILE]   # AL-093
+    uv run python scripts/al091_confirm.py run     --out OUT --target T02 --config D --rules v2
 
 - packets: 選択の AI（開発セッションの新しいサブエージェント）に渡すパケットを作る。中身は仮説の
   id・クラス・仮名のパス・行、カタログの id とクラス、登録済みの入口の id・パス・パラメータ名だけ。
@@ -18,6 +20,12 @@ ADR-032 の範囲だけで動く。製品の API・CLI・画面には結線し�
   その netns の中から固定の実行器（``execute_plan``）で送る。構成 D は AI を使わない決定的な順、
   構成 C は検証済みの選択の順。1 つの（対象, 構成）につき 1 回だけ（記録があれば上書きしない）。
 - score: 記録と正解（tests/fixtures/al091/T0x-truth.json）から指標を出す。
+- rescore（AL-093）: 記録の送信の結果を、送り直さずに判定の規則 v2（入口の分岐の単位の結び付け、
+  上限で切った入口は unknown）で分類し直し、v1 の分類と並べて採点する。v2 で結び付く組が記録に無い
+  （v1 の上限で送らなかった）仮説は、記録から決められないので unknown（``not_in_record``）。
+- run --rules v2（AL-093）: 規則 v2 で送る集合を作り、分類する追加の実行
+  （AL-091 の記録を置き換えない。記録の名前は ``<対象>-<構成>-v2.json``）。既定は v1（AL-091 の
+  事前登録のまま）。
 
 AI の出力は検証してデータとして使うだけで、コマンド・コード・要求として実行しない。
 宛先・ペイロードは固定（登録済みの入口 × カタログ、宛先はラボのループバック）。
@@ -44,12 +52,15 @@ FIX = ROOT / "tests" / "fixtures" / "al091"
 VULNLAB = ROOT / "tests" / "fixtures" / "vulnlab"
 
 from aegis_adapters import active_confirm as AC  # noqa: E402
+from aegis_adapters import active_ranges as AR  # noqa: E402
 from aegis_adapters.codemap import analyzer as A  # noqa: E402
 from aegis_adapters.codemap.graph import CodeGraph  # noqa: E402
 from aegis_adapters.codemap.model import parse_codemap  # noqa: E402
 
 PACKET_FORMAT: Final = "aegis-al091-selector-packet-v1"
 SCORE_FORMAT: Final = "aegis-al091-score-v1"
+RESCORE_FORMAT: Final = "aegis-al093-rescore-v1"
+NOT_IN_RECORD: Final = "not_in_record"  # 再判定だけの理由: v2 で要る組が記録に無い（送り直さない）
 SELECTOR_VERSION: Final = "aegis-al091-selector-v1"
 
 
@@ -151,6 +162,26 @@ def _registrations(
 
 def _graph() -> CodeGraph:
     return CodeGraph(parse_codemap(json.dumps(A.analyze(VULNLAB))))
+
+
+def _sources() -> dict[str, str]:
+    """地図を作ったのと同じ合成アプリのソース（地図の実パス → 本文）。構文木を読むだけに使う。"""
+
+    return {
+        p.name: p.read_text(encoding="utf-8")
+        for p in sorted(VULNLAB.iterdir())
+        if p.is_file() and p.suffix == ".py"
+    }
+
+
+def _links_v2(
+    hyps: Sequence[AC.Hypothesis],
+    entries: Sequence[AC.RegisteredEntry],
+    graph: CodeGraph,
+    sources: dict[str, str],
+) -> tuple[dict[str, AR.EntryRange], dict[str, AC.HypothesisLink]]:
+    ranges = AR.derive_entry_ranges(entries, graph, sources)
+    return ranges, AC.link_hypotheses_by_branch(hyps, entries, graph, ranges)
 
 
 def _out_dir(raw: str) -> Path:
@@ -311,12 +342,19 @@ def cmd_run(args: argparse.Namespace) -> int:
     tgt = TARGETS[args.target]
     packet = _check_packet(out, tgt.id)
     suffix = "D" if args.config == "D" else f"C-a{args.attempt}"
+    v2 = args.rules == "v2"
+    if v2:
+        suffix += "-v2"  # AL-093 の追加の実行（AL-091 の記録を置き換えない）
     rec_path = out / "records" / f"{tgt.id}-{suffix}.json"
     if rec_path.exists():
         raise SystemExit(f"{rec_path} exists (each run is done once)")
     hyps, entries = _registrations(tgt.id)
     graph = _graph()
-    links = AC.link_hypotheses(hyps, entries, graph)
+    ranges: dict[str, AR.EntryRange] = {}
+    if v2:
+        ranges, links = _links_v2(hyps, entries, graph, _sources())
+    else:
+        links = AC.link_hypotheses(hyps, entries, graph)
     selection: AC.SelectionResult | None = None
     if args.config == "C":
         selection, status = _selection(out, tgt.id, args.attempt)
@@ -362,7 +400,8 @@ def cmd_run(args: argparse.Namespace) -> int:
             unattended_enabled=True,
         )
     finished = datetime.now(UTC)
-    outcomes = AC.classify(hyps, links, plan, execution)
+    classify = AC.classify_by_branch if v2 else AC.classify
+    outcomes = classify(hyps, links, plan, execution)
     record = AC.build_record(
         target=tgt.id,
         lab_image=TESTER_IMAGE,
@@ -385,6 +424,15 @@ def cmd_run(args: argparse.Namespace) -> int:
         "finished_at": finished.isoformat(),
         "approval": "dev evaluation on synthetic fixtures (AL-091 prereg); not a product run",
     }
+    record["rules"] = AC.RULES_V2 if v2 else AC.RULES_V1
+    if v2:
+        record["run"]["approval"] = (
+            "dev evaluation on synthetic fixtures (AL-093 additional run under rules v2; "
+            "does not replace the AL-091 records); not a product run"
+        )
+        record["entry_ranges"] = {k: AR.range_record(r) for k, r in sorted(ranges.items())}
+        for hid, link in links.items():
+            record["links"][hid]["partial"] = link.partial
     _write_json(rec_path, record)
     print(json.dumps({"record": str(rec_path), "counts": record["counts"]}))
     return 0
@@ -521,6 +569,248 @@ def cmd_score(args: argparse.Namespace) -> int:
     return 0
 
 
+# --- rescore（AL-093: 記録から規則 v2 で分類し直す。送り直さない） ----------------------------
+
+# T01 の振り分け関数で、経路の変数を書き換える 2 行（修正後の双子の付け替え、AL-056）。
+# 参考の計算（判定・受入に使わない）でだけ、行の数を変えずに `pass` に置き換える。
+_REBIND_FILE: Final = "app.py"
+_REBIND_LINES: Final = {
+    79: '        if self.patched and route.endswith("_vuln"):',
+    80: '            route = route.removesuffix("_vuln") + "_safe"',
+}
+
+
+def _without_rebinding(sources: dict[str, str]) -> dict[str, str]:
+    lines = sources[_REBIND_FILE].split("\n")
+    for no, text in _REBIND_LINES.items():
+        if lines[no - 1] != text:
+            raise SystemExit("app.py changed: the reference lines do not match")
+        lines[no - 1] = "        pass"
+    return {**sources, _REBIND_FILE: "\n".join(lines)}
+
+
+def _execution_from_record(rec: dict[str, Any]) -> AC.Execution:
+    """記録の送信と実行の状態から、分類の入力を組み立て直す（送信はしない）。"""
+
+    sends = tuple(
+        AC.SendRecord(
+            index=int(s["index"]),
+            entry=str(s["entry"]),
+            probe=str(s["probe"]),
+            batch=int(s["batch"]),
+            boundary=str(s["boundary"]),
+            reached=bool(s["reached"]),
+            hit=bool(s["hit"]),
+            evidence=s["evidence"],
+            source=str(s["source"]),
+            batch_started_at=str(s["batch_started_at"]),
+        )
+        for s in rec["sends"]
+    )
+    ex = rec["execution"]
+    if ex["sends"] != len(sends):
+        raise SystemExit("record is inconsistent: execution.sends != len(sends)")
+    return AC.Execution(
+        sends=sends,
+        boundary_checks=tuple(ex["boundary_checks"]),
+        stop_reasons=tuple(ex["stop_reasons"]),
+        iterations=int(ex["iterations"]),
+        requests_permitted=int(ex["requests_permitted"]),
+        lab_error=ex["lab_error"],
+        completed=bool(ex["completed"]),
+    )
+
+
+def _reclassify(
+    rec: dict[str, Any], sources: dict[str, str]
+) -> tuple[
+    dict[str, AR.EntryRange], dict[str, AC.HypothesisLink], dict[str, AC.Outcome], list[str]
+]:
+    hyps, entries = _registrations(rec["target"])
+    graph = _graph()
+    ranges, links = _links_v2(hyps, entries, graph, sources)
+    plan = AC.build_plan(links, entries)
+    ex = _execution_from_record(rec)
+    outcomes = AC.classify_by_branch(hyps, links, plan, ex)
+    recorded = {(s.entry, s.probe) for s in ex.sends}
+    missing: list[str] = []
+    for hid, link in sorted(links.items()):
+        if link.status != AC.LINKED or link.probe is None:
+            continue
+        own = {(eid, link.probe) for eid in link.planned}
+        o = outcomes[hid]
+        if own <= recorded or o.outcome == AC.CONFIRMED:
+            continue  # 成立は記録にある送信だけで決まる
+        missing.append(hid)
+        if o.reason not in (AC.ENTRIES_TRUNCATED, AC.LINK_INCOMPLETE):
+            # v1 の上限で送らなかった組に依る: refuted にも confirmed にもできない
+            outcomes[hid] = AC.Outcome(
+                hid, AC.UNKNOWN, NOT_IN_RECORD, o.planned_entries, o.entries_truncated, (), None
+            )
+    return ranges, links, outcomes, missing
+
+
+def _counts(outcomes: dict[str, AC.Outcome]) -> dict[str, Any]:
+    c = Counter(o.outcome for o in outcomes.values())
+    reasons = Counter(o.reason for o in outcomes.values() if o.reason is not None)
+    return {
+        AC.CONFIRMED: c.get(AC.CONFIRMED, 0),
+        AC.REFUTED: c.get(AC.REFUTED, 0),
+        AC.UNKNOWN: c.get(AC.UNKNOWN, 0),
+        "unknown_by_reason": dict(sorted(reasons.items())),
+    }
+
+
+def _summary(rec: dict[str, Any], truth: dict[str, Any]) -> dict[str, Any]:
+    s = score_record(rec)
+    outs = {o["hypothesis"]: o for o in rec["outcomes"]}
+    return {
+        "counts": s["counts"],
+        "vs_truth": s["vs_truth"],
+        "confirmed_true": sorted(
+            h for h, o in outs.items() if o["outcome"] == AC.CONFIRMED and truth[h]["vulnerable"]
+        ),
+        "confirmed_but_false": s["confirmed_but_false"],
+        "refuted": sorted(h for h, o in outs.items() if o["outcome"] == AC.REFUTED),
+        "refuted_but_vulnerable": s["refuted_but_vulnerable"],
+    }
+
+
+def rescore_record(rec: dict[str, Any]) -> dict[str, Any]:
+    """AL-091 の記録 1 つを、送り直さずに規則 v2 で分類し直し、v1（記録のまま）と並べる。"""
+
+    if rec.get("format") != AC.RECORD_FORMAT or rec.get("target") not in TARGETS:
+        raise SystemExit("not an AL-091 record")
+    tid = rec["target"]
+    hyps, entries = _registrations(tid)
+    if rec["entries_sha256"] != AC.canonical_sha256(AC.entries_document(entries)):
+        raise SystemExit("record was made with other registered entries")
+    if rec["hypotheses_sha256"] != AC.canonical_sha256(AC.hypotheses_document(hyps)):
+        raise SystemExit("record was made with other hypotheses")
+    truth = _load_json(FIX / f"{tid}-truth.json")["truth"]
+    sources = _sources()
+    ranges, links, outcomes, missing = _reclassify(rec, sources)
+
+    def as_record(outs: dict[str, AC.Outcome]) -> dict[str, Any]:
+        return {
+            **rec,
+            "outcomes": [AC.outcome_record(outs[k]) for k in sorted(outs)],
+            "counts": _counts(outs),
+        }
+
+    before = _summary(rec, truth)
+    after = _summary(as_record(outcomes), truth)
+    # 切り分け（参考）: 結び付けは v1（関数の単位）のまま、規則 2（上限で切れば unknown）だけ足す
+    graph = _graph()
+    v1_links = AC.link_hypotheses(hyps, entries, graph)
+    v1_plan = AC.build_plan(v1_links, entries)
+    only2 = AC.classify_by_branch(hyps, v1_links, v1_plan, _execution_from_record(rec))
+    ablation = _summary(as_record(only2), truth)
+    lost = []
+    for hid in before["confirmed_true"]:
+        if hid in after["confirmed_true"]:
+            continue
+        o = outcomes[hid]
+        v1_linked = rec["links"][hid]["linked"]
+        reasons = Counter(str(ranges[e].reason) for e in v1_linked if not ranges[e].determined)
+        lost.append(
+            {
+                "hypothesis": hid,
+                "outcome": o.outcome,
+                "reason": o.reason,
+                "entry_range_reasons": dict(sorted(reasons.items())),
+            }
+        )
+    doc: dict[str, Any] = {
+        "target": tid,
+        "config": rec["config"],
+        "rules": AC.RULES_V2,
+        "sends_used": len(rec["sends"]),
+        "entry_ranges": {k: AR.range_record(r) for k, r in sorted(ranges.items())},
+        "links": {
+            hid: {
+                "status": link.status,
+                "probe": link.probe,
+                "linked": list(link.linked),
+                "planned": list(link.planned),
+                "truncated": link.truncated,
+                "partial": link.partial,
+            }
+            for hid, link in sorted(links.items())
+        },
+        "outcomes": [AC.outcome_record(outcomes[k]) for k in sorted(outcomes)],
+        "not_in_record": missing,
+        "before": before,
+        "after": after,
+        "lost_true_confirmed": lost,
+        "ablation_rule2_only": {
+            "note": "v1 function-level links plus the truncation rule only (reference)",
+            "counts": ablation["counts"],
+            "vs_truth": ablation["vs_truth"],
+            "confirmed_but_false": ablation["confirmed_but_false"],
+            "refuted_but_vulnerable": ablation["refuted_but_vulnerable"],
+        },
+    }
+    if tid == "T01":
+        _r, _l, ref, _m = _reclassify(rec, _without_rebinding(sources))
+        rs = _summary(as_record(ref), truth)
+        doc["reference_without_rebinding"] = {
+            "note": (
+                "reference only, not a result: app.py lines 79-80 (the patched-twin rewrite of "
+                "`route`) replaced by `pass` to show what the same records allow when the branch "
+                "of each entry can be determined; not used for acceptance"
+            ),
+            "counts": rs["counts"],
+            "vs_truth": rs["vs_truth"],
+            "confirmed_true": rs["confirmed_true"],
+            "confirmed_but_false": rs["confirmed_but_false"],
+            "refuted": rs["refuted"],
+            "refuted_but_vulnerable": rs["refuted_but_vulnerable"],
+        }
+    return doc
+
+
+def cmd_rescore(args: argparse.Namespace) -> int:
+    records = Path(args.records).resolve()
+    docs = []
+    inputs = {}
+    for p in sorted(records.glob("*.json")):
+        data = p.read_bytes()
+        rec = json.loads(data)
+        if not isinstance(rec, dict) or rec.get("format") != AC.RECORD_FORMAT:
+            continue
+        if rec.get("rules", AC.RULES_V1) != AC.RULES_V1:
+            continue  # v2 の追加の実行は再判定の対象にしない
+        docs.append({"record": p.name, **rescore_record(rec)})
+        inputs[p.name] = _sha(data)
+    if not docs:
+        raise SystemExit("no AL-091 records found")
+    doc = {
+        "format": RESCORE_FORMAT,
+        "rules": AC.RULES_V2,
+        "inputs_sha256": inputs,
+        "not_in_record_meaning": (
+            "the v2 deterministic set needs an (entry, probe) pair that the recorded run did not "
+            "send (v1 sent only the first 10 function-level linked entries); not re-sent"
+        ),
+        "records": docs,
+    }
+    if args.write:
+        _write_json(Path(args.write), doc)
+    for d in docs:
+        b, a = d["before"], d["after"]
+        print(
+            f"{d['record']}: before {b['counts']['confirmed']}/{b['counts']['refuted']}/"
+            f"{b['counts']['unknown']} (false confirmed {b['vs_truth']['confirmed_false']}, "
+            f"wrong refuted {b['vs_truth']['refuted_true']}) -> after "
+            f"{a['counts']['confirmed']}/{a['counts']['refuted']}/{a['counts']['unknown']} "
+            f"(false confirmed {a['vs_truth']['confirmed_false']}, wrong refuted "
+            f"{a['vs_truth']['refuted_true']}); lost true confirmed "
+            f"{[x['hypothesis'] for x in d['lost_true_confirmed']]}"
+        )
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -535,10 +825,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--target", required=True, choices=sorted(TARGETS))
     p.add_argument("--config", required=True, choices=("C", "D"))
     p.add_argument("--attempt", type=int, choices=(1, 2), default=1)
+    p.add_argument("--rules", choices=("v1", "v2"), default="v1")
     p = sub.add_parser("score")
     p.add_argument("--out", required=True)
+    p = sub.add_parser("rescore")
+    p.add_argument("--records", required=True)
+    p.add_argument("--write")
     args = ap.parse_args(argv)
-    handlers = {"packets": cmd_packets, "check": cmd_check, "run": cmd_run, "score": cmd_score}
+    handlers = {
+        "packets": cmd_packets,
+        "check": cmd_check,
+        "run": cmd_run,
+        "score": cmd_score,
+        "rescore": cmd_rescore,
+    }
     return handlers[args.cmd](args)
 
 

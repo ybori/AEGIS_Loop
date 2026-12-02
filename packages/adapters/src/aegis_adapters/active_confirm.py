@@ -20,6 +20,16 @@ ADR-032 の案 C（AI は id の組だけを選ぶ）と、判定に使う送信
   refuted は安全の証明ではなく、仮説の状態・重大度・修正の判定を変えない。unknown は合格・反証・
   誤検出のどれにもしない。
 
+**判定の規則の版**（ADR-032 の追記 AL-093）:
+
+- v1（``RULES_V1``、AL-091 の事前登録で凍結）: ``link_hypotheses`` と ``classify``。結び付けは
+  入口に登録した関数の単位。AL-091 の記録を再現するためだけに残す。
+- v2（``RULES_V2``、AL-093 で採用。新しい判定はこちら）: ``link_hypotheses_by_branch`` と
+  ``classify_by_branch``。仮説は、その行が入口の処理する範囲（``active_ranges`` が構文木から決める、
+  振り分けの分岐）に入るときだけ結び付く。範囲を決められなければ結び付けず（関数の単位へ戻さない）
+  ``link_incomplete``。結び付く入口が上限で切られた仮説は refuted にせず ``entries_truncated``。
+  どちらも unknown に寄せる側の変更。
+
 本モジュールはプロセス起動・ネットワーク・動的評価・モデル（AI）の呼び出しを一切使わない
 （tests/unit/test_active_confirm_safety.py の静的検査で確かめる）。送信の後に AI を呼ぶ口は無い
 （選択は送信の前に 1 回だけ。ADR-032 V5）。製品の API・CLI・画面からは使わない（ADR-032 §8:
@@ -34,7 +44,7 @@ import json
 import re
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Final
@@ -45,6 +55,7 @@ from aegis_core.safety import BoundaryStatus, Reason, SafetyContext
 from . import active_tester
 from .active_campaign import CampaignResult, run_active_campaign
 from .active_lab import ActiveLab, LabContractError, SendGate, require_lab
+from .active_ranges import EntryRange
 from .active_tester import ACTIVE_CLASSES, ActiveRunResult, ProbeSpec
 from .codemap.graph import MAX_CALL_DEPTH, CodeGraph
 
@@ -139,10 +150,14 @@ SELECTION_DROP_REASONS: Final = frozenset(
 
 # --- 結び付けと分類（ADR-032 §4） --------------------------------------------------------
 
+RULES_V1: Final = "aegis-confirm-rules-v1"  # AL-091（関数の単位の結び付け。凍結）
+RULES_V2: Final = "aegis-confirm-rules-v2"  # AL-093（分岐の単位の結び付け・上限で切れば unknown）
+
 LINKED: Final = "linked"
 NOT_IN_CATALOG: Final = "not_in_catalog"
 NO_LINKED_ENTRY: Final = "no_linked_entry"
 LINK_INCOMPLETE: Final = "link_incomplete"
+ENTRIES_TRUNCATED: Final = "entries_truncated"
 
 CONFIRMED: Final = "confirmed"
 REFUTED: Final = "refuted"
@@ -158,6 +173,7 @@ UNKNOWN_REASONS: Final = frozenset(
         "stopped",
         "lab_error",
         "ssrf_without_canary",
+        "entries_truncated",  # v2: 結び付く入口が上限で切られた（refuted にしない）
     }
 )
 
@@ -398,13 +414,19 @@ def validate_selection(
 
 @dataclass(frozen=True)
 class HypothesisLink:
-    """仮説ごとの結び付け。planned は送る入口（linked の先頭から上限まで、id の順）。"""
+    """仮説ごとの結び付け。planned は送る入口（linked の先頭から上限まで、id の順）。
+
+    partial（v2 だけ）: 範囲を決められなかった別の入口が、地図の上では仮説の関数へ届き得る。
+    結び付いた入口での成立は confirmed にできるが、「結び付く入口すべてに送った」とは言えないので
+    refuted にしない。
+    """
 
     hypothesis: str
     probe: str | None
     status: str  # LINKED / NOT_IN_CATALOG / NO_LINKED_ENTRY / LINK_INCOMPLETE
     linked: tuple[str, ...]
     planned: tuple[str, ...]
+    partial: bool = False
 
     @property
     def truncated(self) -> bool:
@@ -499,6 +521,63 @@ def link_hypotheses(
         else:
             status = LINK_INCOMPLETE if incomplete else NO_LINKED_ENTRY
             out[h.id] = HypothesisLink(h.id, probe, status, (), ())
+    return out
+
+
+def link_hypotheses_by_branch(
+    hypotheses: Sequence[Hypothesis],
+    entries: Sequence[RegisteredEntry],
+    graph: CodeGraph,
+    ranges: Mapping[str, EntryRange],
+) -> dict[str, HypothesisLink]:
+    """規則 v2（AL-093）: 仮説の行が入口の処理する範囲に入るときだけ、その入口に結び付ける。
+
+    - ranges は ``active_ranges.derive_entry_ranges`` の結果（全入口ぶん）。範囲を決められなかった
+      入口には、どの仮説も結び付けない（関数の単位の結び付けへ戻さない）。
+    - 結び付く入口が無い仮説は、v1 の地図の探索（関数の単位の上界）でも届かないと「欠けなしに」
+      言えるときだけ ``no_linked_entry``、それ以外は ``link_incomplete``。
+    - 結び付く入口がある仮説でも、範囲を決められなかった別の入口が地図の上で仮説の関数へ届き得るなら
+      ``partial``（refuted にしない）。
+    - 送る入口は v1 と同じく id の順の先頭 10 件（V6）。切った仮説は ``classify_by_branch`` で
+      refuted にしない。
+    """
+
+    by_id = {e.id: e for e in entries}
+    if set(ranges) != set(by_id) or any(r.entry != k for k, r in ranges.items()):
+        raise ValueError("ranges must cover exactly the registered entries")
+    entry_fids = {e.id: _entry_fid(graph, e.function) for e in entries if e.function is not None}
+    ordered = sorted(entries, key=lambda e: e.id)
+    out: dict[str, HypothesisLink] = {}
+    for h in sorted(hypotheses, key=lambda h: h.id):
+        fid = _innermost(graph, h.file, h.line)
+        probe = CLASS_TO_PROBE.get(h.cls)
+        if probe is None:
+            out[h.id] = HypothesisLink(h.id, None, NOT_IN_CATALOG, (), ())
+            continue
+        linked = tuple(e.id for e in ordered if ranges[e.id].holds(h.file, h.line))
+        # 関数の単位（v1）の探索は、分岐の単位で届く入口の上界: そこで届かなければ届かない
+        reach: dict[str, str] = {}
+        for e in ordered:
+            efid = entry_fids.get(e.id)
+            if efid is None:
+                continue
+            if fid is None:
+                reach[e.id] = LINK_INCOMPLETE if graph.map_incomplete else NO_LINKED_ENTRY
+            else:
+                reach[e.id] = _reach(graph, efid, fid)
+        if not linked:
+            if all(s == NO_LINKED_ENTRY for s in reach.values()):
+                out[h.id] = HypothesisLink(h.id, probe, NO_LINKED_ENTRY, (), ())
+            else:
+                out[h.id] = HypothesisLink(h.id, probe, LINK_INCOMPLETE, (), ())
+            continue
+        partial = any(
+            s != NO_LINKED_ENTRY and not ranges[eid].determined
+            for eid, s in reach.items()
+            if eid not in linked
+        )
+        planned = linked[:MAX_ENTRIES_PER_HYPOTHESIS]
+        out[h.id] = HypothesisLink(h.id, probe, LINKED, linked, planned, partial)
     return out
 
 
@@ -800,6 +879,36 @@ def classify(
             out[h.id] = unknown("boundary_not_verified")
         else:
             out[h.id] = Outcome(h.id, REFUTED, None, link.planned, link.truncated, (), None)
+    return out
+
+
+def classify_by_branch(
+    hypotheses: Sequence[Hypothesis],
+    links: Mapping[str, HypothesisLink],
+    plan: SendPlan,
+    execution: Execution,
+) -> dict[str, Outcome]:
+    """規則 v2（AL-093）の分類。``link_hypotheses_by_branch`` の結び付けと組で使う。
+
+    ``classify``（v1）の条件に、次を足す（どれも unknown に寄せる側。confirmed の条件は同じ）:
+    - 結び付く入口が上限（V6）で切られた仮説は refuted にしない → unknown（``entries_truncated``）。
+    - ``partial`` の仮説（範囲を決められない別の入口が届き得る）は refuted にしない →
+      unknown（``link_incomplete``）。
+    - 結び付けが ``link_incomplete`` の仮説は、別の入口で同じ項目が成立しても ``hit_unlinked`` に
+      せず ``link_incomplete``（範囲を決められないので「結び付かない」とは言えない）。
+    """
+
+    base = classify(hypotheses, links, plan, execution)
+    out: dict[str, Outcome] = {}
+    for hid, o in base.items():
+        link = links[hid]
+        if o.outcome == UNKNOWN and link.status == LINK_INCOMPLETE:
+            o = replace(o, reason=LINK_INCOMPLETE)
+        elif o.outcome == REFUTED and link.truncated:
+            o = replace(o, outcome=UNKNOWN, reason=ENTRIES_TRUNCATED)
+        elif o.outcome == REFUTED and link.partial:
+            o = replace(o, outcome=UNKNOWN, reason=LINK_INCOMPLETE)
+        out[hid] = o
     return out
 
 
