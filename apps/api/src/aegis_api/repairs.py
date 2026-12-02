@@ -504,7 +504,12 @@ def record_verification(
         entity_id=str(repair.id),
         outcome=outcome,
         at=now,
-        metadata={"result": verdict.result.value, "reasons": [r.value for r in verdict.reasons]},
+        metadata={
+            "result": verdict.result.value,
+            "reasons": [r.value for r in verdict.reasons],
+            # 判定に使ったテストの結果の根拠（AL-072 / ADR-026 推奨 3）。監査は追記専用
+            "test_basis": verdict.basis.value,
+        },
     )
     return repair, verdict
 

@@ -1,10 +1,13 @@
 # ADR-026 テスト結果の偽装への対策: プロセス外の観測の比較と、判定をテストの外に置く再現テスト
 
-- 状態: 提案（レビュー待ち）
-- 日付: 2026-12-02
-- 関連: AL-071, AL-057, AL-045, AL-038, AL-042, ADR-013, ADR-014, ADR-020, FR11, NFR01, NFR02, T10, T11,
+- 状態: 採用（2026-12-02 利用者決定: 推奨案と Q1〜Q4 の推奨回答）
+- 日付: 2026-12-02（提案・採用。推奨 2・3 と Q2 は AL-072 で実装、推奨 4（案 G）は AL-073）
+- 関連: AL-071, AL-072, AL-073, AL-057, AL-045, AL-038, AL-042, ADR-013, ADR-014, ADR-020, FR11, NFR01, NFR02, T10, T11,
   [AL-057 の記録](../evidence/AL-057-test-runner-shadowing.md) §6, [赤チーム検証](../evidence/redteam-inputs.md) §3,
-  [AL-071 の記録](../evidence/AL-071-adr-proposals.md)
+  [AL-071 の記録](../evidence/AL-071-adr-proposals.md), [AL-072 の実装記録](../evidence/AL-072-repro-forgery.md)
+
+> 以下の「背景」〜「採らない場合」は提案時の本文のまま残す。採用した内容と実装での差分は末尾の
+> 「決定（2026-12-02）」「実装での差分（AL-072）」を正とする。
 
 ## 背景
 AL-057 の残リスク: 固定テスト（AL-038）と再現テスト（AL-045）は対象コードと同じプロセスで動く。テストが読み込むモジュールが
@@ -138,3 +141,114 @@ AL-071 は「結果をテストのプロセスの外から観測する方式」�
 ## 採らない場合
 AL-057 の残リスクは現状のまま（[AL-057 §6](../evidence/AL-057-test-runner-shadowing.md)）。同じプロセスで動くテストの合格は、作り込んだコードで
 偽装できる。本 ADR の実験（E1・E3）はその具体例として証跡に残る。
+
+## 決定（2026-12-02）
+利用者「推奨で進めて」（2026-12-02）により、推奨案と Q1〜Q4 の推奨回答を採用した（[AL-072](../issues/AL-072.md) の判断記録）。
+
+| 問 | 決定 |
+|---|---|
+| Q1 | 監督者方式（案 B・C）は採らない。案 D・E も偽装対策として実装しない |
+| Q2 | **再現テストだけを根拠にした verified（対象の指摘が元の検査に無く、再現テストの失敗→合格だけで合格とする場合）を、案 G の形式ができるまで unknown に下げ、理由 `repro_only_in_process` を付ける**（下記の注記を参照） |
+| Q3 | 差分の禁止語（`_WEAKEN_TERMS`）にフレーム・GC の内省語を加え、誤拒否を手元の資料で測る |
+| Q4 | 案 G（判定をテストの外に置く再現テスト、関数単位の JSON から）を後続 Issue [AL-073](../issues/AL-073.md) として起票済み |
+
+**Q2 の注記（本文との食い違い）**: 提案時の本文は Q2 の推奨を「(a) 維持して注記する」とし、推奨 3 に「判定の結果そのものは変えない（Q2）」
+と書いていた。一方、採用の判断を記録した AL-072 は「(Q2) …verified を unknown に下げ、理由を付ける」と定める。AL-072 の記載に従い、
+安全側の (b) を実装した（verified が出にくくなる方向で、安全境界を緩めない）。(a) に戻す場合は外部の指摘が再び再現テストだけで
+verified になるため、人の判断で本 ADR を改めること。
+
+## 実装での差分（AL-072）
+提案本文と異なる点と理由。安全境界を緩める変更はない。詳細と測定は [AL-072 の実装記録](../evidence/AL-072-repro-forgery.md)。
+
+1. **判定（Q2）**: `aegis_core.verification.verify` で、対象が元の検査に無く再現テストが失敗→合格のとき、従来は理由なし（pass）だったものを
+   `repro_only_in_process`（判断不能 = unknown）にした。確定的な不合格理由（候補の固定テストの失敗・新規指摘・未承認等）があれば従来どおり fail。
+   対象が元の検査にあり候補で消えた場合（再現テストの有無を問わず）は変えていない。
+2. **禁止語（推奨 2・Q3）**: 推奨 2 の 5 語（`_getframe`・`f_back`・`f_locals`・`gc.get_objects`・`gc.get_referrers`）に加え、同じ情報に届く
+   内省（`f_globals`・`tb_frame`・`sys._current_frames`・`inspect.currentframe/stack/trace`・`getouterframes`・`traceback.walk_stack`・
+   `capture_locals`・`settrace`・`setprofile`・`sys.monitoring`・`gc.get_referents`・`from gc import`）、文字列で組み立てたモジュール名の読み込み
+   （`__import__`）、実行スクリプトの結果行（`AEGIS-RESULT`）、unittest の結果の記録（`TestResult`・`addFailure` 等の `add*`・`wasSuccessful`・
+   `testsRun`・`startTest`/`stopTest`）を加えた。大文字小文字は既存の語と同じく区別しない。`getattr` と文字列連結で回避できる点は変わらない。
+3. **判定の根拠（推奨 3）**: 判定（`Verdict.basis`）・監査（`repair.verify` の `test_basis`）・API（verify-run の応答と確認結果の `test_basis`、
+   説明の `test_basis_note`）・画面（「システムがやったこと」の注記と詳細の `test basis`）に `in_process` / `none` を残す。
+   提案本文の `out_of_process` は案 G の実装（AL-073）まで値として持たない（使われない値で外の観測と誤読されないため）。
+   保存先は既存の監査メタデータ（再現テストの結果と同じ方式）で、DB の列は追加していない（理由は実装記録）。
+
+
+## 追記（2026-12-02、AL-073）: 案 G の形式・実行器・判定（試作）
+Q4 の決定に従い、案 G を「関数単位の JSON 仕様」から試作した（[AL-073](../issues/AL-073.md)、
+[AL-073 の記録](../evidence/AL-073-host-judged-repro.md)）。安全境界を緩める変更はない（隔離・受け入れ条件・差分の禁止パスは従来どおり）。
+コードは `apps/api/src/aegis_api/host_repro.py`（仕様・実行器・解析・比較）、`test_runner.py`（`run_host_repro`）、
+`verify_worker.py`（6c）、`packages/core/src/aegis_core/verification.py`（判定）。
+
+### 仕様の形式（`security_tests/*.repro.json`、版 1）
+人がコミットするデータのファイル。`security_tests/` は差分の禁止パス（大文字小文字を区別しない、AL-045）なので、修正の差分では変えられない。
+
+```json
+{
+  "format": "aegis-host-judged-repro",
+  "version": 1,
+  "description": "任意（500 文字まで）",
+  "cases": [
+    {"id": "traversal-rejected", "module": "app", "function": "safe_name",
+     "args": ["../etc/passwd"], "expect": {"kind": "raises", "exception": "ValueError"}},
+    {"id": "plain-name-kept", "module": "app", "function": "safe_name",
+     "args": ["report.txt"], "expect": {"kind": "returns", "value": "report.txt"}},
+    {"id": "markup-not-raw", "module": "app", "function": "render",
+     "kwargs": {"s": "<i>"}, "expect": {"kind": "returns_not", "value": "<i>"}}
+  ]
+}
+```
+
+| 項目 | 規則（ホストが実行前に検証。1 つでも違反なら全体を拒否 → unknown） |
+|---|---|
+| 置き場所 | `security_tests/` 直下の `*.repro.json`（拡張子は大文字小文字を区別しない）。入れ子・シンボリックリンクは拒否（無視しない）。8 ファイル・各 64 KiB まで |
+| 最上位 | キーは `format`（固定値）・`version`（整数 1）・`cases`・任意の `description` だけ。未知のキーは拒否。JSON は UTF-8、重複キー・`NaN`/`Infinity`・有限でない数は拒否 |
+| `cases` | 1〜32 件（全ファイルの合計も 32 件まで）。`id` は `[A-Za-z0-9][A-Za-z0-9_.-]{0,63}` で全体で一意。キーは `id`・`module`・`function`・`expect`・任意の `args`・`kwargs`・`description` だけ（コードの文字列の欄は無い） |
+| `module` | ASCII の識別子（`[A-Za-z_][A-Za-z0-9_]{0,63}`）を `.` でつないだ 8 段まで。`__` で始まる段・予約語は拒否。最上位が標準ライブラリ名（`sys.stdlib_module_names`）・`tests`・`test`・`security_tests` なら拒否。スナップショット内に `a/b.py` か `a/b/__init__.py` が通常のファイルとして存在し、途中にシンボリックリンクが無いこと |
+| `function` | 同じ識別子を 4 段まで（`Class.method` 等）。`__` で始まる段は拒否（`__globals__`・`__subclasses__` 等をたどらせない） |
+| `args` / `kwargs` | JSON の配列（16 個まで）/ オブジェクト（16 個まで、キーは識別子）。値は深さ 8・要素 256・文字列 4096 文字・整数 ±2^53 まで |
+| `expect` | `{"kind": "returns", "value": V}`（戻り値が V と等しい）/ `{"kind": "returns_not", "value": V}`（例外を出さずに戻り、V と等しくない）/ `{"kind": "raises", "exception": E}`（E またはその派生の例外を出す）。E は固定の一覧（`ValueError`・`UnicodeError` 系・`PermissionError`・`FileNotFoundError` 等の `OSError` 系・`LookupError`・`KeyError`・`IndexError`・`ArithmeticError` 系の 17 個）だけ。`Exception`・`TypeError`・`AttributeError`・`ImportError`・`RuntimeError`・`SystemExit` 等は、壊れた呼び出し・壊れた修正・再帰の上限超過でも出るため入れない |
+| 比較 | JSON の正規形（キーの並び・区切りを固定）で比べる。`1`・`1.0`・`true` は別の値。タプルの戻り値は配列として比べる |
+
+### 実行器（コンテナの中）
+- 固定の Python スクリプト `EXECUTOR`（定数。対象のデータから組み立てない）を、固定テストと同じ起動オプション（`_HARDENING`: `--network none`・
+  `--read-only`・`--cap-drop ALL`・`no-new-privileges`・`--user 65534:65534`・pids/メモリ/CPU の上限）、ダイジェスト固定のイメージ、`--pull never`、
+  `python -I -B`、AL-066 の名前付きコンテナ（`aegis-host-repro-<uuid>`、時間切れ・例外時に停止と削除）で動かす。依存を導入した場合は `/deps` を読み取り専用で加える。
+- 標準入力で「合言葉と呼ぶもの（モジュール・関数・引数）」だけを受け取る。**期待は渡さない**。仕様の値はコマンドラインに入らない。
+- 対象を読み込む前に標準入力を閉じ、記録用に標準出力を複製してから fd 1 を標準エラーへ向ける（対象の `print`・`sys.__stdout__`・fd 1 への書き込みは記録に混ざらない）。
+  `/input` は標準ライブラリの後ろに加える（AL-057）。読み込んだモジュールが `/input` の外なら呼ばない。
+- 1 件ごとに、戻り値の JSON（`returned`）、JSON にできない値（`opaque`）、例外の型が固定の一覧のどれの派生か（`raised`）、読み込み・名前解決の失敗（`error`）
+  だけを記録し、全件の後でまとめて 1 件 1 行で書く。**合否は書かない**。
+
+### 判定（ホスト）
+- 出力は「改行で終わる、ちょうど件数分の行」で、各行が `{"n": 合言葉, "i": 順番, "o": 種類, ...}` の決まったキーだけを持つときに限り読む。
+  出力なし・行の過不足・空行・`\r`・合言葉や順番の不一致・未知のキー・一覧に無い例外名・1 MiB（1 行 128 KiB）超・時間切れ・非 0 終了・起動の失敗は **unknown**。
+- 1 件ごとの比較: `returns` は等しいときだけ一致（例外・`opaque` は不一致）。`returns_not` は戻り値が異なるときだけ一致（例外は不一致、`opaque` は判断不能）。
+  `raises` は観測した型の一覧に期待の型があるときだけ一致。`error` は判断不能。
+- 片側の結果: 判断不能が 1 件でもあれば unknown、不一致があれば failed、全件一致で passed。
+- 再検証の判定（`verify`）: 元か候補に仕様があれば（`host_repro_present`）、仕様のダイジェスト（`security_tests/` の `*.repro.json` の (パス, sha256)）が
+  片側に無ければ unknown（`repro_unknown`）、両側で異なれば fail（`repro_manifest_mismatch`）。そのうえで AL-045 と同じ表（元 passed → `repro_does_not_reproduce`、
+  候補 failed → `repro_still_fails`、unknown を含む → `repro_unknown`）。**元 failed・候補 passed なら、対象が元の検査に無い（外部の指摘）場合も
+  「直った」の根拠になり、`repro_only_in_process` も `target_not_in_baseline` も付けない**。ほかの条件（固定テスト・新規指摘・承認・対象の残存）は従来どおり。
+- 判定の根拠（推奨 3）: ホスト判定の結果を使ったら `host_judged`（提案本文の `out_of_process` に当たる。「コンテナの外で観測した」のではなく
+  「コンテナの中で観測した値をホストが判定した」ことを正確に表すため名前を変えた）。監査 `repair.verify`・API・画面の注記に出る。
+  実行の詳細は監査 `repair.host_repro_tests`（元・候補の結果、件数、一致数、判断不能の理由の固定語。引数・戻り値・出力は残さない）。
+- 受け入れの条件は固定テスト・unittest の再現テストと同じ（静的境界 VERIFIED かつ既存の設定 `accept_container_test_boundary`。AL-075 で設定を 2 つに分ける予定）。
+  受け入れていなければ実行器も動かさず unknown。
+
+### 既存の再現テスト（`security_tests/test*.py`）との併存・移行
+- 併存できる。両方があれば両方の条件を求める（unittest 形式で候補が失敗すれば fail、元で合格なら unknown）。
+- unittest 形式だけの場合は AL-072 のまま（外部の指摘は `repro_only_in_process` で unknown、対象が元の検査にあり候補で消えた場合は従来どおり）。
+- 移行: 外部の指摘を確認済みにしたい穴は、同じ再現を `*.repro.json` の関数単位の期待として書き足す。unittest の再現テストは残してよい
+  （両方の条件を満たす必要がある）。Web アプリの穴は能動検査の再検証（AL-034・AL-056）を使う（本形式の対象外）。
+- 仕様が壊れている（検証に失敗）と、対象が元の検査にある場合も unknown になる（仕様があるのに使えないことを合格にしない）。
+
+### 残るリスク（試作で実測）
+- **黒箱試験の限界**: 仕様の入力を見分けてそのときだけ正しく振る舞う修正は合格する（実測: pass）。仕様はリポジトリにあり差分の作り手も読める。
+- **実行器の出力の作り込み**: 対象のコードは実行器と同じプロセスで動くため、フレームから合言葉と記録用の fd を突き止め、期待どおりの記録を書いて終了すれば
+  合格する（実測: pass）。これには期待の値を知っている必要があり、上の「入力を見分ける修正」と同じ力である（より簡単な手口が常にある）。
+  差分にフレームの内省（`_getframe`・`f_locals` 等）が入れば AL-072 の禁止語で承認時に拒否されるが、`getattr` と文字列連結で回避できる点は従来どおり。
+  AL-071 の手口そのもの（A1: 偽の結果行、A2: 結果オブジェクトの無効化）、出力の偽装、早期の終了は、どれも合格にならない（実測、§ 記録）。
+- 仕様は特定の指摘と結び付かない（AL-045 と同じ）。元で失敗する仕様が別の穴のものでも、それを直す差分は「直った」になる。人の承認で補う。
+- 隠した・取り置きの入力（held-out cases）は範囲外。仕様の入力を増やす・人のレビューで補う。
+- コンテナは VM ではない（TH17）。

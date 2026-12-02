@@ -77,6 +77,8 @@ export interface SarifImportResult {
 
 // --- 修正と確認結果（AL-046） ---
 export type VerificationResultCode = "pass" | "fail" | "unknown";
+// host_judged = ホスト側で判定する再現テスト（AL-073）
+export type TestBasisCode = "in_process" | "host_judged" | "none";
 export interface RepairFinding {
   id: string;
   headline: string;
@@ -119,6 +121,10 @@ export interface VerificationDetail {
     baseline_label: string | null;
     candidate_label: string | null;
   };
+  // 判定に使ったテストの結果の根拠（AL-072・AL-073）。in_process = 対象と同じプロセスで動くテスト、
+  // host_judged = ホスト側で判定する再現テスト、none = テストを使っていない。
+  // 記録の無い古い確認は null
+  test_basis: TestBasisCode | null;
   finding: RepairFinding;
   explanation: {
     headline: string;
@@ -127,6 +133,8 @@ export interface VerificationDetail {
     steps: string[];
     reasons: VerificationReasonText[];
     repro_expectation: string | null;
+    // 判定の根拠の注記（サーバーの固定文）。注記の無い根拠・記録なしは null
+    test_basis_note: string | null;
   };
 }
 
@@ -179,4 +187,5 @@ export interface VerifyOut {
   status: string;
   result: VerificationResultCode;
   reasons: string[];
+  test_basis: TestBasisCode;
 }

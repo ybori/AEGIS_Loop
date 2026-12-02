@@ -54,8 +54,10 @@ def _vin(
 # --- 対象が元の検査に無い（外部の指摘など） -----------------------------------------------
 
 # (元の再現, 候補の再現) → (結果, 含むべき理由)
+# AL-072 / ADR-026 Q2: 失敗→合格でも、同じプロセスで動く再現テストだけが根拠なら unknown
+# （従来は pass。判定をテストの外に置く形式（AL-073）ができるまで verified にしない）。
 EXTERNAL_TABLE = [
-    (F, P, VerificationResult.PASS, {R.OK}),
+    (F, P, VerificationResult.UNKNOWN, {R.REPRO_ONLY_IN_PROCESS}),
     (P, P, VerificationResult.UNKNOWN, {R.REPRO_DOES_NOT_REPRODUCE, R.TARGET_NOT_IN_BASELINE}),
     (P, F, VerificationResult.FAIL, {R.REPRO_DOES_NOT_REPRODUCE, R.REPRO_STILL_FAILS}),
     (P, U, VerificationResult.UNKNOWN, {R.REPRO_DOES_NOT_REPRODUCE, R.REPRO_UNKNOWN}),
@@ -74,6 +76,8 @@ def test_external_target_truth_table(
     v = verify(_vin(_side(base), _side(cand)))
     assert v.result is result, v
     assert reasons <= set(v.reasons), v
+    # AL-072: 対象が元の検査に無い場合、再現テストの結果だけでは pass にならない
+    assert v.result is not VerificationResult.PASS, v
 
 
 def test_external_target_without_repro_stays_unknown() -> None:

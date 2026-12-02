@@ -74,6 +74,12 @@ export function VerificationView({ v }: { v: VerificationDetail }) {
             {exp.repro_expectation && <span className="muted">（{exp.repro_expectation}）</span>}
           </p>
         )}
+        {/* AL-072 / ADR-026: テストの結果の根拠（同じプロセスで動くテストの報告）。文はサーバーの固定文 */}
+        {exp.test_basis_note && (
+          <p className="notice notice-warn" style={{ margin: "8px 0 0" }}>
+            <strong>テストの結果について:</strong> {exp.test_basis_note}
+          </p>
+        )}
       </section>
 
       {/* 4. 詳細（既定で閉じる） */}
@@ -98,6 +104,7 @@ export function VerificationView({ v }: { v: VerificationDetail }) {
             <dt>verified at</dt><dd>{v.created_at}</dd>
             <dt>repair created</dt><dd>{v.repair_created_at}</dd>
             <dt>repro tests</dt><dd>{v.repro.used ? `baseline=${v.repro.baseline} candidate=${v.repro.candidate}` : "not present"}</dd>
+            <dt>test basis</dt><dd>{v.test_basis ?? "not recorded"}</dd>
             <dt>finding source</dt><dd>{v.finding.source === "external" ? `external:${v.finding.source_name ?? ""}` : "aegis"}</dd>
           </dl>
         </div>

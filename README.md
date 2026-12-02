@@ -106,5 +106,9 @@ curl -sS -X POST http://127.0.0.1:8765/api/v1/projects/<project_id>/imports/sari
 
 指摘は `external:<source_name>` の名前空間で一覧・レポートに出る（run の trigger は `import`）。上限: 本文 10 MB、
 JSON の入れ子 64 段、run 50 件、結果 20,000 件。同じ SARIF の再送は 409。詳細は [AL-044 の記録](docs/evidence/AL-044-sarif-import.md)。
+取り込んだ指摘の修正は、unittest 形式の再現テスト（`security_tests/test*.py`）の結果だけでは「確認済み」にならない（unknown・`repro_only_in_process`）。
+テストは対象コードと同じプロセスで動き報告を偽れるため（ADR-026、[AL-072 の記録](docs/evidence/AL-072-repro-forgery.md)）。
+判定をテストの外に置く宣言的な再現テスト（`security_tests/*.repro.json`。関数・JSON の入力・期待を書き、ホストが観測を期待と比べる）が
+元で不一致・修正後に全件一致なら確認済みにできる（根拠 `host_judged`。試作、[AL-073 の記録](docs/evidence/AL-073-host-judged-repro.md)・ADR-026 追記）。
 
 `scripts/check-python.sh` は `@pytest.mark.safety` の試験が SKIP された場合に失敗する（安全関連の SKIP はリリース不可）。
