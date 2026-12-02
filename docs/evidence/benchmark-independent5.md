@@ -360,7 +360,7 @@ pywps の `outputs.py:222` とスキーマの解析、libtaxii の `etree.XML`�
 ### 1.6 凍結と未使用の記録
 
 - 選定規則のコミット: `f21349c`（§1.1 のみ。候補を一覧にする前。固定の前に行ったのは一括データの取得と sha256 の計算だけ）。
-- **対象・正解の凍結コミット: 凍結後の文書コミットで記録する**（`config/benchmark/cve5-targets.json`・`ground-truth-cve5.json` を追加したコミット）。凍結後、対象・正解・include・`cross_file` は変えない。
+- **対象・正解の凍結コミット: `87a9c5931f1ac5938b0399da0ee90100c7af0226`**（`config/benchmark/cve5-targets.json`・`ground-truth-cve5.json` を追加したコミット）。凍結後、対象・正解・include・`cross_file` は変えない。
   凍結後のコミット（SHA の記録と Issue の更新）は文書だけで、2 つの JSON には触れていない。
 - **cve5 は、凍結の時点でどの評価にも使っていない**。cve5 の対象・候補に対して、スキャナー（Semgrep・Gitleaks・Bandit・Opengrep）、地図・切り出し（codemap・slicer）、AI、
   ベンチマーク用スクリプト（`benchmark_oss.py`・`codemap_bench.py`・`codemap_export_slices.py`・`slice_coverage.py`・`ai_audit_bench.py`・`abc_packets.py`・`abc_score.py`）を一度も実行していない。
@@ -421,7 +421,7 @@ uv run python scripts/advisory_severity.py --set cve5 --dump all.zip --check
 ## 4. 変更とコミット
 
 - `f21349c` docs: 選定規則の固定（§1.1 のみ）。
-- （本コミット） 凍結コミット: `config/benchmark/cve5-targets.json`・`ground-truth-cve5.json`（新規）、本書 §1.2〜§4、
+- `87a9c59` 凍結コミット: `config/benchmark/cve5-targets.json`・`ground-truth-cve5.json`（新規）、本書 §1.2〜§4、
   `scripts/advisory_severity.py`（`--set cve5` の追加のみ）、`tests/unit/test_benchmark_metrics.py`（既存全セットとの非重複、窓、整形、行数の上限、枠の割合、`cross_file` の整合）、
   `tests/unit/test_advisory_severity.py`（cve5 の深刻度の整合と書式）。
 - 要件: FR04（静的解析）、FR05、FR21（AI 監査の入力範囲）。テスト: T21。関連: [AL-096](../issues/AL-096.md)、[benchmark-independent4.md](benchmark-independent4.md)、[AL-090-prereg.md](AL-090-prereg.md) §7、[AL-090-abc-comparison.md](AL-090-abc-comparison.md) §5。
