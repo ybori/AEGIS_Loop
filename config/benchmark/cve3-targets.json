@@ -1,0 +1,991 @@
+{
+ "description": "Third independent real-world advisory recall set (cve3) for scripts/benchmark_oss.py --set cve3 (AL-061). Disjoint from every advisory and repository used or examined by the dev, heldout, cve, cve2, realcode and realcode2 sets and from AEGIS itself. Each target is scanned at its vulnerable commit (first parent of the fix commit) and scored only within its include prefixes. Third-party code is fetched into a temp dir only. Do not tune rules or the slicer by looking at this set.",
+ "selected_at": "2026-12-01",
+ "rule_commit": "bfdea90 (docs/evidence/benchmark-independent3.md section 1.1, committed before any candidate was listed)",
+ "osv_dump": {
+  "url": "https://osv-vulnerabilities.storage.googleapis.com/PyPI/all.zip",
+  "downloaded": "2026-12-01T23:41Z",
+  "bytes": 38394773,
+  "sha256": "3f0c3db00bad17b958cf92bf2ca2554a677605454d6201d990cd8b900055af1f"
+ },
+ "selection_rule": [
+  "Source: the OSV PyPI dump above; only GHSA-* records (GitHub-reviewed), not withdrawn.",
+  "Partition: the dump holds no GHSA record published before 2018, so the first-choice window 2016-2017 is empty; 2018-2019 and 2026-01-01..2026-11-30 are the cve2 windows and 2026-12 holds one same-day record. cve3 therefore uses records published 2020-01-01..2025-12-31 (the cve population) minus every advisory and repository already used or examined (below), ordered with a different salt.",
+  "Overlap exclusion: drop any advisory id in cve-targets.json or cve2-targets.json (targets and skipped_candidates), heldout-targets.json, triage-realcode.json or triage-realcode2.json, any record sharing a CVE alias with those, and any record whose fix repository (owner/repo, case-insensitive, .git stripped) is a target or skipped candidate repository of dev, heldout (incl. its excluded candidate we45/Vulnerable-Flask-App), cve, cve2, realcode or realcode2, or AEGIS itself (ybori/AEGIS_Loop). Counts: 33 records dropped by advisory id, 0 by alias, 146 by repository (among records that pass the class and fix-commit rules).",
+  "Class: first CWE in database_specific.cwe_ids that maps via cwe_class_map; CWE-502 with 'yaml' in the summary -> yaml-load; CWE-347 kept only if 'jwt' appears in summary/details. If no CWE maps, a record with any CWE in other_cwes -> class 'other'.",
+  "Fix commit: the record must reference exactly one https://github.com/<owner>/<repo>/commit/<40-hex> URL (one repo, one SHA). Vulnerable commit = first parent of that fix commit.",
+  "Order: within each class, candidates sorted by sha256('cve3:' + GHSA id) ascending. Classes processed alphabetically.",
+  "Take the first 3 candidates per class that pass Q1-Q4; at most one target per repository across the whole set (a candidate whose repository was already selected is skipped).",
+  "Q1-Q4 are the same as in cve2-targets.json.",
+  "Scoring scope (include): the parent directory of each labeled file; if that directory holds more than 60,000 non-empty .py/.html lines at the vulnerable commit (crude count, tests included), the labeled file(s) themselves.",
+  "exclude_dir_names starts as ['dist'] (the final cve2 value) so that vendored build output is excluded from the start.",
+  "The rule was committed (bfdea90) before any candidate was listed or any candidate code was read; labels are committed before any scanner or slicer is run on these targets."
+ ],
+ "cwe_class_map": {
+  "CWE-78": "command-injection",
+  "CWE-77": "command-injection",
+  "CWE-94": "code-eval",
+  "CWE-95": "code-eval",
+  "CWE-89": "sql-injection",
+  "CWE-502": "deserialization (yaml-load if 'yaml' in summary)",
+  "CWE-918": "ssrf",
+  "CWE-1336": "ssti",
+  "CWE-79": "xss",
+  "CWE-22": "path-traversal",
+  "CWE-347": "jwt-verification (only if 'jwt' mentioned)",
+  "CWE-916": "weak-password-hash",
+  "CWE-328": "weak-password-hash",
+  "CWE-759": "weak-password-hash",
+  "CWE-798": "hardcoded-secret",
+  "CWE-611": "xxe",
+  "CWE-601": "open-redirect",
+  "CWE-330": "insecure-random",
+  "CWE-338": "insecure-random"
+ },
+ "other_cwes": [
+  "CWE-113",
+  "CWE-93",
+  "CWE-90",
+  "CWE-643",
+  "CWE-327",
+  "CWE-1004",
+  "CWE-614",
+  "CWE-489",
+  "CWE-215",
+  "CWE-470"
+ ],
+ "skipped_candidates": [
+  {
+   "class": "code-eval",
+   "advisory": "GHSA-33c7-2mpw-hg34",
+   "repo": "encode/uvicorn",
+   "reason": "Q3: ANSI escape (log) injection in the request logger (CWE-116 first); not code evaluation"
+  },
+  {
+   "class": "code-eval",
+   "advisory": "GHSA-hcpj-qp55-gfph",
+   "repo": "gitpython-developers/GitPython",
+   "reason": "Q3: argument injection of an ext:: URL into git clone (command execution through a git transport helper); not evaluation of code"
+  },
+  {
+   "class": "command-injection",
+   "advisory": "GHSA-qc9x-gjcv-465w",
+   "repo": "pypa/pipenv",
+   "reason": "Q3: requirements-file comment parsing lets an index URL be overridden (package source substitution); no OS command injection in pipenv"
+  },
+  {
+   "class": "command-injection",
+   "advisory": "GHSA-vgv8-5cpj-qj2f",
+   "repo": "materialsproject/pymatgen",
+   "reason": "Q3: eval() of a CIF transformation string is code evaluation, not OS command injection (class fixed by the first mapped CWE, CWE-77)"
+  },
+  {
+   "class": "deserialization",
+   "advisory": "GHSA-6w4w-5w54-rjvr",
+   "repo": "mmaitre314/picklescan",
+   "reason": "Q3: missed detection in a pickle security scanner"
+  },
+  {
+   "class": "deserialization",
+   "advisory": "GHSA-776q-jw43-fhjx",
+   "repo": "apache/iotdb",
+   "reason": "Q2: vulnerable code is Java"
+  },
+  {
+   "class": "insecure-random",
+   "advisory": "GHSA-r6h7-5pq2-j77h",
+   "repo": "ansible/ansible",
+   "reason": "Q3: template caching returns the same password lookup value (no re-evaluation); not a weak random source"
+  },
+  {
+   "class": "insecure-random",
+   "advisory": "GHSA-fxff-wxxv-c2jc",
+   "repo": "bandoche/PyPinkSign",
+   "reason": "Q1/Q2: the referenced commit only bumps the cryptography dependency in setup.py; the static IV code is not changed"
+  },
+  {
+   "class": "open-redirect",
+   "advisory": "GHSA-gwvm-45gx-3cf8",
+   "repo": "urllib3/urllib3",
+   "reason": "Q3: Authorization header forwarded across cross-origin redirects; not an open redirect"
+  },
+  {
+   "class": "open-redirect",
+   "advisory": "GHSA-48p4-8xcf-vxj5",
+   "repo": "urllib3/urllib3",
+   "reason": "Q3: redirect/retry parameters ignored under Pyodide; not an open redirect"
+  },
+  {
+   "class": "open-redirect",
+   "advisory": "GHSA-8g9m-vv69-7j99",
+   "repo": "ikus060/rdiffweb",
+   "reason": "Q3: the fix adds character validation for username/fullname/email (link text injection); no user-controlled redirect target"
+  },
+  {
+   "class": "open-redirect",
+   "advisory": "GHSA-h5wp-jrqc-cwwx",
+   "repo": "ikus060/rdiffweb",
+   "reason": "Q3: e-mail clients auto-hyperlink user-controlled names in notification templates; not a server-side redirect"
+  },
+  {
+   "class": "other",
+   "advisory": "GHSA-8mf9-rmgw-33qc",
+   "repo": "huggingface/smolagents",
+   "reason": "one target per repository (smolagents already selected for code-eval)"
+  },
+  {
+   "class": "other",
+   "advisory": "GHSA-xrx6-fmxq-rjj2",
+   "repo": "sybrenstuvel/python-rsa",
+   "reason": "Q3: Bleichenbacher timing side channel in decryption; not use of a weak or broken algorithm"
+  },
+  {
+   "class": "ssrf",
+   "advisory": "GHSA-vx3h-qwqw-r2wq",
+   "repo": "inventree/InvenTree",
+   "reason": "Q3: the fix only replaces detailed exception text with a generic message (information exposure); the operator-enabled remote image download is unchanged"
+  },
+  {
+   "class": "ssrf",
+   "advisory": "GHSA-wjrh-hj83-3wh7",
+   "repo": "codingjoe/django-select2",
+   "reason": "Q3: widget instance leaks a cache key across requests (access control); no server-side request"
+  },
+  {
+   "class": "xss",
+   "advisory": "GHSA-x823-j7c4-vpc5",
+   "repo": "SiCKRAGE/SiCKRAGE",
+   "reason": "Q2: the fix only adds a global bleach.clean to get_argument; the advisory names the quicksearch feature but no code location, and the reflected output is not identifiable from the fix"
+  },
+  {
+   "class": "xss",
+   "advisory": "GHSA-547x-748v-vp6p",
+   "repo": "plotly/dash",
+   "reason": "Q2: vulnerable code is JavaScript/TypeScript (React components)"
+  }
+ ],
+ "class_notes": {
+  "jwt-verification": "0 candidates in the partition",
+  "weak-password-hash": "0 candidates in the partition",
+  "hardcoded-secret": "only 1 candidate"
+ },
+ "exclude_dir_names": [
+  "dist"
+ ],
+ "targets": [
+  {
+   "name": "searchor",
+   "url": "https://github.com/ArjunSharda/Searchor",
+   "commit": "ddbe198467ef2bd37096c5bd7b3fe313eabed39d",
+   "fix_commit": "16016506f7bf92b0f21f51841d599126d6fcd15b",
+   "advisory": "GHSA-66m2-493m-crh2",
+   "aliases": [
+    "CVE-2023-43364"
+   ],
+   "published": "2023-09-25",
+   "cwe_ids": [
+    "CWE-74",
+    "CWE-94"
+   ],
+   "class": "code-eval",
+   "summary": "Searchor CLI's Search vulnerable to Arbitrary Code using Eval",
+   "license": "MIT",
+   "include": [
+    "src/searchor/"
+   ]
+  },
+  {
+   "name": "pgadmin4",
+   "url": "https://github.com/pgadmin-org/pgadmin4",
+   "commit": "ed52a44b176a9a78eb65ac08a961cbaa295d4654",
+   "fix_commit": "1d397395f75320ca1d4ed5e9ca721c603415e836",
+   "advisory": "GHSA-w2p4-p4rh-qcm3",
+   "aliases": [
+    "CVE-2025-12762"
+   ],
+   "published": "2025-11-13",
+   "cwe_ids": [
+    "CWE-94"
+   ],
+   "class": "code-eval",
+   "summary": "pgAdmin4 vulnerable to Remote Code Execution (RCE) when running in server mode",
+   "license": "PostgreSQL",
+   "include": [
+    "web/pgadmin/tools/restore/"
+   ]
+  },
+  {
+   "name": "smolagents",
+   "url": "https://github.com/huggingface/smolagents",
+   "commit": "41b1d7fd3034f386f9d1e64d082a16956bded0e8",
+   "fix_commit": "33a942e62b6fbf6a35d41f1c735bda2d64c163d0",
+   "advisory": "GHSA-6v92-r5mx-h5fx",
+   "aliases": [
+    "CVE-2025-5120"
+   ],
+   "published": "2025-07-27",
+   "cwe_ids": [
+    "CWE-94"
+   ],
+   "class": "code-eval",
+   "summary": "smolagents has Sandbox Escape Vulnerability in the local_python_executor.py Module",
+   "license": "Apache-2.0",
+   "include": [
+    "src/smolagents/"
+   ]
+  },
+  {
+   "name": "salt",
+   "url": "https://github.com/saltstack/salt",
+   "commit": "884324da7f570890e4bb28fd96ce0e058e8f0663",
+   "fix_commit": "9445f496fed61b15dc4364818007e5b765b0746f",
+   "advisory": "GHSA-fcr4-h6c4-rvvp",
+   "aliases": [
+    "CVE-2025-22237"
+   ],
+   "published": "2025-06-13",
+   "cwe_ids": [
+    "CWE-77"
+   ],
+   "class": "command-injection",
+   "summary": "Salt's on demand pillar functionality vulnerable to arbitrary command injections",
+   "license": "Apache-2.0",
+   "include": [
+    "salt/pillar/",
+    "salt/utils/gitfs.py"
+   ]
+  },
+  {
+   "name": "apkleaks",
+   "url": "https://github.com/dwisiswant0/apkleaks",
+   "commit": "8577b7af6224bf0a5455b552963c46721308d2ff",
+   "fix_commit": "a966e781499ff6fd4eea66876d7532301b13a382",
+   "advisory": "GHSA-8434-v7xw-8m9x",
+   "aliases": [
+    "CVE-2021-21386"
+   ],
+   "published": "2022-01-21",
+   "cwe_ids": [
+    "CWE-78",
+    "CWE-88"
+   ],
+   "class": "command-injection",
+   "summary": "Improper Neutralization of Argument Delimiters in a Decompiling Package Process in APKLeaks",
+   "license": "Apache-2.0",
+   "include": [
+    "apkleaks/"
+   ]
+  },
+  {
+   "name": "paddle",
+   "url": "https://github.com/PaddlePaddle/Paddle",
+   "commit": "5252c5d358807edcb5b61b06e4853b894478c0bf",
+   "fix_commit": "49bec176053595975c1941cff9749c55f7203ea9",
+   "advisory": "GHSA-j5h9-9r39-43q5",
+   "aliases": [
+    "CVE-2023-52310"
+   ],
+   "published": "2024-01-03",
+   "cwe_ids": [
+    "CWE-78"
+   ],
+   "class": "command-injection",
+   "summary": "PaddlePaddle command injection in get_online_pass_interval",
+   "license": "Apache-2.0",
+   "include": [
+    "python/paddle/incubate/distributed/fleet/"
+   ]
+  },
+  {
+   "name": "vllm",
+   "url": "https://github.com/vllm-project/vllm",
+   "commit": "9420a1fc30af1a632bbc2c66eb8668f3af41f026",
+   "fix_commit": "0d6e187e88874c39cda7409cf673f9e6546893e7",
+   "advisory": "GHSA-hjq4-87xh-g4fv",
+   "aliases": [
+    "CVE-2025-47277"
+   ],
+   "published": "2025-05-20",
+   "cwe_ids": [
+    "CWE-502"
+   ],
+   "class": "deserialization",
+   "summary": "vLLM Allows Remote Code Execution via PyNcclPipe Communication Service",
+   "license": "Apache-2.0",
+   "include": [
+    "vllm/distributed/"
+   ]
+  },
+  {
+   "name": "sglang",
+   "url": "https://github.com/sgl-project/sglang",
+   "commit": "f80371ff8cb7d7308aea818e54d68de464972856",
+   "fix_commit": "49afb3d9d9deedf6dea3a6dd5c50e85e7d8bcb07",
+   "advisory": "GHSA-9w53-xr52-mwgj",
+   "aliases": [
+    "CVE-2025-10164"
+   ],
+   "published": "2025-09-09",
+   "cwe_ids": [
+    "CWE-20",
+    "CWE-502"
+   ],
+   "class": "deserialization",
+   "summary": "SGLang Remote Code Execution Vulnerability via Unsafe Deserialization in update_weights_from_tensor",
+   "license": "Apache-2.0",
+   "include": [
+    "python/sglang/srt/utils/"
+   ]
+  },
+  {
+   "name": "python-socketio",
+   "url": "https://github.com/miguelgrinberg/python-socketio",
+   "commit": "a59c6f520059eb095ab4472e5192ce3e486875d9",
+   "fix_commit": "53f6be094257ed81476b0e212c8cddd6d06ca39a",
+   "advisory": "GHSA-g8c6-8fjj-2r4m",
+   "aliases": [
+    "CVE-2025-61765"
+   ],
+   "published": "2025-10-07",
+   "cwe_ids": [
+    "CWE-502"
+   ],
+   "class": "deserialization",
+   "summary": "python-socketio vulnerable to arbitrary Python code execution (RCE) through malicious pickle deserialization in certain multi-server deployments",
+   "license": "MIT",
+   "include": [
+    "src/socketio/"
+   ]
+  },
+  {
+   "name": "lxdui",
+   "url": "https://github.com/AdaptiveScale/lxdui",
+   "commit": "5ef2bb4100dfc4781e3b775cb86465c39d64d38b",
+   "fix_commit": "e4bffeb9d69a5700a642cb6424453d1894e50d84",
+   "advisory": "GHSA-p4xh-4869-8vrg",
+   "aliases": [
+    "CVE-2021-40494"
+   ],
+   "published": "2022-05-24",
+   "cwe_ids": [
+    "CWE-798"
+   ],
+   "class": "hardcoded-secret",
+   "summary": "AdaptiveScale LXDUI Hardcoded JWT Secret Key",
+   "license": "Apache-2.0 (LICENSE.txt)",
+   "include": [
+    "app/"
+   ]
+  },
+  {
+   "name": "lemur",
+   "url": "https://github.com/Netflix/lemur",
+   "commit": "f5c0c643ab2cfee2c672b0059702759bfc29913b",
+   "fix_commit": "666d853212174ee7f4e6f8b3b4b389ede1872238",
+   "advisory": "GHSA-5fqv-mpj8-h7gm",
+   "aliases": [
+    "CVE-2023-30797"
+   ],
+   "published": "2023-03-01",
+   "cwe_ids": [
+    "CWE-330"
+   ],
+   "class": "insecure-random",
+   "summary": "Lemur subject to insecure random generation",
+   "license": "Apache-2.0",
+   "include": [
+    "docker/src/",
+    "lemur/common/"
+   ]
+  },
+  {
+   "name": "vantage6",
+   "url": "https://github.com/vantage6/vantage6",
+   "commit": "e0f1841b310f6f610e8137db2506cf683ce154d0",
+   "fix_commit": "e39a262faf1cd4c554bf1b8e57eeea082da995c0",
+   "advisory": "GHSA-m3mq-f375-5vgh",
+   "aliases": [
+    "CVE-2025-43866"
+   ],
+   "published": "2025-06-12",
+   "cwe_ids": [
+    "CWE-330"
+   ],
+   "class": "insecure-random",
+   "summary": "Vantage6 Server JWT secret not cryptographically secure",
+   "license": "Apache-2.0",
+   "include": [
+    "vantage6-server/vantage6/server/"
+   ]
+  },
+  {
+   "name": "pyrad",
+   "url": "https://github.com/wichert/pyrad",
+   "commit": "ddfedb2993b9dd66940da52d9bda281ab54aaaf4",
+   "fix_commit": "38f74b36814ca5b1a27d9898141126af4953bee5",
+   "advisory": "GHSA-q4v3-wmm6-hcrx",
+   "aliases": [
+    "CVE-2013-0294"
+   ],
+   "published": "2022-05-05",
+   "cwe_ids": [
+    "CWE-330"
+   ],
+   "class": "insecure-random",
+   "summary": "pyrad is vulnerable to the use of Insufficiently Random Values",
+   "license": "BSD-3-Clause (LICENSE.txt)",
+   "include": [
+    "pyrad/"
+   ]
+  },
+  {
+   "name": "flask-security",
+   "url": "https://github.com/Flask-Middleware/flask-security",
+   "commit": "25161c0ecf94e2c042082eb8f3a28df5fa326eff",
+   "fix_commit": "e39bb04615050448c1b8ba4caa7dacc0edd3e405",
+   "advisory": "GHSA-6qmf-fj6m-686c",
+   "aliases": [
+    "CVE-2021-32618"
+   ],
+   "published": "2021-05-17",
+   "cwe_ids": [
+    "CWE-601"
+   ],
+   "class": "open-redirect",
+   "summary": "Open Redirect in Flask-Security-Too",
+   "license": "MIT",
+   "include": [
+    "flask_security/"
+   ]
+  },
+  {
+   "name": "omero-web",
+   "url": "https://github.com/ome/omero-web",
+   "commit": "9a545ba2d658ec9821103bda892141670cd13d15",
+   "fix_commit": "952f8e5d28532fbb14fb665982211329d137908c",
+   "advisory": "GHSA-g4rf-pc26-6hmr",
+   "aliases": [
+    "CVE-2021-21377"
+   ],
+   "published": "2021-03-23",
+   "cwe_ids": [
+    "CWE-601"
+   ],
+   "class": "open-redirect",
+   "summary": "OMERO webclient does not validate URL redirects on login or switching group.",
+   "license": "AGPL-3.0 (omeroweb/license/agpl-3.0.txt; no license file at the repository root)",
+   "include": [
+    "omeroweb/webclient/"
+   ]
+  },
+  {
+   "name": "taguette",
+   "url": "https://github.com/remram44/taguette",
+   "commit": "b34e2156a49a313c8af13885d9b0ae6fe3b1b93e",
+   "fix_commit": "67de2d2612e7e2572c61cd9627f89c2bfd0f2a36",
+   "advisory": "GHSA-5923-r76v-mprm",
+   "aliases": [
+    "CVE-2025-67502"
+   ],
+   "published": "2025-12-09",
+   "cwe_ids": [
+    "CWE-601"
+   ],
+   "class": "open-redirect",
+   "summary": "Open Redirect Vulnerability in Taguette",
+   "license": "BSD-3-Clause (LICENSE.txt)",
+   "include": [
+    "taguette/web/"
+   ]
+  },
+  {
+   "name": "nsupdate",
+   "url": "https://github.com/nsupdate-info/nsupdate.info",
+   "commit": "1732ace5a055fd77b01226165b79783026edc142",
+   "fix_commit": "60a3fe559c453bc36b0ec3e5dd39c1303640a59a",
+   "advisory": "GHSA-mwvp-qr62-cvjx",
+   "aliases": [
+    "CVE-2019-25091"
+   ],
+   "published": "2022-12-28",
+   "cwe_ids": [
+    "CWE-1004"
+   ],
+   "class": "other",
+   "summary": "nsupdate.info has Sensitive Cookie Without 'HttpOnly' Flag",
+   "license": "BSD-3-Clause",
+   "include": [
+    "src/nsupdate/settings/"
+   ]
+  },
+  {
+   "name": "rdiffweb",
+   "url": "https://github.com/ikus060/rdiffweb",
+   "commit": "20fc0d304412cc569b21f31e52cb8b94094d6314",
+   "fix_commit": "ac334dd27ceadac0661b1e2e059a8423433c3fee",
+   "advisory": "GHSA-m748-hjqg-rpp8",
+   "aliases": [
+    "CVE-2022-3250"
+   ],
+   "published": "2022-09-22",
+   "cwe_ids": [
+    "CWE-311",
+    "CWE-614"
+   ],
+   "class": "other",
+   "summary": "rdiffweb has insecure HTTP cookies",
+   "license": "GPL-3.0",
+   "include": [
+    "rdiffweb/tools/"
+   ]
+  },
+  {
+   "name": "turbogears",
+   "url": "https://github.com/OnShift/turbogears",
+   "commit": "b5420cb7e55757d418d8fadb512dbd7803c4279c",
+   "fix_commit": "f68bbaba47f4474e1da553aa51564a73e1d92a84",
+   "advisory": "GHSA-8q38-w56m-qq2c",
+   "aliases": [
+    "CVE-2019-25101"
+   ],
+   "published": "2023-02-04",
+   "cwe_ids": [
+    "CWE-113",
+    "CWE-436"
+   ],
+   "class": "other",
+   "summary": "Header injection in TurboGears",
+   "license": "MIT (LICENSE.txt)",
+   "include": [
+    "turbogears/"
+   ]
+  },
+  {
+   "name": "coderedcms",
+   "url": "https://github.com/coderedcorp/coderedcms",
+   "commit": "acc37d2c1002b6242718c467da73caeaf2826709",
+   "fix_commit": "06006cec23a723bc7d76df75ce2c2d795a447902",
+   "advisory": "GHSA-h454-rq3m-89rc",
+   "aliases": [
+    "CVE-2021-46897"
+   ],
+   "published": "2023-10-22",
+   "cwe_ids": [
+    "CWE-22"
+   ],
+   "class": "path-traversal",
+   "summary": "Wagtail CRX CodeRed Extensions vulnerable to Path Traversal",
+   "license": "BSD-3-Clause",
+   "include": [
+    "coderedcms/"
+   ]
+  },
+  {
+   "name": "copyparty",
+   "url": "https://github.com/9001/copyparty",
+   "commit": "8f59afb1593a75b8ce8c91ceee304097a07aea6e",
+   "fix_commit": "043e3c7dd683113e2b1c15cacb9c8e68f76513ff",
+   "advisory": "GHSA-pxfv-7rr3-2qjg",
+   "aliases": [
+    "CVE-2023-37474"
+   ],
+   "published": "2023-07-14",
+   "cwe_ids": [
+    "CWE-22"
+   ],
+   "class": "path-traversal",
+   "summary": "copyparty vulnerable to path traversal attack",
+   "license": "MIT",
+   "include": [
+    "copyparty/"
+   ]
+  },
+  {
+   "name": "dagster",
+   "url": "https://github.com/dagster-io/dagster",
+   "commit": "cb0f186667b55086346165fc8c00defa1f44a9c2",
+   "fix_commit": "3a3cec2b51577c4970e6fc4c199cda6418c09a9d",
+   "advisory": "GHSA-h7x8-jv97-fvvm",
+   "aliases": [
+    "CVE-2025-51481"
+   ],
+   "published": "2025-07-22",
+   "cwe_ids": [
+    "CWE-22"
+   ],
+   "class": "path-traversal",
+   "summary": "Dagster Local File Inclusion vulnerability",
+   "license": "Apache-2.0",
+   "include": [
+    "python_modules/dagster/dagster/_grpc/"
+   ]
+  },
+  {
+   "name": "arches",
+   "url": "https://github.com/archesproject/arches",
+   "commit": "75ce8f7cb9c08caf608569797a40ca9be585b182",
+   "fix_commit": "7ed53e23a616edf3301d95814d9d64de5e3072a9",
+   "advisory": "GHSA-gmpq-xrxj-xh8m",
+   "aliases": [
+    "CVE-2022-41892"
+   ],
+   "published": "2022-11-11",
+   "cwe_ids": [
+    "CWE-89"
+   ],
+   "class": "sql-injection",
+   "summary": "Arches vulnerable to execution of arbitrary SQL",
+   "license": "AGPL-3.0 (LICENSE.txt)",
+   "include": [
+    "arches/app/models/",
+    "arches/app/views/"
+   ]
+  },
+  {
+   "name": "langgraph",
+   "url": "https://github.com/langchain-ai/langgraph",
+   "commit": "02965fb5f5345d67c94af21e0663262e140e5e00",
+   "fix_commit": "297242913f8ad2143ee3e2f72e67db0911d48e2a",
+   "advisory": "GHSA-9rwj-6rc7-p77c",
+   "aliases": [
+    "CVE-2025-67644"
+   ],
+   "published": "2025-12-10",
+   "cwe_ids": [
+    "CWE-89"
+   ],
+   "class": "sql-injection",
+   "summary": "LangGraph's SQLite is vulnerable to SQL injection via metadata filter key in SQLite checkpointer list method",
+   "license": "MIT",
+   "include": [
+    "libs/checkpoint-sqlite/langgraph/checkpoint/sqlite/"
+   ]
+  },
+  {
+   "name": "tortoise-orm",
+   "url": "https://github.com/tortoise/tortoise-orm",
+   "commit": "816ff00e988f79b4ff1601f247062bb5eb9db802",
+   "fix_commit": "91c364053e0ddf77edc5442914c6f049512678b3",
+   "advisory": "GHSA-9j2c-x8qm-qmjq",
+   "aliases": [
+    "CVE-2020-11010"
+   ],
+   "published": "2020-04-20",
+   "cwe_ids": [
+    "CWE-89"
+   ],
+   "class": "sql-injection",
+   "summary": "SQL injection in Tortoise ORM",
+   "license": "Apache-2.0 (LICENSE.txt)",
+   "include": [
+    "tortoise/"
+   ]
+  },
+  {
+   "name": "mobsf",
+   "url": "https://github.com/MobSF/Mobile-Security-Framework-MobSF",
+   "commit": "7645cee99e29af0dcedddcfba73b8d2c048a63a0",
+   "fix_commit": "f22c584aa7d43527970c9da61eb678953cfc0a8e",
+   "advisory": "GHSA-m435-9v6r-v5f6",
+   "aliases": [
+    "CVE-2024-54000"
+   ],
+   "published": "2025-06-27",
+   "cwe_ids": [
+    "CWE-918"
+   ],
+   "class": "ssrf",
+   "summary": "MobSF vulnerability allows SSRF due to the allow_redirects=True parameter",
+   "license": "GPL-3.0 (bundled third-party licenses in LICENSES/)",
+   "include": [
+    "mobsf/StaticAnalyzer/views/android/"
+   ]
+  },
+  {
+   "name": "local-deep-research",
+   "url": "https://github.com/LearningCircuit/local-deep-research",
+   "commit": "efa556c6ae808fc69ce1ee96a3a7de662333444a",
+   "fix_commit": "b79089ff30c5d9ae77e6b903c408e1c26ad5c055",
+   "advisory": "GHSA-9c54-gxh7-ppjc",
+   "aliases": [
+    "CVE-2025-67743"
+   ],
+   "published": "2025-12-23",
+   "cwe_ids": [
+    "CWE-918"
+   ],
+   "class": "ssrf",
+   "summary": "Local Deep Research is Vulnerable to Server-Side Request Forgery (SSRF) in Download Service",
+   "license": "MIT",
+   "include": [
+    "src/local_deep_research/research_library/services/"
+   ]
+  },
+  {
+   "name": "glance",
+   "url": "https://github.com/openstack/glance",
+   "commit": "cc6ce4acbc2f72ab8d3ae62f8e7effc36fd54302",
+   "fix_commit": "b1ac90f7914d91b25144cc4063fa994fb5019ee3",
+   "advisory": "GHSA-j6mr-cm6x-h6jg",
+   "aliases": [
+    "CVE-2017-7200"
+   ],
+   "published": "2022-05-17",
+   "cwe_ids": [
+    "CWE-918"
+   ],
+   "class": "ssrf",
+   "summary": "OpenStack Glance Server-Side Request Forgery (SSRF)",
+   "license": "Apache-2.0",
+   "include": [
+    "glance/api/v1/"
+   ]
+  },
+  {
+   "name": "skyvern",
+   "url": "https://github.com/Skyvern-AI/skyvern",
+   "commit": "4905c03fd593b5ee86499a2342e97d818c26fbcb",
+   "fix_commit": "db856cd8433a204c8b45979c70a4da1e119d949d",
+   "advisory": "GHSA-h92g-3xc3-ww2r",
+   "aliases": [
+    "CVE-2025-49619"
+   ],
+   "published": "2025-06-07",
+   "cwe_ids": [
+    "CWE-1336"
+   ],
+   "class": "ssti",
+   "summary": "Skyvern has a Jinja runtime leak",
+   "license": "AGPL-3.0",
+   "include": [
+    "skyvern/forge/sdk/workflow/models/"
+   ]
+  },
+  {
+   "name": "nonebot2",
+   "url": "https://github.com/nonebot/nonebot2",
+   "commit": "580d6bab36b03c3567163651080a26b7085a98e3",
+   "fix_commit": "b65b3b438c95894654fd9081139989c757bdc6c1",
+   "advisory": "GHSA-59j8-776v-xxxg",
+   "aliases": [
+    "CVE-2024-21624"
+   ],
+   "published": "2024-02-09",
+   "cwe_ids": [
+    "CWE-1336",
+    "CWE-200"
+   ],
+   "class": "ssti",
+   "summary": "NoneBot Potential Information Leak in User-Constructed Message Templates",
+   "license": "MIT",
+   "include": [
+    "nonebot/internal/adapter/"
+   ]
+  },
+  {
+   "name": "spacy-llm",
+   "url": "https://github.com/explosion/spacy-llm",
+   "commit": "117f68963870fd2a4af4c706c40cf223c6ae6fde",
+   "fix_commit": "8bde0490cc1e9de9dd2e84480b7b5cd18a94d739",
+   "advisory": "GHSA-793v-gxfp-9q9h",
+   "aliases": [
+    "CVE-2025-25362"
+   ],
+   "published": "2025-03-05",
+   "cwe_ids": [
+    "CWE-1336",
+    "CWE-94"
+   ],
+   "class": "ssti",
+   "summary": "Spacy-LLM Server-Side Template Injection (SSTI) vulnerability",
+   "license": "MIT",
+   "include": [
+    "spacy_llm/tasks/"
+   ]
+  },
+  {
+   "name": "django-unicorn",
+   "url": "https://github.com/adamghill/django-unicorn",
+   "commit": "b11b4c121b5684b042b46a88a1266e0326d64cc5",
+   "fix_commit": "aa5b9835d946bd9893ef02e556859e3ea62cc5e2",
+   "advisory": "GHSA-c87f-fq5g-63r2",
+   "aliases": [
+    "CVE-2021-42053"
+   ],
+   "published": "2021-10-12",
+   "cwe_ids": [
+    "CWE-79"
+   ],
+   "class": "xss",
+   "summary": "Cross-site scripting in Unicorn framework",
+   "license": "MIT",
+   "include": [
+    "django_unicorn/components/"
+   ]
+  },
+  {
+   "name": "ckan",
+   "url": "https://github.com/ckan/ckan",
+   "commit": "da5dbd26da3f6d60d5ba4189b1f28619e6c2b835",
+   "fix_commit": "5a46989c0a4f2c2873ca182c196da83b82babd25",
+   "advisory": "GHSA-6w9p-88qg-p3g3",
+   "aliases": [
+    "CVE-2021-25967"
+   ],
+   "published": "2021-12-03",
+   "cwe_ids": [
+    "CWE-79"
+   ],
+   "class": "xss",
+   "summary": "Cross-site Scripting in CKAN",
+   "license": "AGPL-3.0 (LICENSE.txt)",
+   "include": [
+    "ckan/logic/action/"
+   ]
+  },
+  {
+   "name": "sentry",
+   "url": "https://github.com/getsentry/sentry",
+   "commit": "f4e7e243bc574d60492a7bf7b7a1f0eebf90df5f",
+   "fix_commit": "5c679521f1539eabfb81287bfc30f34dbecd373e",
+   "advisory": "GHSA-fm88-hc3v-3www",
+   "aliases": [
+    "CVE-2024-41656"
+   ],
+   "published": "2024-07-23",
+   "cwe_ids": [
+    "CWE-79",
+    "CWE-80"
+   ],
+   "class": "xss",
+   "summary": "Sentry vulnerable to stored Cross-Site Scripting (XSS)",
+   "license": "FSL-1.1-Apache-2.0 (Functional Source License, LICENSE.md)",
+   "include": [
+    "src/sentry/integrations/mixins/",
+    "src/sentry/models/"
+   ]
+  },
+  {
+   "name": "biopython",
+   "url": "https://github.com/biopython/biopython",
+   "commit": "ead54d7b2cca66226681ee37e355f7aa783881f2",
+   "fix_commit": "736c96f37b190732ecca9da80ad0cb9d4967214d",
+   "advisory": "GHSA-x3vf-39hj-gxr4",
+   "aliases": [
+    "CVE-2025-68463"
+   ],
+   "published": "2025-12-18",
+   "cwe_ids": [
+    "CWE-611"
+   ],
+   "class": "xxe",
+   "summary": "Biopython is vulnerable to doctype XML external entity (XXE) injection through Bio.Entrez",
+   "license": "Biopython License Agreement or BSD-3-Clause (dual)",
+   "include": [
+    "Bio/Entrez/"
+   ]
+  },
+  {
+   "name": "python-docx",
+   "url": "https://github.com/python-openxml/python-docx",
+   "commit": "19b16648093f4893bf96d7f4e008f8ea7bbf6231",
+   "fix_commit": "61b40b161b64173ab8e362aec1fd197948431beb",
+   "advisory": "GHSA-34wj-p5jm-2p96",
+   "aliases": [
+    "CVE-2016-5851"
+   ],
+   "published": "2022-05-13",
+   "cwe_ids": [
+    "CWE-611"
+   ],
+   "class": "xxe",
+   "summary": "Improper Restriction of XML External Entity Reference in python-docx",
+   "license": "MIT",
+   "include": [
+    "docx/opc/",
+    "docx/oxml/"
+   ]
+  },
+  {
+   "name": "guardrails",
+   "url": "https://github.com/guardrails-ai/guardrails",
+   "commit": "6a8c217c91d6fc1701f26f63e4442a7e2ab00512",
+   "fix_commit": "f3d806afee31e2e3f97af682d16c3c1bc0d3c380",
+   "advisory": "GHSA-f8hx-f4xw-c646",
+   "aliases": [
+    "CVE-2024-6961"
+   ],
+   "published": "2024-07-21",
+   "cwe_ids": [
+    "CWE-611"
+   ],
+   "class": "xxe",
+   "summary": "Guardrails AI vulnerable to Improper Restriction of XML External Entity Reference",
+   "license": "Apache-2.0",
+   "include": [
+    "guardrails/classes/templating/",
+    "guardrails/schema/"
+   ]
+  },
+  {
+   "name": "pyanyapi",
+   "url": "https://github.com/Stranger6667/pyanyapi",
+   "commit": "aebee636ad26f387850a6c8ab820ce4aac3f9adb",
+   "fix_commit": "810db626c18ebc261d5f4299d0f0eac38d5eb3cf",
+   "advisory": "GHSA-vg8g-jpm9-jh8r",
+   "aliases": [
+    "CVE-2017-16616"
+   ],
+   "published": "2022-05-13",
+   "cwe_ids": [
+    "CWE-502"
+   ],
+   "class": "yaml-load",
+   "summary": "Unsafe pyyaml load usage in PyAnyAPI",
+   "license": "MIT",
+   "include": [
+    "pyanyapi/"
+   ]
+  },
+  {
+   "name": "django-tastypie",
+   "url": "https://github.com/toastdriven/django-tastypie",
+   "commit": "bc39633ebdc99cb78f3657b2c94112efff05698b",
+   "fix_commit": "e8af315211b07c8f48f32a063233cc3f76dd5bc2",
+   "advisory": "GHSA-qgvw-qc2q-gv5q",
+   "aliases": [
+    "CVE-2011-4104"
+   ],
+   "published": "2022-05-14",
+   "cwe_ids": [
+    "CWE-502"
+   ],
+   "class": "yaml-load",
+   "summary": "Django Tastypie Improper Deserialization of YAML Data",
+   "license": "BSD-3-Clause",
+   "include": [
+    "tastypie/"
+   ]
+  },
+  {
+   "name": "pydrive2",
+   "url": "https://github.com/iterative/PyDrive2",
+   "commit": "4d83d04948f16804026eaf4449ac02c75ba907a4",
+   "fix_commit": "c57355dc2033ad90b7050d681b2c3ba548ff0004",
+   "advisory": "GHSA-v5f6-hjmf-9mc5",
+   "aliases": [
+    "CVE-2023-49297"
+   ],
+   "published": "2023-12-05",
+   "cwe_ids": [
+    "CWE-502"
+   ],
+   "class": "yaml-load",
+   "summary": "PyDrive2's unsafe YAML deserialization in LoadSettingsFile allows arbitrary code execution",
+   "license": "Apache-2.0",
+   "include": [
+    "pydrive2/"
+   ]
+  }
+ ]
+}

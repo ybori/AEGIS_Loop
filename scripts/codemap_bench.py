@@ -29,7 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import benchmark_oss as bo
 
 BUDGETS = (1_000, 2_000, 5_000, 10_000, 20_000, 50_000)
-CODEMAP_SETS = ("dev", "heldout", "cve", "cve2")
+CODEMAP_SETS = ("dev", "heldout", "cve", "cve2", "cve3")
 
 
 def _covered(spans: Sequence[tuple[str, int, int]], path: str, line: int, tol: int) -> bool:
