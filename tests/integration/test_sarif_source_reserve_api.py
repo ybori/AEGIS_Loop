@@ -3,7 +3,7 @@
 - 外部の取り込み（HTTP API）は、製品内部の経路が使う名前（``active-test``・``ai-audit``）と
   その似た表記、製品を名乗る名前（``aegis``）を 403 で拒否し、他の拒否と同じ形で監査に残す。
 - 内部の経路（能動検査・AI 監査の書き出し）は、HTTP からは指定できない内部専用の関数で取り込める。
-  取り込みの判定（登録・所有確認・ポリシー・境界・パスのすり替え）は API と同じ。
+  取り込みの判定（登録・所有確認・ポリシーの import_findings の許可・パスのすり替え）は API と同じ。
 - 外部の指摘の確度は medium 止まり。重大度は文書の値のまま（表示・絞り込みにだけ使われる）。
   どちらの経路でも指摘は「new」から始まる（確認済みにするには検証ループ ADR-020 が要る）。
 """
@@ -25,12 +25,10 @@ from aegis_adapters.active_tester import ActiveFinding
 from aegis_adapters.audit_review import Hypothesis
 from aegis_adapters.audit_sarif import hypotheses_to_sarif
 from aegis_adapters.sarif import parse_sarif
-from aegis_api.boundaries import current_boundaries
 from aegis_api.db.engine import make_engine, make_session_factory
 from aegis_api.db.models import AuditEvent, Finding, Run
 from aegis_api.imports import ImportRejected, import_internal_sarif, record_import
 from aegis_api.routes.imports import SarifImportIn
-from aegis_core.safety import BoundaryStatus
 from tests.api_support import Harness, make_harness
 from tests.repo_support import make_repo
 
@@ -48,7 +46,8 @@ APP_FILES = {
 def h(tmp_path: Path) -> Iterator[Harness]:
     allowed = tmp_path / "work"
     allowed.mkdir()
-    yield from make_harness(tmp_path, allowed_roots=(allowed,), accept_container_test_boundary=True)
+    # 既定の設定（受け入れなし・静的境界 UNVERIFIED）。取り込みは境界を要しない（ADR-028）
+    yield from make_harness(tmp_path, allowed_roots=(allowed,))
 
 
 def _register(h: Harness, csrf: str) -> tuple[str, str]:
@@ -65,7 +64,7 @@ def _register(h: Harness, csrf: str) -> tuple[str, str]:
         f"/api/v1/projects/{pid}/policy",
         json={
             "allowed_profile": PROFILE,
-            "allowed_operations": ["start_static_scan"],
+            "allowed_operations": ["import_findings"],
             "expires_at": (h.clock.now + timedelta(days=1)).isoformat(),
         },
         headers=h.write_headers(csrf),
@@ -114,11 +113,6 @@ def _post(h: Harness, csrf: str, pid: str, body: dict[str, Any]) -> Any:
 def _session(h: Harness):  # type: ignore[no-untyped-def]
     engine = make_engine(h.settings.db_path)
     return engine, make_session_factory(engine)()
-
-
-def _boundaries(h: Harness):  # type: ignore[no-untyped-def]
-    state = h.client.app.state  # type: ignore[attr-defined]
-    return current_boundaries(state.settings, state.static_boundary)
 
 
 # --- 外部の取り込み: 予約名の拒否 ------------------------------------------------------
@@ -300,7 +294,6 @@ def test_internal_ai_audit_import_end_to_end(h: Harness) -> None:
             commit_sha=head,
             source_name="ai-audit",
             sarif=doc,
-            boundaries=_boundaries(h),
             actor="ai-audit-worker",
             now=h.clock.now,
         )
@@ -331,7 +324,6 @@ def test_internal_active_test_import_keeps_high(h: Harness) -> None:
             commit_sha=head,
             source_name="active-test",
             sarif=doc,
-            boundaries=_boundaries(h),
             actor="active-worker",
             now=h.clock.now,
         )
@@ -358,7 +350,6 @@ def test_internal_path_only_accepts_exact_internal_names(h: Harness, source: str
                 commit_sha=head,
                 source_name=source,
                 sarif=_sarif(),
-                boundaries=_boundaries(h),
                 actor="worker",
                 now=h.clock.now,
             )
@@ -382,26 +373,47 @@ def test_internal_path_uses_same_gate(h: Harness) -> None:
                 commit_sha=head,
                 source_name="ai-audit",
                 sarif=hypotheses_to_sarif([_hyp("xss", "app/main.py", 1, "high")]),
-                boundaries=_boundaries(h),
                 actor="worker",
                 now=h.clock.now,
             )
         assert exc.value.code == "not_allowed" and "policy_expired" in exc.value.message
         ev = db.scalars(select(AuditEvent).where(AuditEvent.action == "run.import")).one()
         assert ev.outcome == "denied"
+        assert json.loads(ev.metadata_redacted)["operation"] == "import_findings"
         assert list(db.scalars(select(Run))) == []
-        # 境界が未確認なら拒否（既定拒否）
-        with pytest.raises(ImportRejected):
+    finally:
+        db.close()
+        engine.dispose()
+    # ADR-028: 判定は取り込みの操作 import_findings。検査の開始（start_static_scan）だけを
+    # 許可したポリシー（移行前の形）では、期限内でも内部の経路も取り込めない（既定拒否）。
+    # 以前ここで確かめていた「境界が未確認なら拒否」は、取り込みが境界を要しない操作に
+    # なったため（利用者が採用した ADR-028）、ポリシーの明示の許可の確認に置き換えた
+    csrf = h.login()  # 時計を進めたためログインし直す
+    r = h.client.put(
+        f"/api/v1/projects/{pid}/policy",
+        json={
+            "allowed_profile": PROFILE,
+            "allowed_operations": ["start_static_scan"],
+            "expires_at": (h.clock.now + timedelta(days=1)).isoformat(),
+        },
+        headers=h.write_headers(csrf),
+    )
+    assert r.status_code == 200, r.text
+    engine, db = _session(h)
+    try:
+        with pytest.raises(ImportRejected) as exc:
             import_internal_sarif(
                 db,
                 project_id=uuid.UUID(pid),
                 commit_sha=head,
                 source_name="ai-audit",
                 sarif=hypotheses_to_sarif([_hyp("xss", "app/main.py", 1, "high")]),
-                boundaries=current_boundaries(h.settings, BoundaryStatus.UNVERIFIED),
                 actor="worker",
-                now=h.clock.now - timedelta(days=2),
+                now=h.clock.now,
             )
+        assert exc.value.code == "not_allowed"
+        assert exc.value.message.endswith("operation_not_permitted")
+        assert list(db.scalars(select(Run))) == []
     finally:
         db.close()
         engine.dispose()

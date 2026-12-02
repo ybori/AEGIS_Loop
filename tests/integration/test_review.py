@@ -23,7 +23,9 @@ pytestmark = pytest.mark.safety
 def seeded(tmp_path: Path) -> Iterator[tuple[Harness, str, str, str]]:
     allowed = tmp_path / "work"
     allowed.mkdir()
-    for h in make_harness(tmp_path, allowed_roots=(allowed,), accept_container_test_boundary=True):
+    for h in make_harness(
+        tmp_path, allowed_roots=(allowed,), accept_static_container_boundary=True
+    ):
         csrf = h.login()
         make_repo(allowed / "app")
         pid = h.client.post(

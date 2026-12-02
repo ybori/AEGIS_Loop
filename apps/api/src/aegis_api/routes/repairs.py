@@ -50,7 +50,7 @@ from ..repairs import (
     send_to_model,
     spent_ai_cost_micros,
 )
-from ..test_runner import select_test_runner
+from ..test_runner import select_test_runner, why_tests_not_run
 from ..verify_worker import run_repair_verification
 
 router = APIRouter(prefix="/api/v1", tags=["repairs"])
@@ -361,6 +361,11 @@ class VerifyOut(BaseModel):
     # 判定に使ったテストの結果の根拠: in_process（同じプロセスで動くテスト）/ none（AL-072）/
     # host_judged（ホスト側で判定する再現テスト、AL-073）
     test_basis: str
+    # ADR-028: 対象のテストを実行しなかった理由（verify-run のみ）。実行した・手入力の
+    # 検証なら None。値: static_not_accepted（静的境界の受け入れなし）/ boundary_not_verified
+    # （境界の実測が VERIFIED でない）/ tests_not_accepted（対象のテスト実行の受け入れなし）。
+    # テストを実行しなければ結果は unknown（verified にならない）
+    tests_not_run: str | None = None
 
 
 @router.post("/repairs/{repair_id}/verify", status_code=200, response_model=VerifyOut)
@@ -467,7 +472,8 @@ def run_verify_repair(
     )
     runner = select_test_runner(
         static_boundary=state.static_boundary,
-        accepted=settings.accept_container_test_boundary,
+        static_accepted=settings.accept_static_container_boundary,
+        test_execution_accepted=settings.accept_target_test_execution,
         runner=getattr(state, "verify_test_runner", None),
         install_dependencies=settings.accept_test_dependency_install,
     )
@@ -493,6 +499,7 @@ def run_verify_repair(
         result=verdict.result.value,
         reasons=[r.value for r in verdict.reasons],
         test_basis=verdict.basis.value,
+        tests_not_run=why_tests_not_run(runner),
     )
 
 

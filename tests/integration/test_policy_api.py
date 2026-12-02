@@ -24,7 +24,9 @@ def allowed(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def h(tmp_path: Path, allowed: Path) -> Iterator[Harness]:
-    yield from make_harness(tmp_path, allowed_roots=(allowed,), accept_container_test_boundary=True)
+    yield from make_harness(
+        tmp_path, allowed_roots=(allowed,), accept_static_container_boundary=True
+    )
 
 
 def _project(h: Harness, allowed: Path, csrf: str) -> str:

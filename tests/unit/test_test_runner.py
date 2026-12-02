@@ -47,8 +47,15 @@ def _snap(root: Path, test_body: str | None) -> Path:
 def test_runner_selected_only_when_verified_and_accepted(
     status: BoundaryStatus, accepted: bool, runs: bool
 ) -> None:
+    # ADR-028: 以前の 1 つの受け入れ（accepted）は、テスト実行の受け入れに当たる。
+    # 静的境界の受け入れは真に固定し、組み合わせ表の意図（VERIFIED かつ受け入れのときだけ）を保つ
     sentinel = DisabledTestRunner(reason="sentinel")
-    chosen = select_test_runner(static_boundary=status, accepted=accepted, runner=sentinel)
+    chosen = select_test_runner(
+        static_boundary=status,
+        static_accepted=True,
+        test_execution_accepted=accepted,
+        runner=sentinel,
+    )
     assert (chosen is sentinel) is runs
     if not runs:
         assert chosen.run(Path(".")) is Outcome.UNKNOWN

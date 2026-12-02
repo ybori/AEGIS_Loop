@@ -139,7 +139,9 @@ def _setup(
         tmp_path,
         static_boundary=static_boundary,
         allowed_roots=(allowed,),
-        accept_container_test_boundary=accept,
+        # 静的境界は常に受け入れ、accept はテスト実行の受け入れ（ADR-028）
+        accept_static_container_boundary=True,
+        accept_target_test_execution=accept,
     ):
         csrf = h.login()
         repo = allowed / "app"

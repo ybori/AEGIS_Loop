@@ -2,8 +2,10 @@
 
 `POST /api/v1/projects/{id}/imports/sarif`。認証・CSRF・オリジン検査（共通）を通ったあとで
 だけ本文を読む。本文は 10 MB・JSON の入れ子 64 段までで、上限は復号前に確認する。
-可否は検査の開始（START_STATIC_SCAN）と同じ既定拒否の判定に、プロジェクトが有効であること・
-登録したパスがすり替えられていないこと（TOCTOU）を加えて行う（``imports.import_gate``）。
+可否は取り込みの操作（``import_findings``、ADR-028）の既定拒否の判定に、プロジェクトが有効である
+こと・登録したパスがすり替えられていないこと（TOCTOU）を加えて行う（``imports.import_gate``）。
+隔離境界は要求しない。ポリシーが ``import_findings`` を明示的に許可していなければ 403
+（``operation_not_permitted``）。
 
 この経路は常に外部の取り込み（AL-065 / 脅威モデル §8 G5）。製品内部の経路の名前
 （``active-test``・``ai-audit``）・製品を名乗る名前（``aegis``）とその似た表記は、
@@ -25,13 +27,13 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from aegis_adapters.sarif import SarifError, parse_sarif, reserved_source_match
 from aegis_core.states import AuditOutcome
 
-from ..boundaries import current_boundaries
 from ..db.audit import record_audit
 from ..db.models import Project
 from ..deps import DB, CurrentSession, Now
 from ..errors import ApiError
 from ..gitsafe import GitError, resolve_commit
 from ..imports import (
+    IMPORT_OPERATION,
     MAX_BODY_BYTES,
     AlreadyImported,
     ReservedSourceName,
@@ -117,7 +119,6 @@ def _parse_body(raw: bytes) -> SarifImportIn:
 def import_sarif(
     project_id: uuid.UUID,
     raw: LimitedBody,
-    request: Request,
     session: CurrentSession,
     db: DB,
     now: Now,
@@ -135,7 +136,7 @@ def import_sarif(
             entity_id=str(project_id),
             outcome=AuditOutcome.DENIED,
             at=now,
-            metadata={"reasons": list(reasons), **metadata},
+            metadata={"operation": IMPORT_OPERATION.value, "reasons": list(reasons), **metadata},
         )
         db.commit()
         return ApiError(403, "not_allowed", "import not permitted: " + ", ".join(reasons))
@@ -146,14 +147,7 @@ def import_sarif(
         # 送られた名前そのものは残さず、該当した予約名だけを残す
         raise deny([e.code], {"reserved_name": e.reserved}) from e
 
-    policy, reasons = import_gate(
-        db,
-        project,
-        boundaries=current_boundaries(
-            request.app.state.settings, request.app.state.static_boundary
-        ),
-        now=now,
-    )
+    policy, reasons = import_gate(db, project, now=now)
     if reasons or policy is None:
         raise deny(reasons, {"source_name": body.source_name})
 

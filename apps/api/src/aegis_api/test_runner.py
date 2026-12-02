@@ -1,8 +1,9 @@
 """固定テストの隔離実行（AL-038 / ADR-013）。
 
 対象コードを実行するため、既定では実行しない（結果 unknown → verified にならない）。
-静的コンテナ境界が実測で VERIFIED かつ利用者が `accept_container_test_boundary=true` で
-明示的に受け入れた場合だけ、使い捨てコンテナで `python -m unittest` を実行する。
+利用者が静的コンテナ境界（`accept_static_container_boundary=true`）と対象のテスト実行
+（`accept_target_test_execution=true`）の両方を明示的に受け入れ、かつ静的コンテナ境界が実測で
+VERIFIED の場合だけ、使い捨てコンテナで `python -m unittest` を実行する（ADR-028）。
 
 固定テストマニフェスト = スナップショットの tests/ 配下ファイルの (パス, sha256) の一覧の
 ダイジェスト。元と候補で一致しなければ AL-021 の verify() が manifest_mismatch で fail にする。
@@ -606,27 +607,53 @@ def dependency_audit(runner: TestRunner) -> dict[str, AuditValue] | None:
     return None
 
 
+# テストを実行しない理由（ADR-028）。verify-run の応答で返し、利用者に理由を示す
+# （短い固定語。監査・ログの共通マスクで伏せられない長さにしている）
+TESTS_NOT_RUN_STATIC_NOT_ACCEPTED = "static_not_accepted"
+TESTS_NOT_RUN_BOUNDARY_NOT_VERIFIED = "boundary_not_verified"
+TESTS_NOT_RUN_NOT_ACCEPTED = "tests_not_accepted"
+
+
 def select_test_runner(
     *,
     static_boundary: BoundaryStatus,
-    accepted: bool,
+    static_accepted: bool,
+    test_execution_accepted: bool,
     runner: TestRunner | None = None,
     install_dependencies: bool = False,
     installer: DependencyInstaller | None = None,
 ) -> TestRunner:
-    """境界の実測と利用者の受け入れが揃ったときだけ実行ランナーを返す（ADR-013）。
+    """境界の実測と利用者の 2 つの受け入れが揃ったときだけ実行ランナーを返す（ADR-013, ADR-028）。
 
-    依存導入（ADR-014）は、さらに `install_dependencies`（設定
-    `accept_test_dependency_install`）が真のときだけ。
+    - `static_accepted`（設定 `accept_static_container_boundary`）: 偽なら製品の経路では境界が
+      測られず VERIFIED にならないが、ここでも独立に要求する（多重防御）。
+    - `test_execution_accepted`（設定 `accept_target_test_execution`）: 対象コードの実行の受け入れ。
+      旧キー `accept_container_test_boundary` はこれに当たらない（静的境界の別名だけ）。
+    - 依存導入（ADR-014）は、さらに `install_dependencies`（設定
+      `accept_test_dependency_install`）が真のときだけ。
+
+    選ばれなければ `DisabledTestRunner`（結果は常に unknown）で、`reason` に最初に欠けた条件を残す。
     """
 
-    if static_boundary is BoundaryStatus.VERIFIED and accepted:
-        if runner is not None:
-            return runner
-        if install_dependencies:
-            return DependencyUnittestRunner(installer=installer or UvInstaller())
-        return ContainerUnittestRunner()
-    return DisabledTestRunner()
+    if not static_accepted:
+        return DisabledTestRunner(reason=TESTS_NOT_RUN_STATIC_NOT_ACCEPTED)
+    if static_boundary is not BoundaryStatus.VERIFIED:
+        return DisabledTestRunner(reason=TESTS_NOT_RUN_BOUNDARY_NOT_VERIFIED)
+    if not test_execution_accepted:
+        return DisabledTestRunner(reason=TESTS_NOT_RUN_NOT_ACCEPTED)
+    if runner is not None:
+        return runner
+    if install_dependencies:
+        return DependencyUnittestRunner(installer=installer or UvInstaller())
+    return ContainerUnittestRunner()
+
+
+def why_tests_not_run(runner: object) -> str | None:
+    """選ばれたランナーがテストを実行しない理由（受け入れ・境界の欠け）。実行するなら None。"""
+
+    if isinstance(runner, DisabledTestRunner) and not runner.reason.startswith(_DEP_PREFIX):
+        return runner.reason
+    return None
 
 
 def run_stats(runner: object, snapshot_root: Path) -> TestStats | None:

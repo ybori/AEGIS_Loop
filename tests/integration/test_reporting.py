@@ -26,7 +26,9 @@ SHA = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
 def seeded(tmp_path: Path) -> Iterator[tuple[Harness, str, str, str]]:
     allowed = tmp_path / "work"
     allowed.mkdir()
-    for h in make_harness(tmp_path, allowed_roots=(allowed,), accept_container_test_boundary=True):
+    for h in make_harness(
+        tmp_path, allowed_roots=(allowed,), accept_static_container_boundary=True
+    ):
         csrf = h.login()
         make_repo(allowed / "app")
         pid = h.client.post(

@@ -21,7 +21,8 @@ function plainError(e: unknown): string {
     case "not_authenticated":
       return "ログインが切れています。もう一度ログインしてください。";
     case "not_allowed":
-      return "このプロジェクトでは、いまは取り込みが許可されていません。プロジェクトの登録・所有確認・ポリシー（期限や許可する操作）を確認してください。";
+      // ADR-028: 取り込みは独自の操作（import_findings）。既存のポリシーには自動で加えない
+      return "このプロジェクトでは、いまは取り込みが許可されていません。プロジェクトの登録・所有確認と、ポリシーの期限、許可する操作に「取り込み（import_findings）」が含まれているかを確認してください。取り込みは検査の許可とは別で、以前からのポリシーでは許可されていません。";
     case "already_imported":
       return "同じファイルは、このプロジェクトとコミットにすでに取り込まれています。";
     case "body_too_large":
