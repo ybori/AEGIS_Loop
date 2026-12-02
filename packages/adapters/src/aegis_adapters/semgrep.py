@@ -14,6 +14,11 @@
 - 検査不能を合格にしない（AL-085）: スナップショット内の検査すべきファイル（.py・.pyi・
   テンプレート）のうち ``paths.scanned`` に無いもの（1 MB 超など）があれば partial にし、
   理由ごとの件数を ``coverage_gaps`` に返す。
+- Python のコードなのに Python の対象と見なされない名前（``.pyw``・``.py3``・``.PY`` 等の大文字・
+  シバンだけで示す実行ファイル）も、``paths.scanned`` に無ければ欠け
+  （``nonstandard_python_name``）に数える（AL-099 / AL-094 I6）。Semgrep が自分で読むもの
+  （実行権限のある ``python``・``python3`` のシバン）は検査された分として数えない。対象の
+  ファイル名を引数に足して読ませることはしない（固定の引数）。
 """
 
 from __future__ import annotations
@@ -65,6 +70,11 @@ WRAPPER_SINKS_DEFAULT = True
 # 検査すべきファイル（AL-085）: 固定ルールの対象言語。python（.py・.pyi。実測で .pyw は対象外）と、
 # generic ルール（aegis.html.*）の paths.include のテンプレート。
 _TARGET_SUFFIXES: tuple[str, ...] = (".py", ".pyi", ".html", ".htm", ".jinja", ".jinja2", ".j2")
+
+# AL-099（AL-094 I6）: Python のコードだが、Semgrep 1.187.0 が Python の対象と見なさない名前（実測:
+# docs/evidence/AL-099-snapshot-collisions.md）。大文字小文字だけが違う .PY・.Pyi 等も見なさない
+_NONSTANDARD_PY_SUFFIXES: tuple[str, ...] = (".pyw", ".py3")
+_SHEBANG_HEAD_BYTES = 256
 
 # 固定の semgrep 引数テンプレート（ADR-007 の必須フラグを含む）。対象パスは含めない。
 _SEMGREP_ARGS: tuple[str, ...] = (
@@ -313,12 +323,14 @@ def _coverage_gaps(data: object, snapshot_dir: Path) -> tuple[dict[str, int], tu
     """
 
     expected = coverage.target_files(snapshot_dir, _TARGET_SUFFIXES)
-    if not expected:
+    python_like = _nonstandard_python_files(snapshot_dir, expected)
+    if not expected and not python_like:
         return {}, ()
     scanned = _scanned_paths(data)
+    notes: tuple[str, ...] = ()
     if scanned is None:
-        counts = {coverage.REASON_OTHER: len(expected)}
-        notes: tuple[str, ...] = ("semgrep output did not list scanned files",)
+        counts = {coverage.REASON_OTHER: len(expected)} if expected else {}
+        notes = ("semgrep output did not list scanned files",)
     else:
         # 既定の除外は引数で無効にしている（ADR-030）。上限超え以外は理由不明（other）として数える
         counts = coverage.classify_unscanned(
@@ -326,10 +338,37 @@ def _coverage_gaps(data: object, snapshot_dir: Path) -> tuple[dict[str, int], tu
             ignored_dirs=frozenset(),
             max_bytes=coverage.SEMGREP_MAX_TARGET_BYTES,
         )
-        notes = ()
+    # AL-099: Python の対象と見なされない名前の Python のコード（Semgrep が読んだものは数えない）
+    missed_python = [rel for rel in python_like if scanned is None or rel not in scanned]
+    if missed_python:
+        counts[coverage.REASON_NONSTANDARD_PYTHON_NAME] = len(missed_python)
     if not counts:
         return {}, ()
     return counts, (*notes, coverage.gap_note("semgrep", counts))
+
+
+def _nonstandard_python_files(root: Path, expected: dict[str, int]) -> list[str]:
+    """検査すべきファイル（expected）以外で、Python のコードと見なせるファイル（AL-099）。
+
+    名前が .pyw・.py3、大文字小文字だけが違う .py・.pyi、または先頭の行が ``#!`` で ``python`` を
+    含む（シバン）もの。シバンは先頭の _SHEBANG_HEAD_BYTES バイトだけを読む。
+    """
+
+    found: list[str] = []
+    for rel in sorted(coverage.snapshot_files(root)):
+        if rel in expected:
+            continue
+        name = rel.rsplit("/", 1)[-1]
+        lower = name.lower()
+        if lower.endswith(_NONSTANDARD_PY_SUFFIXES) or lower.endswith((".py", ".pyi")):
+            found.append(rel)
+            continue
+        with (root / rel).open("rb") as f:
+            head = f.read(_SHEBANG_HEAD_BYTES)
+        first = head.split(b"\n", 1)[0]
+        if first.startswith(b"#!") and b"python" in first.lower():
+            found.append(rel)
+    return found
 
 
 def _semgrep_args(extra_config: str | None) -> tuple[str, ...]:

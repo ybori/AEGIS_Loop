@@ -87,6 +87,11 @@ _GAP_LABELS = {
     "snapshot size limit": "合計サイズの上限を超えた分のファイル",
     "submodule": "サブモジュール",
     "unsafe path": "安全でない場所を指すファイル",
+    # AL-099（AL-094 F2）
+    "non_canonical_path": (
+        "名前の前後の空白・バックスラッシュ等のため、書き出すと別の名前になってしまうファイル"
+    ),
+    "path_collision": "書き出すと別のファイルと同じ場所になってしまうファイル（名前の重複）",
 }
 
 
@@ -141,6 +146,19 @@ _SCANNER_GAP_LABELS = {
     "unsupported_name": "検査器が読まない名前の依存定義ファイル（requirements-dev.txt 等）",
     "not_parsed": (
         "検査器が依存として読んだと報告しなかった依存定義ファイル（解析できない・版の固定が無い等）"
+    ),
+    # AL-099（AL-094 F3・F4・I5・I6）
+    "long_line": (
+        "検査器の読み込みの区切りが行の途中に来るファイル"
+        "（改行の無い長い行・空行の無い大きなファイル。区切りをまたぐ値を検出できない）"
+    ),
+    "wide_encoding": "UTF-16・UTF-32 で書かれたテキストファイル（検査器の規則が当たらない）",
+    "include_not_followed": (
+        "requirements の -r・-c で読み込まれるが、検査器が読まない依存定義ファイル"
+    ),
+    "nonstandard_python_name": (
+        "Python のコードだが検査器が Python と見なさない名前のファイル"
+        "（.pyw・.py3・.PY・拡張子の無いシバンの実行ファイル等）"
     ),
 }
 
