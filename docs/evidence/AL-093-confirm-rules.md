@@ -111,6 +111,7 @@
   `tests/integration/test_active_confirm_vulnlab.py`・`test_active_plan.py`）は、すべて合格のまま。
 - **報告: 次の既存の試験は、v1 の関数の単位の結び付け（と上限で切った refuted）を前提にしている。** v1 の関数（`link_hypotheses`・`classify`）を
   AL-091 の再現のために残したので、変えずに v1 を試験し続けている。v1 を退役させる場合は、これらを v2 に置き換えるか削るかを別に決める必要がある。
+  （追記: AL-095 で v1 を製品のパッケージから除き、これらの試験を v2 の試験に置き換えた。前後の主張は [AL-095 の記録](AL-095-retire-v1.md) §2）
   - `test_active_confirm.py`: `test_links_follow_the_code_graph`（振り分け関数の中の仮説が全入口に結び付き、上限で切られる）、
     `test_classification_confirmed_refuted_unknown`（安全な双子の H005 が confirmed になることを「地図の粒度の限界」として、上限で切られた H008 が
     refuted になることを主張）、`test_unreached_is_unknown_not_refuted`（上限で切られた H003 が refuted）、`test_deterministic_plan`（8 項目 × 先頭 10 入口

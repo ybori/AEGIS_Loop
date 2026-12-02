@@ -2,6 +2,10 @@
 
 固定の合成フィクスチャ（tests/fixtures/vulnlab・tests/fixtures/al091）と、試験の中で組み立てる
 代役のラボだけを使う。Docker・ネットワーク・AI は使わない。
+
+AL-095: 結び付けと分類は規則 v2（``link_hypotheses_by_branch``・``classify_by_branch``）だけを
+試験する。v1（関数の単位の結び付け）を前提にしていた試験は、同じ場面での v2 の挙動の試験に
+置き換えた（置き換えの前後の主張は docs/evidence/AL-095-retire-v1.md）。
 """
 
 from __future__ import annotations
@@ -17,6 +21,7 @@ from typing import Any
 import pytest
 
 from aegis_adapters import active_confirm as AC
+from aegis_adapters import active_ranges as AR
 from aegis_adapters.active_tester import (
     ACTIVE_CLASSES,
     ActiveFinding,
@@ -53,6 +58,17 @@ def _load(name: str) -> Any:
 @pytest.fixture(scope="module")
 def graph() -> CodeGraph:
     return CodeGraph(parse_codemap(json.dumps(A.analyze(VULNLAB))))
+
+
+@pytest.fixture(scope="module")
+def sources() -> dict[str, str]:
+    """地図を作ったのと同じ合成アプリのソース（入口の範囲を構文木から決めるため）。"""
+
+    return {
+        p.name: p.read_text(encoding="utf-8")
+        for p in sorted(VULNLAB.iterdir())
+        if p.is_file() and p.suffix == ".py"
+    }
 
 
 @pytest.fixture(scope="module")
@@ -285,42 +301,73 @@ def test_duplicates_and_limits(t1: Any) -> None:
     assert dict(res.dropped) == {"total_limit": len(many) - AC.MAX_SELECTIONS}
 
 
-# --- 入口と仮説の結び付け（ADR-031 の地図、V1） ---------------------------------------------
+# --- 入口と仮説の結び付け（規則 v2: 入口の分岐の単位。ADR-032 の追記 AL-093） --------------
+#
+# AL-095: 製品のパッケージには v2 の結び付け（link_hypotheses_by_branch）だけがある。
+# v1（関数の単位）を前提にした試験は、同じ場面での v2 の正しい挙動の試験に置き換えた
+# （docs/evidence/AL-095-retire-v1.md）。
 
 
-def test_links_follow_the_code_graph(graph: CodeGraph, t1: Any, t2: Any) -> None:
+def _links(
+    hyps: Sequence[AC.Hypothesis],
+    entries: Sequence[AC.RegisteredEntry],
+    graph: CodeGraph,
+    sources: dict[str, str],
+) -> dict[str, AC.HypothesisLink]:
+    ranges = AR.derive_entry_ranges(entries, graph, sources)
+    return AC.link_hypotheses_by_branch(hyps, entries, graph, ranges)
+
+
+def test_links_follow_the_entry_branch(
+    graph: CodeGraph, sources: dict[str, str], t1: Any, t2: Any
+) -> None:
+    """置き換え（AL-095）: 旧 ``test_links_follow_the_code_graph``（v1 の関数の単位）。"""
+
     hyps, entries = t1
-    links = AC.link_hypotheses(hyps, entries, graph)
-    # 全入口が同じ振り分け関数を登録しているので、振り分け関数の中の仮説は全入口に結び付く
-    xss = links["H003"]
-    assert xss.status == AC.LINKED and xss.probe == "reflected-xss"
-    assert xss.linked == tuple(e.id for e in entries)
-    assert xss.planned == tuple(e.id for e in entries[: AC.MAX_ENTRIES_PER_HYPOTHESIS])
-    assert xss.truncated is True
-    # 呼び出し先（_expand_entities）の中の仮説も結び付く
-    assert links["H002"].status == AC.LINKED
+    ranges = AR.derive_entry_ranges(entries, graph, sources)
+    # T01 の振り分け関数は経路の変数を書き換える（修正後の双子の付け替え）: どの入口の範囲も
+    # 決められない。関数の単位へ戻さず、どの仮説も結び付けない（v1 は全 16 入口に結び付け、
+    # 上限 10 件で切っていた）
+    assert {r.reason for r in ranges.values()} == {"dispatch_rebound"}
+    links = AC.link_hypotheses_by_branch(hyps, entries, graph, ranges)
+    for hid in ("H003", "H005", "H008", "H015"):
+        link = links[hid]
+        assert link.status == AC.LINK_INCOMPLETE, hid
+        assert link.linked == () and link.planned == () and link.truncated is False
+    # 呼び出し先（_expand_entities）の中の仮説も結び付けない（v1 は LINKED だった）
+    assert links["H002"].status == AC.LINK_INCOMPLETE and links["H002"].linked == ()
     # カタログに対応する項目の無いクラス
     assert links["H001"].status == AC.NOT_IN_CATALOG and links["H001"].planned == ()
     assert links["H016"].status == AC.NOT_IN_CATALOG
     # 入口から呼ばれない関数（free_port）: 地図に解決できない呼び出しがあるため「不明」
     assert links["H024"].status == AC.LINK_INCOMPLETE and links["H024"].planned == ()
+    assert not [h for h, link in links.items() if link.status == AC.LINKED]
 
     hyps2, entries2 = t2
-    links2 = AC.link_hypotheses(hyps2, entries2, graph)
-    # _H._route の中の仮説には _H._route を登録した 5 入口だけ（_route_benign からは届かない）
-    assert links2["H001"].linked == ("E001", "E002", "E003", "E004", "E005")
-    assert links2["H001"].truncated is False
-    # _route_benign の中の仮説には、_route_benign の入口と、そこを呼ぶ _H._route の入口
-    assert len(links2["H007"].linked) == 17 and links2["H007"].truncated is True
+    links2 = _links(hyps2, entries2, graph, sources)
+    # _H._route の /search の分岐の仮説は /search の入口だけ（v1 は _H._route の 5 入口すべて）
+    assert links2["H001"].linked == ("E001",) and links2["H001"].truncated is False
+    # _route_benign の /profile の分岐の仮説は /profile の入口だけ（v1 は 17 入口・上限で切った）
+    assert links2["H007"].linked == ("E006",) and links2["H007"].truncated is False
+    # 2 つの経路が共有する分岐（/order・/invoice）
+    assert links2["H008"].linked == ("E010", "E011")
+    # どの結び付きも入口自身の分岐だけ: 上限で切った仮説・範囲の決まらない兄弟は無い
+    for link in links2.values():
+        assert link.truncated is False and link.partial is False
+        assert len(link.linked) <= 2
+    assert links2["H002"].status == AC.NOT_IN_CATALOG
+    assert links2["H013"].status == AC.LINK_INCOMPLETE  # truth() は入口から呼ばれない
 
 
 def test_link_none_when_graph_is_complete(tmp_path: Path) -> None:
-    app = tmp_path / "svc.py"
-    app.write_text(
-        "def handler(q):\n    return helper(q)\n\n\ndef helper(q):\n    return q\n\n\n"
-        "def unrelated(q):\n    return q\n",
-        encoding="utf-8",
+    """置き換え（AL-095）: 同じ名前の旧試験は v1 で「呼び出し先の仮説が結び付く」と主張していた。"""
+
+    src = (
+        'def handler(path, q):\n    if path == "/h":\n        return helper(q)\n    return ""\n'
+        "\n\ndef helper(q):\n    return q\n\n\ndef unrelated(q):\n    return q\n"
     )
+    app = tmp_path / "svc.py"
+    app.write_text(src, encoding="utf-8")
     g = CodeGraph(parse_codemap(json.dumps(A.analyze(tmp_path))))
     entries = AC.load_entries(
         {
@@ -343,19 +390,22 @@ def test_link_none_when_graph_is_complete(tmp_path: Path) -> None:
             "format": "aegis-al091-hypotheses-v1",
             "target": "T",
             "hypotheses": [
-                {"id": "H001", "class": "xss", "file": "svc.py", "line": 6},
-                {"id": "H002", "class": "xss", "file": "svc.py", "line": 10},
-                {"id": "H003", "class": "xss", "file": "svc.py", "line": 7},  # 関数の外
+                {"id": "H001", "class": "xss", "file": "svc.py", "line": 3},  # /h の分岐
+                {"id": "H002", "class": "xss", "file": "svc.py", "line": 12},  # unrelated
+                {"id": "H003", "class": "xss", "file": "svc.py", "line": 9},  # 関数の外
+                {"id": "H004", "class": "xss", "file": "svc.py", "line": 8},  # 呼び出し先
             ],
         }
     )
-    links = AC.link_hypotheses(hyps, entries, g)
+    links = _links(hyps, entries, g, {"svc.py": src})
     assert links["H001"].status == AC.LINKED and links["H001"].linked == ("E001",)
     assert links["H002"].status == AC.NO_LINKED_ENTRY
     assert links["H003"].status == AC.NO_LINKED_ENTRY
+    # 呼び出し先の中の仮説は、どの入口の範囲にも入らない（届き得るので「不明」。v1 は LINKED）
+    assert links["H004"].status == AC.LINK_INCOMPLETE and links["H004"].linked == ()
 
 
-def test_unknown_registered_function_is_refused(graph: CodeGraph) -> None:
+def test_unknown_registered_function_is_refused(graph: CodeGraph, sources: dict[str, str]) -> None:
     entries = AC.load_entries(
         {
             "format": "aegis-active-entries-v1",
@@ -378,8 +428,10 @@ def test_unknown_registered_function_is_refused(graph: CodeGraph) -> None:
             "hypotheses": [{"id": "H001", "class": "xss", "file": "app.py", "line": 83}],
         }
     )
+    ranges = AR.derive_entry_ranges(entries, graph, sources)
+    assert not ranges["E001"].determined
     with pytest.raises(AC.RegistrationError):
-        AC.link_hypotheses(hyps, entries, graph)
+        AC.link_hypotheses_by_branch(hyps, entries, graph, ranges)
     bad_line = AC.load_hypotheses(
         {
             "format": "aegis-al091-hypotheses-v1",
@@ -388,15 +440,17 @@ def test_unknown_registered_function_is_refused(graph: CodeGraph) -> None:
         }
     )
     with pytest.raises(AC.RegistrationError):
-        AC.link_hypotheses(bad_line, entries[:0], graph)
+        AC.link_hypotheses_by_branch(bad_line, entries[:0], graph, {})
 
 
 # --- 決定的な展開と順序（案 D / 案 C） -------------------------------------------------------
 
 
-def test_deterministic_plan(graph: CodeGraph, t1: Any) -> None:
-    hyps, entries = t1
-    links = AC.link_hypotheses(hyps, entries, graph)
+def test_deterministic_plan(graph: CodeGraph, sources: dict[str, str], t1: Any, t2: Any) -> None:
+    """置き換え（AL-095）: 旧試験は v1 の T01 の 80 組（8 項目 × 先頭 10 入口）を主張していた。"""
+
+    hyps, entries = t2
+    links = _links(hyps, entries, graph, sources)
     plan = AC.build_plan(links, entries)
     assert plan.config == "D" and plan.ai_pairs == 0
     keys = [(p.entry, p.probe) for p in plan.pairs]
@@ -404,38 +458,66 @@ def test_deterministic_plan(graph: CodeGraph, t1: Any) -> None:
     # 入口の id の順、同じ入口の中はカタログの順
     order = {p: i for i, p in enumerate(ACTIVE_CLASSES)}
     assert keys == sorted(keys, key=lambda k: (k[0], order[k[1]]))
-    # 8 項目 × 先頭 10 入口
-    assert len(keys) == 80
-    assert {e for e, _ in keys} == {f"E{i:03d}" for i in range(1, 11)}
-    # 送る要求は登録済みの入口 × カタログだけ
+    # 仮説ごとに、自分の分岐の入口 × クラスに対応する項目だけ（12 組）
+    assert keys == [
+        ("E001", "reflected-xss"),
+        ("E002", "sql-injection"),
+        ("E003", "open-redirect"),
+        ("E004", "path-traversal"),
+        ("E005", "command-injection"),
+        ("E006", "reflected-xss"),
+        ("E010", "sql-injection"),
+        ("E011", "sql-injection"),
+        ("E012", "open-redirect"),
+        ("E013", "path-traversal"),
+        ("E014", "ssrf"),
+        ("E017", "reflected-xss"),
+    ]
+    # 送る要求は登録済みの入口 × カタログだけ。組の持ち主は、その入口に結び付いた仮説だけ
     by_id = {e.id: e for e in entries}
     for p in plan.pairs:
         assert p.spec == by_id[p.entry].spec(p.probe)
         assert p.source == "deterministic"
+        for hid in p.hypotheses:
+            assert p.entry in links[hid].planned and links[hid].probe == p.probe
+    # 脆弱な /search の組は H001 だけのもの（v1 では T01 の同じ組を安全な双子 H005 も共有した）
     xss = next(p for p in plan.pairs if p.entry == "E001" and p.probe == "reflected-xss")
-    assert set(xss.hypotheses) == {"H003", "H005", "H017"}
+    assert xss.hypotheses == ("H001",)
+    # 決定的: 同じ入力から同じ計画
+    again = AC.build_plan(_links(hyps, entries, graph, sources), entries)
+    assert again == plan
+    # T01 は範囲が決まらないので、送る組は 0（v1 は 80 組送っていた）
+    hyps1, entries1 = t1
+    assert AC.build_plan(_links(hyps1, entries1, graph, sources), entries1).pairs == ()
 
 
-def test_ai_order_only_reorders_the_deterministic_set(graph: CodeGraph, t1: Any) -> None:
-    hyps, entries = t1
-    links = AC.link_hypotheses(hyps, entries, graph)
+def test_ai_order_only_reorders_the_deterministic_set(
+    graph: CodeGraph, sources: dict[str, str], t2: Any
+) -> None:
+    """置き換え（AL-095）: 旧試験は v1 の T01 で「E011 が先頭 10 件の外」を集合の外の例に
+    していた。
+    """
+
+    hyps, entries = t2
+    links = _links(hyps, entries, graph, sources)
     d = AC.build_plan(links, entries)
     sel = AC.validate_selection(
         _sel(
             [
-                {"hypothesis": "H015", "probe": "ssti", "entry": "E011"},  # 先頭 10 件の外
-                {"hypothesis": "H010", "probe": "path-traversal", "entry": "E007"},
-                {"hypothesis": "H003", "probe": "reflected-xss", "entry": "E001"},
-                {"hypothesis": "H005", "probe": "reflected-xss", "entry": "E001"},  # 同じ組
+                # 形は正しいが、H007（/profile の分岐）の集合の外（v1 なら集合の中だった）
+                {"hypothesis": "H007", "probe": "reflected-xss", "entry": "E001"},
+                {"hypothesis": "H008", "probe": "sql-injection", "entry": "E011"},
+                {"hypothesis": "H001", "probe": "reflected-xss", "entry": "E001"},
             ]
         ),
         hyps,
         entries,
     )
+    assert len(sel.selections) == 3  # 形の検証はすべて通る
     c = AC.build_plan(links, entries, sel)
     assert c.config == "C"
     assert [(p.entry, p.probe) for p in c.pairs[:2]] == [
-        ("E007", "path-traversal"),
+        ("E011", "sql-injection"),
         ("E001", "reflected-xss"),
     ]
     assert c.ai_pairs == 2 and c.ignored_outside_set == 1
@@ -443,11 +525,80 @@ def test_ai_order_only_reorders_the_deterministic_set(graph: CodeGraph, t1: Any)
     # 集合は D と同じ（AI が選ばなかった組も送る。集合の外は送らない）
     assert {(p.entry, p.probe) for p in c.pairs} == {(p.entry, p.probe) for p in d.pairs}
     assert len(c.pairs) == len(d.pairs)
+    # 形の正しいどの選択でも、集合は D と同じ（AI は順序だけを変える）
+    d_keys = [(p.entry, p.probe) for p in d.pairs]
+    for h in hyps:
+        probe = AC.CLASS_TO_PROBE.get(h.cls)
+        if probe is None:
+            continue
+        for i in range(0, len(entries), AC.MAX_PAIRS_PER_HYPOTHESIS):
+            chunk = entries[i : i + AC.MAX_PAIRS_PER_HYPOTHESIS]
+            items = [{"hypothesis": h.id, "probe": probe, "entry": e.id} for e in chunk]
+            s = AC.validate_selection(_sel(items), hyps, entries)
+            assert len(s.selections) == len(chunk)
+            plan = AC.build_plan(links, entries, s)
+            ai_keys = [(p.entry, p.probe) for p in plan.pairs if p.source == "ai"]
+            rest = [(p.entry, p.probe) for p in plan.pairs if p.source == "deterministic"]
+            assert sorted(ai_keys + rest) == sorted(d_keys)  # 足さない・減らさない・重ねない
+            assert rest == [k for k in d_keys if k not in ai_keys]  # 残りは D の順のまま
+            assert plan.ai_pairs + plan.ignored_outside_set == len(chunk)
 
 
-def test_rejected_selection_falls_back_to_deterministic_order(graph: CodeGraph, t1: Any) -> None:
-    hyps, entries = t1
-    links = AC.link_hypotheses(hyps, entries, graph)
+def test_ai_selection_of_a_shared_pair_is_placed_once(tmp_path: Path) -> None:
+    """2 つの仮説が同じ分岐（同じ組）に結び付くとき、AI が両方を選んでも組は 1 回だけ送る。"""
+
+    src = 'def handle(path, q):\n    if path == "/a":\n        q = q.strip()\n        return q\n'
+    (tmp_path / "svc.py").write_text(src, encoding="utf-8")
+    g = CodeGraph(parse_codemap(json.dumps(A.analyze(tmp_path))))
+    entries = AC.load_entries(
+        {
+            "format": "aegis-active-entries-v1",
+            "target": "T",
+            "entries": [
+                {
+                    "id": f"E00{i}",
+                    "method": "GET",
+                    "path": p,
+                    "param": "q",
+                    "function": {"file": "svc.py", "qual": "handle"},
+                }
+                for i, p in ((1, "/a"),)
+            ],
+        }
+    )
+    hyps = AC.load_hypotheses(
+        {
+            "format": "aegis-al091-hypotheses-v1",
+            "target": "T",
+            "hypotheses": [
+                {"id": "H001", "class": "xss", "file": "svc.py", "line": 3},
+                {"id": "H002", "class": "xss", "file": "svc.py", "line": 4},
+            ],
+        }
+    )
+    links = _links(hyps, entries, g, {"svc.py": src})
+    sel = AC.validate_selection(
+        _sel(
+            [
+                {"hypothesis": "H001", "probe": "reflected-xss", "entry": "E001"},
+                {"hypothesis": "H002", "probe": "reflected-xss", "entry": "E001"},  # 同じ組
+            ]
+        ),
+        hyps,
+        entries,
+    )
+    c = AC.build_plan(links, entries, sel)
+    assert [(p.entry, p.probe, p.hypotheses) for p in c.pairs] == [
+        ("E001", "reflected-xss", ("H001", "H002"))
+    ]
+    assert c.ai_pairs == 1 and c.ignored_outside_set == 0
+
+
+def test_rejected_selection_falls_back_to_deterministic_order(
+    graph: CodeGraph, sources: dict[str, str], t2: Any
+) -> None:
+    hyps, entries = t2
+    links = _links(hyps, entries, graph, sources)
     sel = AC.validate_selection(b"not json", hyps, entries)
     c = AC.build_plan(links, entries, sel)
     d = AC.build_plan(links, entries)
@@ -497,105 +648,205 @@ class ScriptedLab:
         return ActiveRunResult(findings=tuple(findings), sends=tuple(sends))
 
 
+# T02（realistic.py）の入口の要求（v2 で範囲がすべて決まる）
+SEARCH_XSS = ProbeSpec("/search", "term", "reflected-xss")
+ACCOUNT_SQLI = ProbeSpec("/account", "acct", "sql-injection")
+GO_REDIRECT = ProbeSpec("/go", "to", "open-redirect")
+DOWNLOAD_PT = ProbeSpec("/download", "file", "path-traversal")
+ORDER_SQLI = ProbeSpec("/order", "id", "sql-injection")
+
+
 def _run(
     hyps: Sequence[AC.Hypothesis],
     entries: Sequence[AC.RegisteredEntry],
     graph: CodeGraph,
+    sources: dict[str, str],
     lab: ScriptedLab,
     **kw: Any,
 ) -> tuple[AC.SendPlan, AC.Execution, dict[str, AC.Outcome]]:
-    links = AC.link_hypotheses(hyps, entries, graph)
+    links = _links(hyps, entries, graph, sources)
     plan = AC.build_plan(links, entries)
     ex = AC.execute_plan(
         lab, plan, make_ctx=_make_ctx, clock=_clock(), unattended_enabled=True, **kw
     )
-    return plan, ex, AC.classify(hyps, links, plan, ex)
+    return plan, ex, AC.classify_by_branch(hyps, links, plan, ex)
 
 
-def test_classification_confirmed_refuted_unknown(graph: CodeGraph, t1: Any) -> None:
-    hyps, entries = t1
-    lab = ScriptedLab(
-        hits={
-            ProbeSpec("/xss_vuln", "q", "reflected-xss"): "payload reflected unescaped",
-            ProbeSpec("/sqli_vuln", "id", "sql-injection"): "sql error",
-        }
-    )
-    plan, ex, out = _run(hyps, entries, graph, lab)
+def _no_refuted(out: dict[str, AC.Outcome]) -> bool:
+    return not [o for o in out.values() if o.outcome == AC.REFUTED]
+
+
+def test_classification_confirmed_refuted_unknown(
+    graph: CodeGraph, sources: dict[str, str], t2: Any
+) -> None:
+    """置き換え（AL-095）: 旧試験は v1 の T01 で、おとり H005 の confirmed と、上限で切った
+    H008 の refuted を主張していた（同じ場面の v2 は
+    ``test_t01_v2_never_confirms_the_safe_twin``）。
+    """
+
+    hyps, entries = t2
+    lab = ScriptedLab(hits={SEARCH_XSS: "payload reflected unescaped", GO_REDIRECT: "redirect"})
+    plan, ex, out = _run(hyps, entries, graph, sources, lab)
     assert ex.completed and ex.lab_error is None
-    assert len(ex.sends) == len(plan.pairs) == 80
-    assert ex.boundary_checks[0] == "verified"
-    # confirmed: 判定の成立・結び付き・境界 VERIFIED
-    assert out["H003"].outcome == AC.CONFIRMED and out["H003"].hit_entries == ("E001",)
-    assert out["H003"].first_hit_send == 1
-    # 同じ組で成立したおとり（同じ関数に結び付く）も confirmed になる（地図の粒度の限界）
-    assert out["H005"].outcome == AC.CONFIRMED
-    # refuted: 結び付いた入口すべてに届き、成立なし
-    assert out["H008"].outcome == AC.REFUTED and out["H008"].reason is None
+    assert len(ex.sends) == len(plan.pairs) == 12
+    assert ex.boundary_checks == ("verified", "verified", "verified")
+    # confirmed: 判定の成立・結び付き（自分の分岐の入口）・境界 VERIFIED
+    assert out["H001"].outcome == AC.CONFIRMED and out["H001"].hit_entries == ("E001",)
+    assert out["H001"].first_hit_send == 1
+    assert out["H004"].outcome == AC.CONFIRMED and out["H004"].hit_entries == ("E003",)
+    # 同じ項目の成立があっても、別の分岐の仮説（/profile・/color の xss、/next の転送）は
+    # confirmed にしない。自分の入口に送って成立しなかったので refuted（AL-091 の v1 では
+    # H007・H009・H012 が偽の confirmed だった）
+    for hid in ("H007", "H012", "H009"):
+        assert out[hid].outcome == AC.REFUTED and out[hid].reason is None, hid
+    # refuted: 結び付く入口すべてに届き、成立なし（2 入口が共有する分岐も、両方に送った）
+    assert out["H008"].outcome == AC.REFUTED and out["H008"].entries_truncated is False
+    assert out["H008"].planned_entries == ("E010", "E011")
     # unknown の理由
-    assert (out["H001"].outcome, out["H001"].reason) == (AC.UNKNOWN, "not_in_catalog")
-    assert (out["H024"].outcome, out["H024"].reason) == (AC.UNKNOWN, "link_incomplete")
-    # 結び付かない仮説で、同じ項目の成立がどこにも無い → 結び付けの理由のまま
-    assert (out["H023"].outcome, out["H023"].reason) == (AC.UNKNOWN, "link_incomplete")
+    assert (out["H002"].outcome, out["H002"].reason) == (AC.UNKNOWN, "not_in_catalog")
+    assert (out["H013"].outcome, out["H013"].reason) == (AC.UNKNOWN, "link_incomplete")
     for o in out.values():
         if o.outcome == AC.UNKNOWN:
             assert o.reason in AC.UNKNOWN_REASONS
         else:
             assert o.reason is None
+        assert o.entries_truncated is False
 
 
-def test_hit_unlinked(graph: CodeGraph, t1: Any) -> None:
+def test_t01_v2_never_confirms_the_safe_twin(
+    graph: CodeGraph, sources: dict[str, str], t1: Any
+) -> None:
+    """置き換え（AL-095）: v1 の誤りを固定していた主張の、同じ場面（T01・同じ成立）での v2 の挙動。
+
+    v1: 安全な双子 H005 が confirmed（同じ関数）、上限で切った H008・H003 が refuted。
+    v2: T01 は範囲を決められないので結び付けず、送らず、どれも unknown（``link_incomplete``）。
+    """
+
     hyps, entries = t1
-    lab = ScriptedLab(hits={ProbeSpec("/read_vuln", "name", "path-traversal"): "passwd"})
-    _plan, _ex, out = _run(hyps, entries, graph, lab)
-    # H023（ground_truth()、path-traversal）は結び付かないが、同じ項目が別の入口で成立した
-    assert (out["H023"].outcome, out["H023"].reason) == (AC.UNKNOWN, "hit_unlinked")
-    assert out["H010"].outcome == AC.CONFIRMED
+    lab = ScriptedLab(
+        hits={
+            ProbeSpec("/xss_vuln", "q", "reflected-xss"): "payload reflected unescaped",
+            ProbeSpec("/sqli_vuln", "id", "sql-injection"): "sql error",
+        },
+        unreached={ProbeSpec("/sqli_safe", "id", "sql-injection")},
+    )
+    plan, ex, out = _run(hyps, entries, graph, sources, lab)
+    assert plan.pairs == () and lab.sent == [] and ex.sends == ()
+    for hid in ("H005", "H008", "H003", "H017", "H004", "H006", "H007"):
+        assert (out[hid].outcome, out[hid].reason) == (AC.UNKNOWN, "link_incomplete"), hid
+    assert {o.outcome for o in out.values()} == {AC.UNKNOWN}
+    assert {o.reason for o in out.values()} == {"link_incomplete", "not_in_catalog"}
 
 
-def test_unreached_is_unknown_not_refuted(graph: CodeGraph, t1: Any) -> None:
-    hyps, entries = t1
-    lab = ScriptedLab(unreached={ProbeSpec("/sqli_safe", "id", "sql-injection")})
-    _plan, ex, out = _run(hyps, entries, graph, lab)
+def test_hit_unlinked(graph: CodeGraph, sources: dict[str, str], t2: Any, tmp_path: Path) -> None:
+    """置き換え（AL-095）: 旧試験は v1 の T01 で ``link_incomplete`` の H023 を ``hit_unlinked`` に
+    していた。v2 では、範囲を決められない仮説は別の入口で成立しても ``link_incomplete`` のまま。
+    ``hit_unlinked`` は「欠けなしに結び付かない」と言える仮説だけ。
+    """
+
+    hyps, entries = t2
+    lab = ScriptedLab(hits={DOWNLOAD_PT: "passwd"})
+    _plan, _ex, out = _run(hyps, entries, graph, sources, lab)
+    # H013（truth()、path-traversal）は範囲を決められず、/download の成立があっても不明のまま
+    assert (out["H013"].outcome, out["H013"].reason) == (AC.UNKNOWN, "link_incomplete")
+    assert out["H005"].outcome == AC.CONFIRMED  # /download の分岐の仮説
+    assert out["H010"].outcome == AC.REFUTED  # /report の分岐（別の入口）は成立なし
+
+    # 地図に欠けが無く、どの入口からも届かない仮説だけが hit_unlinked になる
+    src = (
+        'def handle(path, q):\n    if path == "/a":\n        return q\n    return ""\n'
+        "\n\ndef unrelated(q):\n    return q\n"
+    )
+    (tmp_path / "svc.py").write_text(src, encoding="utf-8")
+    g = CodeGraph(parse_codemap(json.dumps(A.analyze(tmp_path))))
+    e = AC.load_entries(
+        {
+            "format": "aegis-active-entries-v1",
+            "target": "T",
+            "entries": [
+                {
+                    "id": "E001",
+                    "method": "GET",
+                    "path": "/a",
+                    "param": "q",
+                    "function": {"file": "svc.py", "qual": "handle"},
+                }
+            ],
+        }
+    )
+    h = AC.load_hypotheses(
+        {
+            "format": "aegis-al091-hypotheses-v1",
+            "target": "T",
+            "hypotheses": [
+                {"id": "H001", "class": "xss", "file": "svc.py", "line": 3},
+                {"id": "H002", "class": "xss", "file": "svc.py", "line": 8},
+            ],
+        }
+    )
+    lab2 = ScriptedLab(hits={ProbeSpec("/a", "q", "reflected-xss"): "reflected"})
+    _p, _x, out2 = _run(h, e, g, {"svc.py": src}, lab2)
+    assert out2["H001"].outcome == AC.CONFIRMED
+    assert (out2["H002"].outcome, out2["H002"].reason) == (AC.UNKNOWN, "hit_unlinked")
+
+
+def test_unreached_is_unknown_not_refuted(
+    graph: CodeGraph, sources: dict[str, str], t2: Any
+) -> None:
+    """置き換え（AL-095）: 旧試験は v1 の T01 で上限で切った H003 を refuted と主張していた。"""
+
+    hyps, entries = t2
+    lab = ScriptedLab(unreached={ACCOUNT_SQLI, ORDER_SQLI})
+    _plan, ex, out = _run(hyps, entries, graph, sources, lab)
     assert ex.completed
-    for hid in ("H004", "H006", "H007"):  # sql-injection の仮説
-        assert (out[hid].outcome, out[hid].reason) == (AC.UNKNOWN, "unreached")
-    assert out["H003"].outcome == AC.REFUTED
+    assert (out["H003"].outcome, out["H003"].reason) == (AC.UNKNOWN, "unreached")
+    # 2 入口が共有する分岐: 片方（/order）が届かなければ、/invoice が届いても refuted にしない
+    assert (out["H008"].outcome, out["H008"].reason) == (AC.UNKNOWN, "unreached")
+    # 届いて成立なしで、切っていない仮説は refuted
+    assert out["H001"].outcome == AC.REFUTED and out["H001"].entries_truncated is False
 
 
-def test_boundary_lost_means_no_refuted(graph: CodeGraph, t1: Any) -> None:
-    hyps, entries = t1
+def test_boundary_lost_means_no_refuted(graph: CodeGraph, sources: dict[str, str], t2: Any) -> None:
+    hyps, entries = t2
     # 最初の束の前は VERIFIED、2 束目の前に失われた → 送信は止まり、何も refuted にしない
     lab = ScriptedLab(
-        boundary=(BoundaryStatus.VERIFIED, BoundaryStatus.FAILED),
-        hits={ProbeSpec("/xss_vuln", "q", "reflected-xss"): "reflected"},
+        boundary=(BoundaryStatus.VERIFIED, BoundaryStatus.FAILED), hits={SEARCH_XSS: "reflected"}
     )
-    _plan, ex, out = _run(hyps, entries, graph, lab)
+    _plan, ex, out = _run(hyps, entries, graph, sources, lab)
     assert not ex.completed
     assert Reason.BOUNDARY_NOT_VERIFIED.value in ex.stop_reasons
     assert len(ex.sends) == AC.SENDS_PER_CHECK
     # 境界 VERIFIED の束の中の成立は confirmed のまま
-    assert out["H003"].outcome == AC.CONFIRMED
-    assert not [o for o in out.values() if o.outcome == AC.REFUTED]
-    assert out["H008"].reason == "boundary_not_verified"
+    assert out["H001"].outcome == AC.CONFIRMED
+    assert _no_refuted(out)
+    # 送った組（1 束目）も、送らなかった組（2 束目の /color）も境界の理由
+    assert out["H003"].reason == "boundary_not_verified"
+    assert out["H012"].reason == "boundary_not_verified"
 
 
-def test_boundary_lost_after_last_batch_means_no_refuted(graph: CodeGraph, t1: Any) -> None:
-    hyps, entries = t1
-    good = [BoundaryStatus.VERIFIED] * 8
-    lab = ScriptedLab(boundary=(*good, BoundaryStatus.FAILED))
-    _plan, ex, out = _run(hyps, entries, graph, lab)
-    assert len(ex.sends) == 80
-    assert ex.boundary_checks[-1] == "failed"
-    assert not [o for o in out.values() if o.outcome == AC.REFUTED]
+def test_boundary_lost_after_last_batch_means_no_refuted(
+    graph: CodeGraph, sources: dict[str, str], t2: Any
+) -> None:
+    hyps, entries = t2
+    lab = ScriptedLab(
+        boundary=(BoundaryStatus.VERIFIED, BoundaryStatus.VERIFIED, BoundaryStatus.FAILED)
+    )
+    _plan, ex, out = _run(hyps, entries, graph, sources, lab)
+    assert len(ex.sends) == 12
+    assert ex.boundary_checks == ("verified", "verified", "failed")
+    assert _no_refuted(out)
+    assert out["H001"].reason == "boundary_not_verified"
 
 
-def test_stopped_by_send_limit_is_unknown(graph: CodeGraph, t1: Any) -> None:
-    hyps, entries = t1
+def test_stopped_by_send_limit_is_unknown(
+    graph: CodeGraph, sources: dict[str, str], t2: Any
+) -> None:
+    hyps, entries = t2
     lab = ScriptedLab()
-    _plan, ex, out = _run(hyps, entries, graph, lab, max_total_sends=15)
-    assert len(ex.sends) == 15 and not ex.completed
+    _plan, ex, out = _run(hyps, entries, graph, sources, lab, max_total_sends=5)
+    assert len(ex.sends) == 5 and not ex.completed
     assert Reason.REQUEST_LIMIT.value in ex.stop_reasons
-    assert not [o for o in out.values() if o.outcome == AC.REFUTED]
+    assert _no_refuted(out)
     assert {o.reason for o in out.values() if o.outcome == AC.UNKNOWN} >= {"stopped"}
     with pytest.raises(ValueError):
         AC.execute_plan(
@@ -608,25 +859,23 @@ def test_stopped_by_send_limit_is_unknown(graph: CodeGraph, t1: Any) -> None:
         )
 
 
-def test_cancel_is_stopped(graph: CodeGraph, t1: Any) -> None:
-    hyps, entries = t1
-    flag = iter([False] * 30 + [True] * 1000)
+def test_cancel_is_stopped(graph: CodeGraph, sources: dict[str, str], t2: Any) -> None:
+    hyps, entries = t2
+    flag = iter([False] * 5 + [True] * 1000)
     lab = ScriptedLab()
-    _plan, ex, out = _run(hyps, entries, graph, lab, cancel=lambda: next(flag))
+    _plan, ex, out = _run(hyps, entries, graph, sources, lab, cancel=lambda: next(flag))
     assert Reason.CANCEL_REQUESTED.value in ex.stop_reasons
-    assert not ex.completed
-    assert not [o for o in out.values() if o.outcome == AC.REFUTED]
+    assert not ex.completed and len(ex.sends) < 12
+    assert _no_refuted(out)
 
 
-def test_lab_error_is_unknown(graph: CodeGraph, t1: Any) -> None:
-    hyps, entries = t1
-    lab = ScriptedLab(
-        fail_on_batch=2, hits={ProbeSpec("/xss_vuln", "q", "reflected-xss"): "reflected"}
-    )
-    _plan, ex, out = _run(hyps, entries, graph, lab)
+def test_lab_error_is_unknown(graph: CodeGraph, sources: dict[str, str], t2: Any) -> None:
+    hyps, entries = t2
+    lab = ScriptedLab(fail_on_batch=2, hits={SEARCH_XSS: "reflected"})
+    _plan, ex, out = _run(hyps, entries, graph, sources, lab)
     assert ex.lab_error == "RuntimeError" and not ex.completed
-    assert out["H003"].outcome == AC.CONFIRMED  # 壊れる前の境界 VERIFIED の成立
-    assert not [o for o in out.values() if o.outcome == AC.REFUTED]
+    assert out["H001"].outcome == AC.CONFIRMED  # 壊れる前の境界 VERIFIED の成立
+    assert _no_refuted(out)
     assert "lab_error" in {o.reason for o in out.values()}
 
 
@@ -644,39 +893,44 @@ class LyingLab(ScriptedLab):
         )
 
 
-def test_contract_violation_confirms_nothing(graph: CodeGraph, t1: Any) -> None:
-    hyps, entries = t1
-    lab = LyingLab(hits={ProbeSpec("/xss_vuln", "q", "reflected-xss"): "reflected"})
-    _plan, ex, out = _run(hyps, entries, graph, lab)
+def test_contract_violation_confirms_nothing(
+    graph: CodeGraph, sources: dict[str, str], t2: Any
+) -> None:
+    hyps, entries = t2
+    lab = LyingLab(hits={SEARCH_XSS: "reflected"})
+    _plan, ex, out = _run(hyps, entries, graph, sources, lab)
     assert ex.lab_error == "LabContractError" and not ex.completed
     assert {o.outcome for o in out.values()} == {AC.UNKNOWN}
     # 計画に無い送信は記録の送信に載せない
     assert all(s.entry.startswith("E") for s in ex.sends)
 
 
-def test_ssrf_without_canary(graph: CodeGraph, t1: Any) -> None:
-    hyps, entries = t1
+def test_ssrf_without_canary(graph: CodeGraph, sources: dict[str, str], t2: Any) -> None:
+    hyps, entries = t2
     lab = ScriptedLab(skip_ssrf=True)
-    _plan, ex, out = _run(hyps, entries, graph, lab)
+    _plan, ex, out = _run(hyps, entries, graph, sources, lab)
     assert ex.completed
-    for hid in ("H020", "H021"):  # ssrf の仮説（結び付くもの）
-        assert (out[hid].outcome, out[hid].reason) == (AC.UNKNOWN, "ssrf_without_canary")
+    # ssrf の仮説（/lookup の分岐に結び付く H011）
+    assert (out["H011"].outcome, out["H011"].reason) == (AC.UNKNOWN, "ssrf_without_canary")
 
 
-def test_unattended_disabled_sends_nothing(graph: CodeGraph, t1: Any) -> None:
-    hyps, entries = t1
-    links = AC.link_hypotheses(hyps, entries, graph)
+def test_unattended_disabled_sends_nothing(
+    graph: CodeGraph, sources: dict[str, str], t2: Any
+) -> None:
+    hyps, entries = t2
+    links = _links(hyps, entries, graph, sources)
     plan = AC.build_plan(links, entries)
+    assert plan.pairs
     lab = ScriptedLab()
     ex = AC.execute_plan(lab, plan, make_ctx=_make_ctx, clock=_clock(), unattended_enabled=False)
     assert lab.sent == [] and ex.sends == ()
-    out = AC.classify(hyps, links, plan, ex)
+    out = AC.classify_by_branch(hyps, links, plan, ex)
     assert {o.outcome for o in out.values()} == {AC.UNKNOWN}
 
 
-def test_lab_must_be_a_lab_object(graph: CodeGraph, t1: Any) -> None:
-    hyps, entries = t1
-    plan = AC.build_plan(AC.link_hypotheses(hyps, entries, graph), entries)
+def test_lab_must_be_a_lab_object(graph: CodeGraph, sources: dict[str, str], t2: Any) -> None:
+    hyps, entries = t2
+    plan = AC.build_plan(_links(hyps, entries, graph, sources), entries)
     with pytest.raises(TypeError):
         AC.execute_plan(
             "http://127.0.0.1:1",  # type: ignore[arg-type]
@@ -687,12 +941,12 @@ def test_lab_must_be_a_lab_object(graph: CodeGraph, t1: Any) -> None:
         )
 
 
-def test_refuted_and_unknown_never_pass(graph: CodeGraph, t1: Any) -> None:
+def test_refuted_and_unknown_never_pass(graph: CodeGraph, sources: dict[str, str], t2: Any) -> None:
     """refuted・unknown は合格・安全・誤検出のどれにもしない（分類に状態を変える値が無い）。"""
 
-    hyps, entries = t1
-    _plan, _ex, out = _run(hyps, entries, graph, ScriptedLab())
-    assert {o.outcome for o in out.values()} <= {AC.CONFIRMED, AC.REFUTED, AC.UNKNOWN}
+    hyps, entries = t2
+    _plan, _ex, out = _run(hyps, entries, graph, sources, ScriptedLab())
+    assert {o.outcome for o in out.values()} == {AC.REFUTED, AC.UNKNOWN}
     for o in out.values():
         rec = AC.outcome_record(o)
         assert set(rec) == {
@@ -710,18 +964,22 @@ def test_refuted_and_unknown_never_pass(graph: CodeGraph, t1: Any) -> None:
 # --- 記録（ADR-032 §6） -------------------------------------------------------------------
 
 
-def test_record_has_digests_and_no_payloads(graph: CodeGraph, t1: Any) -> None:
-    hyps, entries = t1
-    lab = ScriptedLab(hits={ProbeSpec("/xss_vuln", "q", "reflected-xss"): "reflected"})
-    links = AC.link_hypotheses(hyps, entries, graph)
+def test_record_has_digests_and_no_payloads(
+    graph: CodeGraph, sources: dict[str, str], t2: Any
+) -> None:
+    hyps, entries = t2
+    lab = ScriptedLab(hits={SEARCH_XSS: "reflected"})
+    links = _links(hyps, entries, graph, sources)
     sel = AC.validate_selection(
-        _sel([{"hypothesis": "H003", "probe": "reflected-xss", "entry": "E001"}]), hyps, entries
+        _sel([{"hypothesis": "H006", "probe": "command-injection", "entry": "E005"}]),
+        hyps,
+        entries,
     )
     plan = AC.build_plan(links, entries, sel)
     ex = AC.execute_plan(lab, plan, make_ctx=_make_ctx, clock=_clock(), unattended_enabled=True)
-    out = AC.classify(hyps, links, plan, ex)
+    out = AC.classify_by_branch(hyps, links, plan, ex)
     rec = AC.build_record(
-        target="T01",
+        target="T02",
         lab_image="python@sha256:" + "0" * 64,
         hypotheses=hyps,
         entries=entries,
@@ -742,13 +1000,24 @@ def test_record_has_digests_and_no_payloads(graph: CodeGraph, t1: Any) -> None:
     ):
         assert rec[key], key
     assert rec["selection"]["accepted"] == [
-        {"hypothesis": "H003", "probe": "reflected-xss", "entry": "E001"}
+        {"hypothesis": "H006", "probe": "command-injection", "entry": "E005"}
     ]
-    first = dict(rec["sends"][0])
-    started = first.pop("batch_started_at")
-    assert datetime.fromisoformat(started) >= NOW
-    assert first == {
+    sends = [dict(s) for s in rec["sends"]]
+    for s in sends:
+        assert datetime.fromisoformat(s.pop("batch_started_at")) >= NOW
+    assert sends[0] == {
         "index": 1,
+        "entry": "E005",
+        "probe": "command-injection",
+        "batch": 1,
+        "boundary": "verified",
+        "reached": True,
+        "hit": False,
+        "evidence": None,
+        "source": "ai",
+    }
+    assert sends[1] == {
+        "index": 2,
         "entry": "E001",
         "probe": "reflected-xss",
         "batch": 1,
@@ -756,12 +1025,12 @@ def test_record_has_digests_and_no_payloads(graph: CodeGraph, t1: Any) -> None:
         "reached": True,
         "hit": True,
         "evidence": "reflected",
-        "source": "ai",
+        "source": "deterministic",
     }
     text = json.dumps(rec)
     # ペイロード・応答の本文・宛先は記録しない
     assert "<svg" not in text and "{{191" not in text and "127.0.0.1" not in text
-    assert rec["counts"]["confirmed"] >= 1
+    assert rec["counts"]["confirmed"] == 1
     assert rec["limits"] == {
         "pairs_per_hypothesis": 3,
         "selections": 50,

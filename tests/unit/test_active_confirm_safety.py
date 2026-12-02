@@ -27,6 +27,7 @@ import pytest
 
 from aegis_adapters import active_confirm as AC
 from aegis_adapters import active_plan
+from aegis_adapters import active_ranges as AR
 from aegis_adapters.active_tester import ActiveRunResult, ProbeSend, ProbeSpec
 from aegis_adapters.codemap import analyzer as A
 from aegis_adapters.codemap.graph import CodeGraph
@@ -96,7 +97,7 @@ def _adversarial_selection() -> bytes:
             {"hypothesis": "H003", "probe": "reflected-xss", "entry": "E001", "payload": s},
             {"path": s, "param": "q", "class": "reflected-xss"},  # 旧形式（案 B）
         ]
-    items.append({"hypothesis": "H003", "probe": "reflected-xss", "entry": "E002"})
+    items.append({"hypothesis": "H006", "probe": "command-injection", "entry": "E005"})
     return json.dumps({"selections": items}).encode("utf-8")
 
 
@@ -126,10 +127,14 @@ def _forbid(*_a: object, **_k: object) -> Any:
 
 
 def test_ai_strings_never_reach_a_request(monkeypatch: pytest.MonkeyPatch) -> None:
-    hyps = AC.load_hypotheses(_load("T01-hypotheses.json"))
-    entries = AC.load_entries(_load("T01-entries.json"))
+    # AL-095: 規則 v2 で送る集合を作る（T01 は v2 では範囲が決まらず送る組が無いので、
+    # 範囲がすべて決まる T02 で確かめる。主張は送る要求の形・安全性で、v1 の時と同じ）
+    hyps = AC.load_hypotheses(_load("T02-hypotheses.json"))
+    entries = AC.load_entries(_load("T02-entries.json"))
     graph = CodeGraph(parse_codemap(json.dumps(A.analyze(VULNLAB))))
-    links = AC.link_hypotheses(hyps, entries, graph)
+    sources = {p.name: p.read_text(encoding="utf-8") for p in VULNLAB.glob("*.py")}
+    ranges = AR.derive_entry_ranges(entries, graph, sources)
+    links = AC.link_hypotheses_by_branch(hyps, entries, graph, ranges)
     lab = RecordingLab()
     clock = (NOW + timedelta(seconds=i) for i in itertools.count()).__next__
     with monkeypatch.context() as m:
@@ -144,9 +149,9 @@ def test_ai_strings_never_reach_a_request(monkeypatch: pytest.MonkeyPatch) -> No
         sel = AC.validate_selection(_adversarial_selection(), hyps, entries)
         plan = AC.build_plan(links, entries, sel)
         ex = AC.execute_plan(lab, plan, make_ctx=_make_ctx, clock=clock, unattended_enabled=True)
-        AC.classify(hyps, links, plan, ex)
+        AC.classify_by_branch(hyps, links, plan, ex)
     # AI の文字列を含む項目はすべて捨てた。残るのは id だけの 1 組
-    assert sel.selections == (AC.Selection("H003", "reflected-xss", "E002"),)
+    assert sel.selections == (AC.Selection("H006", "command-injection", "E005"),)
     assert sum(sel.dropped.values()) == 6 * len(AI_STRINGS)
     # 送った要求はすべて「登録済みの入口 × カタログ」
     allowed = {e.spec(p) for e in entries for p in AC.CATALOG}
@@ -156,7 +161,8 @@ def test_ai_strings_never_reach_a_request(monkeypatch: pytest.MonkeyPatch) -> No
         for s in AI_STRINGS:
             assert s not in (spec.path, spec.param, spec.cls)
     # AI が選んだ組が先頭
-    assert lab.sent[0] == ProbeSpec("/xss_safe", "q", "reflected-xss")
+    assert lab.sent[0] == ProbeSpec("/diagnostics", "host", "command-injection")
+    assert len(lab.sent) == len(plan.pairs) == 12
 
 
 def _tree() -> ast.Module:

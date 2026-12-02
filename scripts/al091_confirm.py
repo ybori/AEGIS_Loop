@@ -4,8 +4,9 @@ ADR-032 の範囲だけで動く。製品の API・CLI・画面には結線し�
 
     uv run python scripts/al091_confirm.py packets --out OUT
     uv run python scripts/al091_confirm.py check   --out OUT --target T01 --attempt 1
-    uv run python scripts/al091_confirm.py run     --out OUT --target T01 --config D
-    uv run python scripts/al091_confirm.py run     --out OUT --target T01 --config C --attempt 1
+    uv run python scripts/al091_confirm.py run     --out OUT --target T01 --config D --rules v1
+    uv run python scripts/al091_confirm.py run     --out OUT --target T01 --config C --attempt 1 \
+                                                   --rules v1
     uv run python scripts/al091_confirm.py score   --out OUT
     uv run python scripts/al091_confirm.py rescore --records DIR [--write FILE]   # AL-093
     uv run python scripts/al091_confirm.py run     --out OUT --target T02 --config D --rules v2
@@ -23,9 +24,11 @@ ADR-032 の範囲だけで動く。製品の API・CLI・画面には結線し�
 - rescore（AL-093）: 記録の送信の結果を、送り直さずに判定の規則 v2（入口の分岐の単位の結び付け、
   上限で切った入口は unknown）で分類し直し、v1 の分類と並べて採点する。v2 で結び付く組が記録に無い
   （v1 の上限で送らなかった）仮説は、記録から決められないので unknown（``not_in_record``）。
+  AL-095: v1 の分類も、評価用の v1 の写しで記録から分類し直し、記録と一致しなければ止める。
 - run --rules v2（AL-093）: 規則 v2 で送る集合を作り、分類する追加の実行
-  （AL-091 の記録を置き換えない。記録の名前は ``<対象>-<構成>-v2.json``）。既定は v1（AL-091 の
-  事前登録のまま）。
+  （AL-091 の記録を置き換えない。記録の名前は ``<対象>-<構成>-v2.json``）。
+- AL-095: ``--rules`` は必須（既定で v1 を使わない）。v1 は製品のパッケージから除いたので、
+  ``--rules v1``（AL-091 の手順の再現）と rescore は ``scripts/al091_rules_v1.py`` の写しを使う。
 
 AI の出力は検証してデータとして使うだけで、コマンド・コード・要求として実行しない。
 宛先・ペイロードは固定（登録済みの入口 × カタログ、宛先はラボのループバック）。
@@ -35,6 +38,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import secrets
@@ -45,6 +49,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import ModuleType
 from typing import Any, Final
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -56,6 +61,27 @@ from aegis_adapters import active_ranges as AR  # noqa: E402
 from aegis_adapters.codemap import analyzer as A  # noqa: E402
 from aegis_adapters.codemap.graph import CodeGraph  # noqa: E402
 from aegis_adapters.codemap.model import parse_codemap  # noqa: E402
+
+
+def _load_rules_v1() -> ModuleType:
+    """評価用の v1 の写し（scripts/al091_rules_v1.py）を読み込む。
+
+    製品のパッケージには無い（AL-095）。
+    """
+
+    name = "al091_rules_v1"
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(f"{name}.py"))
+    if spec is None or spec.loader is None:
+        raise SystemExit("scripts/al091_rules_v1.py is missing")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+V1 = _load_rules_v1()  # AL-091 の記録の再現と ``run --rules v1`` だけに使う
 
 PACKET_FORMAT: Final = "aegis-al091-selector-packet-v1"
 SCORE_FORMAT: Final = "aegis-al091-score-v1"
@@ -354,7 +380,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     if v2:
         ranges, links = _links_v2(hyps, entries, graph, _sources())
     else:
-        links = AC.link_hypotheses(hyps, entries, graph)
+        links = V1.link_hypotheses(hyps, entries, graph)  # AL-091 の手順の再現（評価用の写し）
     selection: AC.SelectionResult | None = None
     if args.config == "C":
         selection, status = _selection(out, tgt.id, args.attempt)
@@ -400,7 +426,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             unattended_enabled=True,
         )
     finished = datetime.now(UTC)
-    classify = AC.classify_by_branch if v2 else AC.classify
+    classify = AC.classify_by_branch if v2 else V1.classify
     outcomes = classify(hyps, links, plan, execution)
     record = AC.build_record(
         target=tgt.id,
@@ -424,7 +450,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         "finished_at": finished.isoformat(),
         "approval": "dev evaluation on synthetic fixtures (AL-091 prereg); not a product run",
     }
-    record["rules"] = AC.RULES_V2 if v2 else AC.RULES_V1
+    record["rules"] = AC.RULES_V2 if v2 else V1.RULES_V1
     if v2:
         record["run"]["approval"] = (
             "dev evaluation on synthetic fixtures (AL-093 additional run under rules v2; "
@@ -676,6 +702,44 @@ def _summary(rec: dict[str, Any], truth: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _link_record(link: AC.HypothesisLink) -> dict[str, Any]:
+    return {
+        "status": link.status,
+        "probe": link.probe,
+        "linked": list(link.linked),
+        "planned": list(link.planned),
+        "truncated": link.truncated,
+    }
+
+
+def reproduce_v1(rec: dict[str, Any]) -> dict[str, Any]:
+    """AL-091 の記録 1 つを、評価用の v1 の写し（``al091_rules_v1``）で送り直さずに分類し直す。
+
+    結び付け・送る集合・分類・件数が記録とすべて一致しなければ止める（v1 の写しが AL-091 の
+    凍結と違うことになるため）。一致すれば、v1 の件数（AL-091 の記録の数）を返す。
+    """
+
+    if rec.get("format") != AC.RECORD_FORMAT or rec.get("target") not in TARGETS:
+        raise SystemExit("not an AL-091 record")
+    if rec.get("rules", V1.RULES_V1) != V1.RULES_V1:
+        raise SystemExit("not a v1 record")
+    hyps, entries = _registrations(rec["target"])
+    links = V1.link_hypotheses(hyps, entries, _graph())
+    if {k: _link_record(v) for k, v in sorted(links.items())} != rec["links"]:
+        raise SystemExit("v1 copy does not reproduce the recorded links")
+    plan = AC.build_plan(links, entries)
+    recorded_pairs = {(p["entry"], p["probe"]) for p in rec["plan"]}
+    if {(p.entry, p.probe) for p in plan.pairs} != recorded_pairs:
+        raise SystemExit("v1 copy does not reproduce the recorded send set")
+    outcomes = V1.classify(hyps, links, plan, _execution_from_record(rec))
+    if [AC.outcome_record(outcomes[k]) for k in sorted(outcomes)] != rec["outcomes"]:
+        raise SystemExit("v1 copy does not reproduce the recorded outcomes")
+    counts = _counts(outcomes)
+    if counts != rec["counts"]:
+        raise SystemExit("v1 copy does not reproduce the recorded counts")
+    return {"rules": V1.RULES_V1, "counts": counts}
+
+
 def rescore_record(rec: dict[str, Any]) -> dict[str, Any]:
     """AL-091 の記録 1 つを、送り直さずに規則 v2 で分類し直し、v1（記録のまま）と並べる。"""
 
@@ -688,6 +752,7 @@ def rescore_record(rec: dict[str, Any]) -> dict[str, Any]:
     if rec["hypotheses_sha256"] != AC.canonical_sha256(AC.hypotheses_document(hyps)):
         raise SystemExit("record was made with other hypotheses")
     truth = _load_json(FIX / f"{tid}-truth.json")["truth"]
+    reproduce_v1(rec)  # 記録の v1 の分類を、評価用の v1 の写しで送り直さずに再現できること
     sources = _sources()
     ranges, links, outcomes, missing = _reclassify(rec, sources)
 
@@ -702,7 +767,7 @@ def rescore_record(rec: dict[str, Any]) -> dict[str, Any]:
     after = _summary(as_record(outcomes), truth)
     # 切り分け（参考）: 結び付けは v1（関数の単位）のまま、規則 2（上限で切れば unknown）だけ足す
     graph = _graph()
-    v1_links = AC.link_hypotheses(hyps, entries, graph)
+    v1_links = V1.link_hypotheses(hyps, entries, graph)
     v1_plan = AC.build_plan(v1_links, entries)
     only2 = AC.classify_by_branch(hyps, v1_links, v1_plan, _execution_from_record(rec))
     ablation = _summary(as_record(only2), truth)
@@ -779,7 +844,7 @@ def cmd_rescore(args: argparse.Namespace) -> int:
         rec = json.loads(data)
         if not isinstance(rec, dict) or rec.get("format") != AC.RECORD_FORMAT:
             continue
-        if rec.get("rules", AC.RULES_V1) != AC.RULES_V1:
+        if rec.get("rules", V1.RULES_V1) != V1.RULES_V1:
             continue  # v2 の追加の実行は再判定の対象にしない
         docs.append({"record": p.name, **rescore_record(rec)})
         inputs[p.name] = _sha(data)
@@ -825,7 +890,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--target", required=True, choices=sorted(TARGETS))
     p.add_argument("--config", required=True, choices=("C", "D"))
     p.add_argument("--attempt", type=int, choices=(1, 2), default=1)
-    p.add_argument("--rules", choices=("v1", "v2"), default="v1")
+    # AL-095: 規則は明示する（既定で v1 を使わない）。v1 は AL-091 の手順の再現だけ
+    p.add_argument("--rules", required=True, choices=("v1", "v2"))
     p = sub.add_parser("score")
     p.add_argument("--out", required=True)
     p = sub.add_parser("rescore")
