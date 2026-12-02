@@ -23,6 +23,14 @@ from aegis_core.states import FindingStatus, ScannerRunStatus
 
 from .db.models import Finding, Project, Run, ScannerRun
 
+# AL-078: 動的検査・能動検査を行っていないことの注記（レポートの「既知の制限」と週刊まとめの
+# 「まだ分からないこと」に必ず入る）。理由は事実どおり「製品から起動できない」（能動検査は
+# ライブラリのみで API・CLI に未配線、ZAP を起動する実行コードは無い）。VM の有無には触れない。
+DYNAMIC_TESTING_NOT_PERFORMED = (
+    "アプリを実際に動かして確かめる検査（動的検査・能動検査）は、"
+    "この版の製品からは起動できないため、行っていません。"
+)
+
 
 @dataclass(frozen=True)
 class ScannerSummary:
@@ -103,7 +111,7 @@ def build_report(
         )
     limitations = [
         "この結果は、確認できた範囲のものです。確認できなかった範囲は『未検査』に記載しています。",
-        "動的・能動検査は隔離 VM 境界が未確認のため実施していません。",
+        DYNAMIC_TESTING_NOT_PERFORMED,
     ]
     return Report(
         run_id=str(run.id),

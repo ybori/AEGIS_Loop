@@ -11,6 +11,7 @@ from aegis_adapters.base import ScanRequest
 from aegis_adapters.mock import MockScanner
 from aegis_api.db.engine import make_engine, make_session_factory
 from aegis_api.ingest import ingest_result
+from aegis_api.reporting import DYNAMIC_TESTING_NOT_PERFORMED
 from aegis_core.explanations import FORBIDDEN_TERMS
 from aegis_core.scanning import ScannerKind, ScannerResult
 from aegis_core.states import ScannerRunStatus
@@ -88,8 +89,9 @@ def test_digest_json_counts_match(seeded) -> None:  # type: ignore[no-untyped-de
     assert d["headline"].startswith("今週のまとめ")
     # partial 検査が「まだ分からないこと」に含まれる
     assert any("partial" in u for u in d["unknowns"])
-    # 境界未確認の注記が必ず入る
-    assert any("境界" in u for u in d["unknowns"])
+    # 動的検査・能動検査を行っていない注記が必ず入る（AL-078: 文言の変更に合わせ、部分一致から
+    # 完全一致に。検査は弱めていない）
+    assert DYNAMIC_TESTING_NOT_PERFORMED in d["unknowns"]
 
 
 def test_digest_markdown_sections(seeded) -> None:  # type: ignore[no-untyped-def]

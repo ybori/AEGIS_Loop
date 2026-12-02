@@ -79,7 +79,7 @@
       "license_status": "unconfirmed",
       "output_format": "not verified (Automation Framework report)",
       "required_flags": [],
-      "notes": "Disabled until AL-009 verifies the VM boundary. automation add-on is beta-0.62.0, pscan is alpha-0.6.0."
+      "notes": "Not run by this version: there is no code that starts ZAP. aegis_adapters.passive_http only ingests results, is not called from the API or CLI, and ingests only when the dynamic-test boundary (VM or ADR-024 container lab) is VERIFIED. automation add-on is beta-0.62.0, pscan is alpha-0.6.0."
     }
   ]
 }
