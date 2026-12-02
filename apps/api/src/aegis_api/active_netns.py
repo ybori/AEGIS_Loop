@@ -21,7 +21,9 @@ from aegis_adapters.active_tester import ACTIVE_CLASSES, ActiveFinding, ProbeSpe
 
 from .boundary_check import _LAB_HARDENING
 
-TESTER_IMAGE = "python:3.13-slim"
+# 可変タグではなくダイジェストで固定する（AL-052 / TH19）。test_runner.TEST_IMAGE と同じ
+# python:3.13-slim のマルチアーキ index（2026-11-30 取得、2026-12-01 に docker.io で再確認）。
+TESTER_IMAGE = "python@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7"
 
 
 class NetnsTesterError(RuntimeError):

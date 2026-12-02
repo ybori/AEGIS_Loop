@@ -1,6 +1,6 @@
 """秘密情報アダプター（AL-014 / FR06, T06）。
 
-Gitleaks（固定版 8.30.1、`zricethezav/gitleaks:v8.30.1`）を隔離コンテナ越しに実行し、
+Gitleaks（固定版 8.30.1、`zricethezav/gitleaks@sha256:c00b6bd0…`）を隔離コンテナ越しに実行し、
 検出結果を共通契約 ScannerResult に正規化する。
 
 最重要方針（多重防御。ADR-007 §4 / FR06 / T06）:
@@ -32,8 +32,12 @@ from aegis_core.states import Confidence, ScannerRunStatus, Severity
 
 from .base import ScanRequest, validate_result
 
-# 固定版（config/scanners.lock.json を正とする）
-GITLEAKS_IMAGE = "zricethezav/gitleaks:v8.30.1"
+# 固定版（config/scanners.lock.json を正とする）。タグ v8.30.1 ではなく lock の image_digest
+# （マルチアーキ index。2026-12-01 に docker.io のタグが同じダイジェストを指すことを確認）で実行する
+# （AL-052 / TH19）。lock との一致は tests/unit/test_image_pinning.py で検証する。
+GITLEAKS_IMAGE = (
+    "zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f"
+)
 GITLEAKS_VERSION = "8.30.1"
 RULE_NAMESPACE = "gitleaks"
 MOUNT_PREFIX = "/input/"
