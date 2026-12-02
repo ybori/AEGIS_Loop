@@ -35,9 +35,12 @@ from aegis_core.states import Confidence, ScannerRunStatus, Severity
 
 from .base import ScanRequest, validate_result
 
-# ADR-007 / config/scanners.lock.json で固定。タグではなくダイジェストでの実行は
-# 管理工程（イメージ取得）側で担保する。
-TRIVY_IMAGE = "ghcr.io/aquasecurity/trivy:0.76.2"
+# ADR-007 / config/scanners.lock.json で固定。タグ 0.76.2 ではなく lock の image_digest
+# （マルチアーキ index。2026-12-01 に ghcr.io のタグが同じダイジェストを指すことを確認）で実行する
+# （AL-052 / TH19）。lock との一致は tests/unit/test_image_pinning.py で検証する。
+_TRIVY_REPO = "ghcr.io/aquasecurity/trivy"
+_TRIVY_DIGEST = "sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb"
+TRIVY_IMAGE = f"{_TRIVY_REPO}@{_TRIVY_DIGEST}"
 TRIVY_VERSION = "0.76.2"
 RULE_NAMESPACE = "trivy"
 

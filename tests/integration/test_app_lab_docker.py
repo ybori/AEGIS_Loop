@@ -17,7 +17,7 @@ import pytest
 
 from aegis_adapters.active_tester import ProbeSpec
 from aegis_api.active_netns import TESTER_IMAGE, run_active_tester_in_netns
-from aegis_api.boundary_check import PROBE_IMAGE, check_dynamic_container_boundary, docker_app_lab
+from aegis_api.boundary_check import PROBE_IMAGE, docker_app_lab
 from aegis_core.safety import BoundaryStatus
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -78,7 +78,7 @@ def test_isolated_app_lab_boundary_and_active_test(tmp_path: Path) -> None:
         command=["python", "-B", "/app/serve.py", str(PORT)],
         mounts=[(str(app_dir), "/app")],
     ) as lab:
-        report = check_dynamic_container_boundary(lab.runner, target_port=PORT)
+        report = lab.boundary_report()
         failed = [r.name.value for r in report.failed()]
         assert report.status() is BoundaryStatus.VERIFIED, f"failed probes: {failed}"
         findings = run_active_tester_in_netns(lab.target_name, PORT, specs)
@@ -94,6 +94,7 @@ def test_orchestrated_unattended_audit_in_isolated_lab(tmp_path: Path) -> None:
     from datetime import UTC, datetime, timedelta
 
     from aegis_adapters.sarif import parse_sarif
+    from aegis_api.active_lease import TargetLeaseStore
     from aegis_api.active_worker import run_unattended_active_audit
     from aegis_core.campaign import CampaignLimits
     from aegis_core.safety import (
@@ -131,23 +132,91 @@ def test_orchestrated_unattended_audit_in_isolated_lab(tmp_path: Path) -> None:
         command=["python", "-B", "/app/serve.py", str(PORT)],
         mounts=[(str(app_dir), "/app")],
     ) as lab:
+        # AL-058: ラボそのものを渡す。境界の測定も送信も、このラボ（対象の netns）から行う。
         out = run_unattended_active_audit(
             target_id="proj-A",
             run_key="run-1",
-            base_url=lab.base_url,
+            lab=lab,
             endpoints=endpoints,
             limits=CampaignLimits(max_iterations=1, max_total_requests=10_000),
             unattended_enabled=True,
-            boundary_status=lambda: check_dynamic_container_boundary(
-                lab.runner, target_port=PORT
-            ).status(),
             make_ctx=make_ctx,
             clock=lambda: now,
-            active_leases={},
-            tester=lambda _url, specs: run_active_tester_in_netns(lab.target_name, PORT, specs),
+            leases=TargetLeaseStore(tmp_path / "leases"),
         )
     assert out.acquired and out.campaign is not None and out.sarif is not None
     assert out.campaign.iterations == 1
+    assert out.campaign.all_sends_reached
+    # 束（既定 10 件）の前ごとに、実ラボで境界を測っている。
+    assert out.campaign.boundary_checks >= 2
     parsed = parse_sarif(out.sarif, source_name="active-test")
     found = {o.rule_id.removeprefix("active-test/") for o in parsed.observations}
     assert found == {v["class"] for v in data["vulnerable"]}
+
+
+@needs_images
+def test_app_lab_refuses_target_that_never_answers() -> None:
+    """AL-056: 待ち時間内に応答しない対象のラボは渡さない。
+
+    渡すと検査器の「所見なし」が PASS に見えてしまう。
+    """
+
+    from aegis_api.boundary_check import AppLabNotReadyError
+
+    entered = False
+    with (
+        pytest.raises(AppLabNotReadyError),
+        docker_app_lab(TESTER_IMAGE, PORT, command=["sleep", "120"], ready_timeout=3),
+    ):
+        entered = True
+    assert not entered
+
+
+@needs_images
+def test_netns_probes_report_reach_and_reverify_is_not_pass_when_unreached(
+    tmp_path: Path,
+) -> None:
+    """AL-056: netns 内の検査器が送信ごとの到達を返し、届かない側の再検証は PASS にならない。"""
+
+    from aegis_adapters.active_reverify import reverify_active_fix
+    from aegis_adapters.active_tester import ActiveRunResult
+    from aegis_api.active_netns import run_active_probes_in_netns
+    from aegis_core.states import VerificationResult
+    from aegis_core.verification import VerificationReason
+
+    app_dir = _readable_copy(ROOT / "tests/fixtures/vulnlab", tmp_path / "vulnlab")
+    xss = ProbeSpec("/xss_vuln", "q", "reflected-xss")
+    with docker_app_lab(
+        TESTER_IMAGE,
+        PORT,
+        command=["python", "-B", "/app/serve.py", str(PORT)],
+        mounts=[(str(app_dir), "/app")],
+    ) as lab:
+        live = run_active_probes_in_netns(lab.target_name, PORT, [xss])
+        dead = run_active_probes_in_netns(lab.target_name, PORT + 1, [xss])
+
+        class DiedAfterMeasureLab:
+            """テスト専用: 境界は実ラボで測り（VERIFIED）、
+            送信の時点では対象が応答しない状況の代役。
+
+            同じ netns の待ち受けていないポートへ送る（対象が測定の後に落ちた場合の模擬）。
+            """
+
+            def boundary_status(self) -> BoundaryStatus:
+                return lab.boundary_status()
+
+            def run_probes(self, specs: list[ProbeSpec]) -> ActiveRunResult:
+                return run_active_probes_in_netns(lab.target_name, PORT + 1, specs)
+
+        # 修正前は実ラボ、修正後は届かない対象。
+        v = reverify_active_fix(
+            target_key=("/xss_vuln", "q", "reflected-xss"),
+            specs=[xss],
+            baseline_lab=lab,
+            candidate_lab=DiedAfterMeasureLab(),
+            patch_approved=True,
+        )
+    assert [s.reached for s in live.sends] == [True] and live.findings
+    assert [s.reached for s in dead.sends] == [False] and dead.findings == ()
+    assert v.result is VerificationResult.UNKNOWN
+    assert VerificationReason.CANDIDATE_UNREACHABLE in v.reasons

@@ -5,6 +5,10 @@
 実行する。インストール・マウント・外部通信は不要で、宛先は対象のループバックに固定される。
 結果は nonce 付きの 1 行（JSON）で受け取る。ProbeSpec は固定語彙で検証済みのものだけを埋め込む
 （Python の文字列リテラルとして repr で埋め込むため、コードとして解釈されない）。
+
+結果には確認済み所見に加え、送信ごとの到達の有無（AL-056）を含める。到達の記録が欠けた・形が
+おかしい結果は読み飛ばさず NetnsTesterError にする（到達できなかった送信を落とすと、検査できなかった
+側を「所見なし」に見せてしまうため）。
 """
 
 from __future__ import annotations
@@ -17,11 +21,19 @@ from dataclasses import asdict
 from pathlib import Path
 
 from aegis_adapters import active_tester
-from aegis_adapters.active_tester import ACTIVE_CLASSES, ActiveFinding, ProbeSpec
+from aegis_adapters.active_tester import (
+    ACTIVE_CLASSES,
+    ActiveFinding,
+    ActiveRunResult,
+    ProbeSend,
+    ProbeSpec,
+)
 
 from .boundary_check import _LAB_HARDENING
 
-TESTER_IMAGE = "python:3.13-slim"
+# 可変タグではなくダイジェストで固定する（AL-052 / TH19）。test_runner.TEST_IMAGE と同じ
+# python:3.13-slim のマルチアーキ index（2026-11-30 取得、2026-12-01 に docker.io で再確認）。
+TESTER_IMAGE = "python@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7"
 
 
 class NetnsTesterError(RuntimeError):
@@ -40,23 +52,69 @@ def _script(base_url: str, specs: Sequence[ProbeSpec], marker: str) -> str:
         f"_SPECS = [ProbeSpec(**_d) for _d in _json.loads({payload!r})]\n"
         'if any(_s.cls == "ssrf" for _s in _SPECS):\n'
         "    with LocalCanary() as _canary:\n"
-        f"        _OUT = run_active_tester({base_url!r}, _SPECS, canary=_canary)\n"
+        f"        _RES = run_active_probes({base_url!r}, _SPECS, canary=_canary)\n"
         "else:\n"
-        f"    _OUT = run_active_tester({base_url!r}, _SPECS)\n"
-        f"print({marker!r} + _json.dumps([_f.__dict__ for _f in _OUT]))\n"
+        f"    _RES = run_active_probes({base_url!r}, _SPECS)\n"
+        "_OUT = {\n"
+        '    "findings": [_f.__dict__ for _f in _RES.findings],\n'
+        '    "sends": [dict(_s.spec.__dict__, reached=_s.reached) for _s in _RES.sends],\n'
+        "}\n"
+        f"print({marker!r} + _json.dumps(_OUT))\n"
     )
     return src + driver
 
 
-def run_active_tester_in_netns(
+def _parse_result(stdout: str, marker: str) -> ActiveRunResult | None:
+    """nonce 付きの結果行を読む。行が無ければ None。形が崩れていれば NetnsTesterError。"""
+
+    for line in stdout.splitlines():
+        if not line.startswith(marker):
+            continue
+        try:
+            raw = json.loads(line[len(marker) :])
+        except ValueError as e:
+            raise NetnsTesterError("unreadable tester result") from e
+        if not isinstance(raw, dict):
+            raise NetnsTesterError("tester result is not an object")
+        raw_findings = raw.get("findings")
+        raw_sends = raw.get("sends")
+        if not isinstance(raw_findings, list) or not isinstance(raw_sends, list):
+            raise NetnsTesterError("tester result lacks findings/sends")
+        findings = tuple(
+            ActiveFinding(
+                path=str(d["path"]),
+                param=str(d["param"]),
+                cls=str(d["cls"]),
+                evidence=str(d["evidence"]),
+            )
+            for d in raw_findings
+            if isinstance(d, dict) and d.get("cls") in ACTIVE_CLASSES
+        )
+        sends: list[ProbeSend] = []
+        for d in raw_sends:
+            # 送信の記録は 1 件も読み飛ばさない（到達できなかった送信を落とすと PASS に寄る）。
+            if (
+                not isinstance(d, dict)
+                or d.get("cls") not in ACTIVE_CLASSES
+                or not isinstance(d.get("reached"), bool)
+                or not all(isinstance(d.get(k), str) for k in ("path", "param", "method"))
+            ):
+                raise NetnsTesterError("malformed send record in tester result")
+            spec = ProbeSpec(path=d["path"], param=d["param"], cls=d["cls"], method=d["method"])
+            sends.append(ProbeSend(spec=spec, reached=d["reached"]))
+        return ActiveRunResult(findings=findings, sends=tuple(sends))
+    return None
+
+
+def run_active_probes_in_netns(
     target_name: str,
     port: int,
     specs: Sequence[ProbeSpec],
     *,
     binary: str = "docker",
     timeout: int = 300,
-) -> list[ActiveFinding]:
-    """対象 netns に参加した使い捨てコンテナで固定検査器を走らせ、確認済み所見を返す。"""
+) -> ActiveRunResult:
+    """対象 netns に参加した使い捨てコンテナで固定検査器を走らせ、所見と送信ごとの到達を返す。"""
 
     marker = f"AEGIS_ACTIVE_RESULT_{secrets.token_hex(8)} "
     script = _script(f"http://127.0.0.1:{int(port)}", specs, marker)
@@ -79,17 +137,28 @@ def run_active_tester_in_netns(
         )
     except subprocess.TimeoutExpired as e:
         raise NetnsTesterError("tester timed out") from e
-    for line in proc.stdout.splitlines():
-        if line.startswith(marker):
-            raw = json.loads(line[len(marker) :])
-            return [
-                ActiveFinding(
-                    path=str(d["path"]),
-                    param=str(d["param"]),
-                    cls=str(d["cls"]),
-                    evidence=str(d["evidence"]),
-                )
-                for d in raw
-                if isinstance(d, dict) and d.get("cls") in ACTIVE_CLASSES
-            ]
-    raise NetnsTesterError(f"no result from tester (rc={proc.returncode})")
+    result = _parse_result(proc.stdout, marker)
+    if result is None:
+        raise NetnsTesterError(f"no result from tester (rc={proc.returncode})")
+    return result
+
+
+def run_active_tester_in_netns(
+    target_name: str,
+    port: int,
+    specs: Sequence[ProbeSpec],
+    *,
+    binary: str = "docker",
+    timeout: int = 300,
+) -> list[ActiveFinding]:
+    """対象 netns に参加した使い捨てコンテナで固定検査器を走らせ、確認済み所見を返す。
+
+    到達の有無は返さない（連続検査の所見集め用）。
+    修正の再検証には run_active_probes_in_netns を使う。
+    """
+
+    return list(
+        run_active_probes_in_netns(
+            target_name, port, specs, binary=binary, timeout=timeout
+        ).findings
+    )

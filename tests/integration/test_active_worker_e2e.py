@@ -10,12 +10,16 @@ import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "fixtures"))
 
 from vulnlab.app import VulnLab  # noqa: E402
+from vulnlab.inprocess_lab import InProcessTestLab  # noqa: E402
 
 from aegis_adapters.sarif import parse_sarif  # noqa: E402
+from aegis_api.active_lease import TargetLeaseStore  # noqa: E402
 from aegis_api.active_worker import run_unattended_active_audit  # noqa: E402
 from aegis_core.campaign import CampaignLimits  # noqa: E402
 from aegis_core.safety import (  # noqa: E402
@@ -27,6 +31,8 @@ from aegis_core.safety import (  # noqa: E402
     Reason,
     SafetyContext,
 )
+
+pytestmark = pytest.mark.safety
 
 NOW = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
 ENDPOINTS = [
@@ -58,25 +64,25 @@ def _ctx(boundary: BoundaryStatus, now: datetime) -> SafetyContext:
     )
 
 
-def _run(base_url: str, leases=None, plan=None):  # type: ignore[no-untyped-def]
+def _run(base_url: str, leases: TargetLeaseStore, plan=None):  # type: ignore[no-untyped-def]
+    # テスト専用の代役ラボ（ループバックの合成アプリへ同じプロセスから送る）。製品は AppLab。
     return run_unattended_active_audit(
         target_id="proj-A",
         run_key="run-1",
-        base_url=base_url,
+        lab=InProcessTestLab(base_url, lambda: BoundaryStatus.VERIFIED),
         endpoints=ENDPOINTS,
         limits=LIMITS,
         unattended_enabled=True,
-        boundary_status=lambda: BoundaryStatus.VERIFIED,
         make_ctx=_ctx,
         clock=lambda: NOW,
-        active_leases={} if leases is None else leases,
+        leases=leases,
         plan_candidates=plan,
     )
 
 
-def test_full_chain_bruteforce_confirmed_findings_import() -> None:
+def test_full_chain_bruteforce_confirmed_findings_import(tmp_path: Path) -> None:
     with VulnLab() as lab:
-        out = _run(lab.base_url)
+        out = _run(lab.base_url, TargetLeaseStore(tmp_path))
     assert out.acquired and out.sarif is not None
     parsed = parse_sarif(out.sarif, source_name="active-test")
     classes = {o.rule_id for o in parsed.observations}
@@ -94,20 +100,27 @@ def test_full_chain_bruteforce_confirmed_findings_import() -> None:
     assert len(parsed.observations) == len(vuln_in_scope) == 5
 
 
-def test_ai_plan_narrows_probes_same_confirmed_set() -> None:
+def test_ai_plan_narrows_probes_same_confirmed_set(tmp_path: Path) -> None:
     plan = [
         {"path": "/xss_vuln", "param": "q", "class": "reflected-xss"},
         {"path": "/ping_vuln", "param": "host", "class": "command-injection"},
     ]
     with VulnLab() as lab:
-        out = _run(lab.base_url, plan=plan)
+        out = _run(lab.base_url, TargetLeaseStore(tmp_path), plan=plan)
     assert out.specs_planned == 2  # 総当たり(35)ではなく計画の 2 だけ送る
     found = {(f.path, f.cls) for f in out.campaign.findings}
     assert found == {("/xss_vuln", "reflected-xss"), ("/ping_vuln", "command-injection")}
 
 
-def test_lease_blocks_second_run_on_same_target() -> None:
-    with VulnLab() as lab:
-        out = _run(lab.base_url, leases={"proj-A": "someone-else"})
+def test_lease_blocks_second_run_on_same_target(tmp_path: Path) -> None:
+    # 別の実行（someone-else）が同じ対象のリースを保持している間は開始しない。
+    store = TargetLeaseStore(tmp_path)
+    held = store.try_acquire("proj-A", "someone-else", now=NOW, ttl=timedelta(hours=1))
+    assert held is not None
+    try:
+        with VulnLab() as lab:
+            out = _run(lab.base_url, store)
+    finally:
+        held.release()
     assert not out.acquired and out.skipped_reason is Reason.CAMPAIGN_LEASE_HELD
     assert out.sarif is None

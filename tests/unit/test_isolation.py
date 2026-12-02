@@ -81,3 +81,16 @@ def test_dynamic_container_unverified_until_all_probes_pass() -> None:
     assert (
         evaluate_boundary(BoundaryKind.DYNAMIC_CONTAINER, full).status() is BoundaryStatus.VERIFIED
     )
+
+
+@pytest.mark.parametrize("kind", [BoundaryKind.DYNAMIC_CONTAINER, BoundaryKind.STATIC_CONTAINER])
+def test_container_boundaries_require_loopback_only_netns(kind: BoundaryKind) -> None:
+    # AL-058（L-1）: 名前解決の失敗を「到達不可」と数えないよう、netns に lo 以外の
+    # インターフェース・経路が無いことを必須にする。結果が無ければ VERIFIED にならない。
+    assert ProbeName.NETNS_LOOPBACK_ONLY in REQUIRED_PROBES[kind]
+    others = tuple(
+        ProbeResult(n, passed=True)
+        for n in REQUIRED_PROBES[kind]
+        if n is not ProbeName.NETNS_LOOPBACK_ONLY
+    )
+    assert evaluate_boundary(kind, others).status() is BoundaryStatus.UNVERIFIED

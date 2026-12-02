@@ -15,7 +15,8 @@
 - 要約は `message.text`（無ければルールの `shortDescription.text`）を 1 行に畳み、
   200 文字以下かつ秘密情報の除去で変化しない場合だけ使う。それ以外は固定文に置き換える
   （取り込み全体は失敗させない）。
-- ルール ID は安全な文字（英数字と ``._/@+-``、120 文字以下）に限る。それ以外は
+- ルール ID は安全な文字（英数字と ``._/@+-``、120 文字以下）に限る。それ以外と、
+  既知の秘密の形・識別子の形でない高エントロピーの塊を含むもの（AL-059）は
   ハッシュ形（``rule-<sha256 先頭 32 桁>``）にする。
 - 指紋の位置は (ルール, 正規化パス, 行)。同じ取り込みの中の完全な重複は 1 件にまとめる。
 - 出力の順序は入力の順序に依らず決定的（パス・行・ルール順）。
@@ -31,7 +32,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from urllib.parse import unquote_to_bytes
 
-from aegis_core.redaction import redact_text
+from aegis_core.redaction import high_entropy_tokens, redact_text
 from aegis_core.scanning import Category, Observation, ScannerKind, ScannerResult, normalize_path
 from aegis_core.states import Confidence, ScannerRunStatus, Severity
 
@@ -51,6 +52,9 @@ SOURCE_NAME = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 _RULE_ID_OK = re.compile(rf"^[A-Za-z0-9._/@+-]{{1,{MAX_RULE_ID}}}$")
 _SCHEME = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*):")
 _REDACTED_KIND = re.compile(r"\[REDACTED:([a-z_]+)\]")
+# AL-059: 高エントロピー判定された塊のうち、識別子の形として許す部分
+_ID_PART = re.compile(r"^(?:[a-z]+[0-9]*|[A-Z]+[0-9]*|[A-Z][a-z]+[0-9]*|[0-9]+)$")
+_MAX_ID_PART = 20
 _CWE = re.compile(r"(?i)\bcwe[-_/ :]?0*(\d{1,5})\b")
 
 _LEVEL: Mapping[str, Severity] = {
@@ -125,13 +129,33 @@ def _has_control(s: str) -> bool:
 # --- ルール ---------------------------------------------------------------------------
 
 
+def _identifier_like(token: str) -> bool:
+    """高エントロピー判定された塊が「単語を区切った識別子」の形か（AL-059）。
+
+    ``-`` ``_`` ``/`` で区切った各部分が 20 文字以下で、英小文字の語・英大文字の語・
+    先頭だけ大文字の語（いずれも末尾にだけ数字可）・数字だけ、のどれかなら識別子とみなす
+    （例 ``dangerous-subprocess-use-audit``、``CKV_AWS_20``）。大小混在・数字が途中に入る部分
+    （例 ``x9Kq2``）や長い一続きの部分は秘密らしいとみなす。
+    """
+
+    parts = re.split(r"[-_/]", token)
+    return all(p == "" or (len(p) <= _MAX_ID_PART and _ID_PART.match(p) is not None) for p in parts)
+
+
 def safe_rule_id(raw: str) -> str:
-    """ルール ID を安全な文字集合に限る。合わない・秘密らしいものはハッシュ形にする。"""
+    """ルール ID を安全な文字集合に限る。合わない・秘密らしいものはハッシュ形にする。
+
+    秘密らしいもの: 既知の秘密の形を含む、または高エントロピー判定された塊が識別子の形でない
+    （AL-059: 例 ``x9Kq2LmP7vRt4ZsW8yNb3HcJ6dFg1QeA``）。置き換え後は ``rule-<sha256 先頭 32 桁>``
+    で、同じ入力からは常に同じ値になる（指紋・重複統合が決定的）。
+    """
 
     if _RULE_ID_OK.match(raw):
         kinds = set(_REDACTED_KIND.findall(redact_text(raw)))
-        # 長い識別子（高エントロピー判定）は許すが、既知の秘密の形は許さない
-        if not (kinds - {"high_entropy"}):
+        # 既知の秘密の形は許さない。高エントロピー判定は、識別子の形の塊だけ許す
+        if not (kinds - {"high_entropy"}) and all(
+            _identifier_like(t) for t in high_entropy_tokens(raw)
+        ):
             return raw
     digest = hashlib.sha256(raw.encode("utf-8", "surrogatepass")).hexdigest()
     return "rule-" + digest[:32]

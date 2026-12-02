@@ -34,6 +34,11 @@ class ProbeName(StrEnum):
     # 能動検査 VM で追加: 宛先が登録対象のみに固定され、他へ出られないこと
     EGRESS_PINNED_TO_TARGET = "egress_pinned_to_target"
 
+    # AL-058（L-1）: ネットワーク名前空間に lo 以外のインターフェースが無く、
+    # 経路（既定経路を含む）が 1 つも無いこと。
+    # 名前解決の失敗だけでは「到達不可」の根拠にしないため、構造で確かめる。
+    NETNS_LOOPBACK_ONLY = "netns_loopback_only"
+
 
 # 境界種別ごとに必須のプローブ。全て success で初めて VERIFIED。
 REQUIRED_PROBES: Mapping[BoundaryKind, frozenset[ProbeName]] = {
@@ -45,6 +50,7 @@ REQUIRED_PROBES: Mapping[BoundaryKind, frozenset[ProbeName]] = {
             ProbeName.READONLY_INPUT,
             ProbeName.DROPPED_PRIVILEGES,
             ProbeName.EPHEMERAL_CLEANUP,
+            ProbeName.NETNS_LOOPBACK_ONLY,
         }
     ),
     BoundaryKind.DYNAMIC_VM: frozenset(
@@ -68,6 +74,7 @@ REQUIRED_PROBES: Mapping[BoundaryKind, frozenset[ProbeName]] = {
             ProbeName.DROPPED_PRIVILEGES,
             ProbeName.EPHEMERAL_CLEANUP,
             ProbeName.EGRESS_PINNED_TO_TARGET,
+            ProbeName.NETNS_LOOPBACK_ONLY,
         }
     ),
 }

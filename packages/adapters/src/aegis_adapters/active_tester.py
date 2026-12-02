@@ -226,6 +226,73 @@ class LocalCanary(http.server.ThreadingHTTPServer):
         self.server_close()
 
 
+@dataclass(frozen=True)
+class ProbeSend:
+    """1 回の送信の記録（AL-056）。reached は対象から HTTP 応答を受け取れたか。
+
+    応答の状態コードは問わない（404・500 でも対象には届いている）。接続拒否・タイムアウト・
+    接続の切断など、応答を受け取れなかった送信は reached=False。「所見なし」と区別するために使う。
+    """
+
+    spec: ProbeSpec
+    reached: bool
+
+
+@dataclass(frozen=True)
+class ActiveRunResult:
+    """固定検査器の 1 回の実行結果。確認済み所見と、実際に送ったプローブごとの到達の有無。
+
+    sends に無い spec は送っていない（未対応クラス、おとりの無い ssrf）。到達できなかった送信が
+    あれば、その側の「所見なし」は検査できなかったことを意味する（検査不能を合格にしない）。
+    """
+
+    findings: tuple[ActiveFinding, ...]
+    sends: tuple[ProbeSend, ...]
+
+    @property
+    def replayed(self) -> tuple[ProbeSpec, ...]:
+        """実際に送った（再生した）プローブ。到達できたかは問わない。"""
+
+        return tuple(s.spec for s in self.sends)
+
+    @property
+    def reached_count(self) -> int:
+        return sum(1 for s in self.sends if s.reached)
+
+
+def run_active_probes(
+    base_url: str, specs: Sequence[ProbeSpec], *, canary: Canary | None = None
+) -> ActiveRunResult:
+    """各 spec に固定ペイロードを送り、確認済み所見と送信ごとの到達の有無を返す（AL-056）。
+
+    ssrf の spec は canary が与えられたときだけ送る（おとりへの被弾で判定）。canary が無ければ
+    ssrf は確証できないため送らない（sends にも載せない。確認できないものを指摘にしない）。
+    接続できない・応答が無い送信は reached=False として記録し、所見なしとは区別する。
+    """
+
+    out: list[ActiveFinding] = []
+    sends: list[ProbeSend] = []
+    for spec in specs:
+        if spec.cls not in ACTIVE_CLASSES:
+            continue
+        marker = "AEGIS" + uuid.uuid4().hex[:12]
+        if spec.cls == "ssrf":
+            if canary is None:
+                continue
+            reached, ev = _probe_ssrf(base_url, spec, marker, canary)
+        else:
+            try:
+                resp = _fetch(base_url, spec.path, spec.param, _payload(spec.cls, marker))
+            except (urllib.error.URLError, TimeoutError, OSError):
+                sends.append(ProbeSend(spec, reached=False))
+                continue
+            reached, ev = True, _hit(spec.cls, marker, resp)
+        sends.append(ProbeSend(spec, reached=reached))
+        if ev is not None:
+            out.append(ActiveFinding(spec.path, spec.param, spec.cls, ev))
+    return ActiveRunResult(findings=tuple(out), sends=tuple(sends))
+
+
 def run_active_tester(
     base_url: str, specs: Sequence[ProbeSpec], *, canary: Canary | None = None
 ) -> list[ActiveFinding]:
@@ -233,33 +300,23 @@ def run_active_tester(
 
     ssrf の spec は canary が与えられたときだけ検査する（おとりへの被弾で判定）。canary が無ければ
     ssrf は確証できないため飛ばす（確認できないものを指摘にしない）。
+
+    到達の有無は返さない（連続検査の所見集め用）。「直ったか」の判定には到達の有無が要るため、
+    修正の再検証は run_active_probes を使う（AL-056）。
     """
 
-    out: list[ActiveFinding] = []
-    for spec in specs:
-        if spec.cls not in ACTIVE_CLASSES:
-            continue
-        marker = "AEGIS" + uuid.uuid4().hex[:12]
-        if spec.cls == "ssrf":
-            ev = _probe_ssrf(base_url, spec, marker, canary)
-        else:
-            try:
-                resp = _fetch(base_url, spec.path, spec.param, _payload(spec.cls, marker))
-            except (urllib.error.URLError, TimeoutError, OSError):
-                continue
-            ev = _hit(spec.cls, marker, resp)
-        if ev is not None:
-            out.append(ActiveFinding(spec.path, spec.param, spec.cls, ev))
-    return out
+    return list(run_active_probes(base_url, specs, canary=canary).findings)
 
 
-def _probe_ssrf(base_url: str, spec: ProbeSpec, marker: str, canary: Canary | None) -> str | None:
-    if canary is None:
-        return None
+def _probe_ssrf(
+    base_url: str, spec: ProbeSpec, marker: str, canary: Canary
+) -> tuple[bool, str | None]:
+    """(対象に到達したか, evidence)。到達できなければおとりの被弾も判定材料にしない。"""
+
     try:
         _fetch(base_url, spec.path, spec.param, canary.url_for(marker))
     except (urllib.error.URLError, TimeoutError, OSError):
-        return None
+        return False, None
     if canary.saw(marker):
-        return "server fetched an attacker-controlled URL (SSRF canary was hit)"
-    return None
+        return True, "server fetched an attacker-controlled URL (SSRF canary was hit)"
+    return True, None

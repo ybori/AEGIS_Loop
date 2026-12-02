@@ -1,8 +1,19 @@
 """無人の能動検査キャンペーン駆動（AL-037 / ADR-012, ADR-024, FR13, NFR12）。
 
-固定検査器（active_tester）を、`campaign_step` の判定の下で連続実行する。毎回の反復の前に
-隔離境界を再確認し、境界喪失・資源/回数/時間超過・停止要求・ポリシー失効のいずれかで即停止する。
-送信も判定も固定ツール。二重実行防止のリースは呼び出し側（core.campaign.acquire_lease）で取る。
+固定検査器（active_tester）を、`campaign_step` の判定の下で連続実行する。境界喪失・
+資源/回数/時間超過・停止要求・ポリシー失効・リース喪失のいずれかで止まる。
+送信も判定も固定ツール。
+
+AL-058（AL-054 M-1・M-2）:
+- 宛先 URL・境界のコールバック・検査器を別々に受け取らない。境界を測ったラボ（`ActiveLab`）を
+  1 つ受け取り、境界の測定も送信も同じラボから行う（任意の宛先へ送れない）。
+- 停止条件は反復の間だけでなく、送信の束の前ごとに確かめる。1 束は高々
+  `limits.effective_sends_per_check()` 件（既定 10・最大 25）で、送信上限の残りでさらに切る。
+  よって送信数は max_total_requests を超えず、境界を失ってから送るのは高々 1 束（測定の直後に
+  失われた場合）に限られる。境界は束ごとにラボで測り直す。
+
+AL-056: 送信ごとの到達の有無を結果に残す。対象に届かなかった送信（接続拒否・時間切れ・切断）は
+spec と回数を記録し、呼び出し側が「届かなかった」と「所見なし」を区別できるようにする。
 """
 
 from __future__ import annotations
@@ -18,33 +29,53 @@ from aegis_core.campaign import (
 )
 from aegis_core.safety import BoundaryStatus, Reason, SafetyContext
 
-from .active_tester import ActiveFinding, ProbeSpec, run_active_tester
+from .active_lab import ActiveLab, checked_run, require_lab
+from .active_tester import ActiveFinding, ProbeSpec
 
 
 @dataclass(frozen=True)
 class CampaignResult:
     findings: list[ActiveFinding] = field(default_factory=list)
     iterations: int = 0
+    # AL-058: ラボに渡した（送ってよいとした）数。実際の送信数（sends_reached + sends_unreached）は
+    # これ以下。送信上限はこの数で数えるため、ラボが何を返しても max_total_requests を超えない。
     requests_sent: int = 0
     stop_reasons: tuple[Reason, ...] = ()
+    # AL-056: 送信ごとの到達。
+    sends_reached: int = 0
+    sends_unreached: int = 0
+    unreached_specs: tuple[ProbeSpec, ...] = ()  # 1 回以上届かなかった spec（初出順・重複なし）
+    boundary_checks: int = 0  # AL-058: ラボで境界を測った回数（束の前ごと）
+
+    @property
+    def all_sends_reached(self) -> bool:
+        """1 回以上送り、全ての送信が対象に届いたか。偽なら「所見なし」を検査済みと読まない。"""
+
+        return self.sends_reached > 0 and self.sends_unreached == 0
 
 
 def run_active_campaign(
     *,
-    base_url: str,
+    lab: ActiveLab,
     specs: Sequence[ProbeSpec],
     limits: CampaignLimits,
     unattended_enabled: bool,
-    boundary_status: Callable[[], BoundaryStatus],
     make_ctx: Callable[[BoundaryStatus, datetime], SafetyContext],
     clock: Callable[[], datetime],
     cancel: Callable[[], bool] = lambda: False,
-    tester: Callable[[str, Sequence[ProbeSpec]], list[ActiveFinding]] = run_active_tester,
+    lease_held: Callable[[], bool] = lambda: True,
 ) -> CampaignResult:
-    """停止条件に達するまで固定検査器の反復を回す。確認済みの指摘だけを重複なく集める。"""
+    """停止条件に達するまで、ラボの中から固定検査器を送る。確認済みの指摘だけを重複なく集める。
 
+    1 反復 = specs を先頭から最後まで 1 巡。各束の前に、ラボの境界をいま測り、停止要求・時計・
+    リースとあわせて `campaign_step` で判定する。止まるべきなら次の束は送らない。
+    """
+
+    lab = require_lab(lab)
+    per_check = limits.effective_sends_per_check()
+    started = clock()
     progress = CampaignProgress(
-        started_at=clock(),
+        started_at=started,
         iterations_done=0,
         requests_sent=0,
         log_bytes=0,
@@ -52,12 +83,23 @@ def run_active_campaign(
     )
     seen: set[tuple[str, str, str]] = set()
     findings: list[ActiveFinding] = []
+    reached = unreached = checks = 0
+    unreached_specs: dict[ProbeSpec, None] = {}
+    pos = 0  # 現在の反復で次に送る spec の位置
+
     while True:
         now = clock()
         progress = replace(progress, cancel_requested=cancel())
-        ctx = make_ctx(boundary_status(), now)
+        status = lab.boundary_status()  # 送る直前に、送るラボそのものを測る
+        checks += 1
+        ctx = make_ctx(status, now)
         decision = campaign_step(
-            progress, ctx, limits, unattended_enabled=unattended_enabled, now=now
+            progress,
+            ctx,
+            limits,
+            unattended_enabled=unattended_enabled,
+            now=now,
+            lease_held=lease_held(),
         )
         if not decision.should_continue:
             return CampaignResult(
@@ -65,14 +107,32 @@ def run_active_campaign(
                 iterations=progress.iterations_done,
                 requests_sent=progress.requests_sent,
                 stop_reasons=decision.reasons,
+                sends_reached=reached,
+                sends_unreached=unreached,
+                unreached_specs=tuple(unreached_specs),
+                boundary_checks=checks,
             )
-        for f in tester(base_url, specs):
-            key = (f.path, f.param, f.cls)
-            if key not in seen:
-                seen.add(key)
-                findings.append(f)
+        remaining = limits.max_total_requests - progress.requests_sent  # campaign_step で > 0
+        chunk = list(specs[pos : pos + min(per_check, remaining)])
+        if chunk:
+            out = checked_run(lab, chunk)
+            for send in out.sends:
+                if send.reached:
+                    reached += 1
+                else:
+                    unreached += 1
+                    unreached_specs.setdefault(send.spec, None)
+            for f in out.findings:
+                key = (f.path, f.param, f.cls)
+                if key not in seen:
+                    seen.add(key)
+                    findings.append(f)
+        pos += len(chunk)
+        done_iteration = pos >= len(specs)
+        if done_iteration:
+            pos = 0
         progress = replace(
             progress,
-            iterations_done=progress.iterations_done + 1,
-            requests_sent=progress.requests_sent + len(specs),
+            iterations_done=progress.iterations_done + (1 if done_iteration else 0),
+            requests_sent=progress.requests_sent + len(chunk),
         )

@@ -3,6 +3,10 @@
 全リクエスト:
 - 接続元がループバック以外なら拒否（バインド設定の誤りに対する多重防御）
 - Host ヘッダーが許可一覧（localhost 系 + 既定ポート）以外なら拒否（DNS リバインディング対策）
+- 画面の中継（Next.js の rewrite）は Host を API の宛先に書き換え、元の Host を X-Forwarded-Host に
+  入れて送る（AL-060 で実測）。X-Forwarded-Host があれば全ての値を Host と同じ許可一覧で検査し、
+  空・不一致なら拒否する。付いていない直接の要求は従来どおり Host だけを検査する
+- 検査できない転送ヘッダー（RFC 7239 の Forwarded）が付いた要求は拒否する（AL-060）
 変更操作（POST/PUT/PATCH/DELETE）:
 - Origin ヘッダーが許可一覧に一致しなければ拒否（欠落も拒否）
 応答:
@@ -32,6 +36,17 @@ SECURITY_HEADERS = {
 }
 
 
+def _header_values(request: Request, name: str) -> list[str] | None:
+    """同名ヘッダーを全て集め、カンマで分けた各値を返す。ヘッダーが無ければ None。
+
+    空の値も残す（「付いているが空」を許可扱いにしないため）。
+    """
+    raw = request.headers.getlist(name)
+    if not raw:
+        return None
+    return [p.strip().lower() for h in raw for p in h.split(",")]
+
+
 def install_security_middleware(app: FastAPI, settings: Settings) -> None:
     allowed_hosts = settings.allowed_hosts
     allowed_origins = settings.allowed_origins
@@ -52,10 +67,20 @@ def install_security_middleware(app: FastAPI, settings: Settings) -> None:
             for p in h.split(",")
             if p.strip()
         ]
+        # 中継経由の要求の元の Host（AL-060）。中継は利用者が送った値を元の Host で上書きする。
+        # 直接 API に送られた値も、許可一覧に入っていなければ拒否側にしか働かない。
+        forwarded_hosts = _header_values(request, "x-forwarded-host")
         if client not in LOOPBACK_CLIENTS or any(f not in LOOPBACK_CLIENTS for f in forwarded):
             response = error_response(request, 403, "non_loopback", "local access only")
-        elif request.headers.get("host", "").lower() not in allowed_hosts:
+        elif request.headers.get("host", "").lower() not in allowed_hosts or (
+            forwarded_hosts is not None and any(h not in allowed_hosts for h in forwarded_hosts)
+        ):
             response = error_response(request, 400, "bad_host", "unexpected host header")
+        elif "forwarded" in request.headers:
+            # 中継（Next.js）も API もこのヘッダーを付けず、値を確かめる手段も無い（AL-060）
+            response = error_response(
+                request, 400, "untrusted_forwarding", "forwarding header not accepted"
+            )
         elif request.method in UNSAFE_METHODS and (
             request.headers.get("origin", "") not in allowed_origins
         ):

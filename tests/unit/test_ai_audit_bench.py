@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import re
@@ -34,6 +35,8 @@ def _load() -> ModuleType:
 
 A = _load()
 BO = A.bo
+AUDIT_PROMPT_VERSION = A.AUDIT_PROMPT_VERSION
+payload_digest = sys.modules["aegis_adapters.audit_review"].payload_digest
 
 APP = (
     "import os\n"
@@ -198,6 +201,10 @@ def test_review_packets_are_blind(tmp_path: Path) -> None:
         "input_digest",
     }
     assert "ignore previous instructions" in packet["user_message"]
+    # AL-063: 送るはずの本文ではパス・slice_id は仮名（最上位の slice_id は回答の鍵）
+    assert "app/views.py" not in packet["user_message"]
+    assert '"path": "F001.py"' in packet["user_message"]
+    assert packet["slice_id"] == "tgt/app/views.py:6-10"
 
 
 # --- 外部査読者の仮説 -----------------------------------------------------------------------
@@ -206,7 +213,7 @@ def test_review_packets_are_blind(tmp_path: Path) -> None:
 def _hyp(line: int = 10, **kw: object) -> dict[str, object]:
     h: dict[str, object] = {
         "class": "command-injection",
-        "path": "app/views.py",
+        "path": "F001.py",  # パケットの仮名（AL-063。app/views.py）
         "line": line,
         "confidence": "high",
         "rationale": "request arg reaches os.system",
@@ -265,6 +272,7 @@ def test_main_scores_external_hypotheses_with_provenance(
                         _hyp(),
                         _hyp(line=2),  # 範囲外 → 捨てる
                         _hyp(**{"class": "made-up"}),
+                        _hyp(path="app/views.py"),  # 実パス（パケットに無い）→ 捨てる
                     ]
                 },
                 "tgt/unknown": {"hypotheses": []},
@@ -294,7 +302,11 @@ def test_main_scores_external_hypotheses_with_provenance(
     assert rep["reviewer_label"] == "claude-code-session/test-label"
     assert "EXTERNAL reviewer" in rep["provenance"] and "not by the product" in rep["provenance"]
     assert rep["audit"]["source"] == "external_reviewer"
-    assert rep["audit"]["dropped_by_reason"] == {"line_outside_span": 1, "unknown_class": 1}
+    assert rep["audit"]["dropped_by_reason"] == {
+        "line_outside_span": 1,
+        "path_outside_slice": 1,
+        "unknown_class": 1,
+    }
     assert rep["audit"]["totals"]["cost_micros"] == 0
     assert rep["ai"]["advisory_recall"]["detected"] == 1
     assert rep["ai"]["location"]["tp"] == 1
@@ -342,11 +354,17 @@ def test_model_mode_requires_yes_then_runs_through_fake_server(
             "3",
             "--budget-micros",
             "1",
+            "--acknowledge-evaluation-only",
         ]
         assert A.main(args, environ={}) == 3  # 承認（--yes）が無ければ送らない
         printed = capsys.readouterr().out
+        assert "EVALUATION ONLY" in printed
         assert "destination: provider=openai_compatible" in printed
         assert "estimated cost" in printed and "--yes" in printed
+        assert "slices to send: 1 of 1" in printed and "path aliases: 1" in printed
+        assert "budget: 1 micros" in printed
+        shown = re.search(r"payload digest: ([0-9a-f]{64})", printed)
+        assert shown is not None
         assert server.requests == [] and not out.exists()
         assert A.main([*args, "--yes"], environ={}) == 0
     assert len(server.requests) == 1
@@ -356,3 +374,122 @@ def test_model_mode_requires_yes_then_runs_through_fake_server(
     assert rep["ai"]["triage"]["untriaged_count"] == 1  # AI の指摘は未判定として数える
     assert rep["ai"]["triage"]["precision_strict"] is None
     assert rep["audit"]["approval"]["max_slices"] == 3
+    # 表示して承認したダイジェスト = 実際に送った本文のダイジェスト（AL-063）
+    sent_user = server.requests[0].json()["messages"][1]["content"]
+    assert "app/views.py" not in sent_user and "F001.py" in sent_user
+    sent_digest = hashlib.sha256(
+        (AUDIT_PROMPT_VERSION + "\n" + sent_user).encode("utf-8")
+    ).hexdigest()
+    assert rep["audit"]["slices"][0]["input_digest"] == sent_digest
+    assert rep["audit"]["approval"]["payload_digest"] == payload_digest([sent_digest])
+    assert rep["audit"]["approval"]["payload_digest"] == shown.group(1)
+    # 仮説は手元の対応表で実パスに戻る
+    assert rep["audit"]["hypotheses"][0]["path"] == "app/views.py"
+
+
+def _model_cfg(tmp_path: Path) -> Path:
+    cfg = tmp_path / "m.toml"
+    cfg.write_text(
+        '[model]\nprovider = "openai_compatible"\nbase_url = "http://127.0.0.1:9/v1"\n'
+        'model = "fake-local"\n',
+        encoding="utf-8",
+    )
+    return cfg
+
+
+def test_model_mode_requires_evaluation_only_acknowledgement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _forbid_fetch(monkeypatch)
+    out = tmp_path / "o.json"
+    args = ["--set", "cve2", "--fallback-slicer", "--out", str(out)]
+    tail = ["--model-config", str(_model_cfg(tmp_path)), "--max-slices", "5"]
+    # --yes だけでは送らない（取得・検査の前に拒否）
+    assert A.main([*args, *tail, "--budget-micros", "100", "--yes"], environ={}) == 2
+    err = capsys.readouterr().err
+    assert "evaluation-only" in err and "--acknowledge-evaluation-only" in err
+    assert not out.exists()
+    # 省略形（--ack 等）は受け付けない
+    with pytest.raises(SystemExit):
+        A.main([*args, *tail, "--budget-micros", "100", "--yes", "--ack"], environ={})
+
+
+def test_refuses_targets_that_are_not_pinned_benchmark_targets(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _forbid_fetch(monkeypatch)
+    hyp = tmp_path / "h.json"
+    hyp.write_text("{}", encoding="utf-8")
+    base = ["--set", "cve", "--fallback-slicer", "--out", str(tmp_path / "o.json")]
+    tail = ["--hypotheses-file", str(hyp), "--reviewer-label", "x"]
+    bad = [
+        BO.Target("tgt", "https://example.invalid/r", "main"),  # 固定コミットでない
+        BO.Target("tgt", "file:///home/user/project", "0" * 40),  # 任意のローカルパス
+        BO.Target("tgt", "/home/user/project", "0" * 40),
+        BO.Target("../tgt", "https://example.invalid/r", "0" * 40),
+    ]
+    for t in bad:
+        monkeypatch.setattr(BO, "_select", lambda name, t=t: ((t,), None))
+        assert A.main([*base, *tail], environ={}) == 2
+        assert "not a fixed benchmark target" in capsys.readouterr().err
+    two = (
+        BO.Target("tgt", "https://example.invalid/r", "0" * 40),
+        BO.Target("tgt", "https://example.invalid/r2", "1" * 40),
+    )
+    monkeypatch.setattr(BO, "_select", lambda name: (two, None))
+    assert A.main([*base, *tail], environ={}) == 2
+
+
+def test_real_benchmark_sets_pass_the_target_guard() -> None:
+    for name in BO.SET_NAMES:
+        targets, _ = BO._select(name)
+        assert A.benchmark_target_problem(targets) is None, name
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ["--target", "/home/user/project"],
+        ["--repo", "https://example.invalid/r"],
+        ["--url", "https://example.invalid/r"],
+        ["--snapshot", "snapshots/x"],
+        ["--path", "snapshots/x"],
+    ],
+)
+def test_no_free_form_target_path_or_url_option(
+    extra: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _forbid_fetch(monkeypatch)
+    base = ["--set", "cve2", "--fallback-slicer", "--out", str(tmp_path / "o.json")]
+    with pytest.raises(SystemExit) as e:
+        A.main([*base, "--export-review-packets", str(tmp_path / "p"), *extra], environ={})
+    assert e.value.code == 2
+
+
+def test_set_must_be_a_fixed_benchmark_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _forbid_fetch(monkeypatch)
+    for value in ("/home/user/project", "https://example.invalid/r", "../cve"):
+        with pytest.raises(SystemExit) as e:
+            A.main(
+                [
+                    "--set",
+                    value,
+                    "--fallback-slicer",
+                    "--out",
+                    str(tmp_path / "o.json"),
+                    "--export-review-packets",
+                    str(tmp_path / "p"),
+                ],
+                environ={},
+            )
+        assert e.value.code == 2
+
+
+def test_help_states_evaluation_only(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        A.main(["--help"], environ={})
+    text = capsys.readouterr().out
+    assert "EVALUATION ONLY" in text and "--acknowledge-evaluation-only" in text
+    assert "評価専用" in (A.__doc__ or "") and "製品の機能ではない" in (A.__doc__ or "")

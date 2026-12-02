@@ -33,6 +33,7 @@ from aegis_adapters.audit_review import (
     estimate_run,
     load_slices_json,
     parse_hypotheses,
+    plan_audit,
     review_packet,
     slice_from_mapping,
 )
@@ -92,7 +93,8 @@ def _slice(sid: str = "t/app/views.py:3-9", end: int = 9) -> Slice:
 def _hyp(**kw: object) -> dict[str, object]:
     base: dict[str, object] = {
         "class": "command-injection",
-        "path": "app/views.py",
+        # AL-063: モデルには仮名だけを送るので、仮説は仮名で返る（app/views.py → F001.py）
+        "path": "F001.py",
         "line": 9,
         "confidence": "high",
         "rationale": "request argument flows to os.system",
@@ -215,6 +217,7 @@ def test_output_validation_drops_and_counts_invalid_items() -> None:
         _hyp(rationale=f"uses key {secret}", repro_test=f"import unittest\nK = '{secret}'\n"),
         _hyp(path="app/other.py"),  # 切り出しに無いパス
         _hyp(path="../app/views.py"),
+        _hyp(path="app/views.py"),  # 実パス（送っていない。AL-063 で仮名だけを受け付ける）
         _hyp(line=2),  # 範囲外の行
         _hyp(line=True),
         _hyp(**{"class": "zero-day"}),  # 未知のクラス
@@ -232,7 +235,7 @@ def test_output_validation_drops_and_counts_invalid_items() -> None:
     h = res.hypotheses[0]
     assert secret not in h.rationale and h.repro_test is not None and secret not in h.repro_test
     assert dict(res.dropped) == {
-        "path_outside_slice": 2,
+        "path_outside_slice": 3,
         "line_outside_span": 1,
         "bad_line": 1,
         "unknown_class": 1,
@@ -333,8 +336,18 @@ class _StubModel:
         return self.text, ModelUsage("openai_compatible", "stub", 100, 50, self.cost)
 
 
-def _approval(model: _StubModel, max_slices: int = 10, budget: int = 1000) -> AuditApproval:
-    return AuditApproval(model.destination, max_slices, budget, 0)
+def _approval(
+    model: _StubModel, snap: Path, slices: list[Slice], max_slices: int = 10, budget: int = 1000
+) -> AuditApproval:
+    """送る本文（仮名化・マスク後）のダイジェストまで含む承認（AL-063）。"""
+
+    plan = plan_audit(model, snap, slices, max_slices)
+    return AuditApproval.for_plan(
+        model.destination, plan, max_slices=max_slices, budget_micros=budget
+    )
+
+
+_SOME_DIGEST = ("0" * 64,)
 
 
 def test_repro_test_is_never_executed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -360,7 +373,8 @@ def test_repro_test_is_never_executed(tmp_path: Path, monkeypatch: pytest.Monkey
     monkeypatch.setattr(os, "system", recorder("system"))
     monkeypatch.setattr(builtins, "exec", recorder("exec"))
     monkeypatch.setattr(builtins, "eval", recorder("eval"))
-    report = AuditRun(model, _approval(model), "stub").run(_snapshot(tmp_path), [_slice()])
+    snap = _snapshot(tmp_path)
+    report = AuditRun(model, _approval(model, snap, [_slice()]), "stub").run(snap, [_slice()])
     d = report.as_dict()
     json.dumps(d)
     monkeypatch.undo()
@@ -383,7 +397,7 @@ def test_budget_stops_the_run_and_usage_is_recorded(tmp_path: Path) -> None:
     snap = _snapshot(tmp_path)
     slices = [_slice(sid=f"t/s{i}") for i in range(5)]
     model = _StubModel(_out(_hyp()), cost=10)
-    report = AuditRun(model, _approval(model, budget=25), "stub").run(snap, slices)
+    report = AuditRun(model, _approval(model, snap, slices, budget=25), "stub").run(snap, slices)
     assert len(model.calls) == 2
     assert [o.status for o in report.outcomes] == ["reviewed"] * 2 + ["skipped_budget"] * 3
     assert report.stopped_reason == "budget_exhausted"
@@ -396,15 +410,15 @@ def test_budget_stops_the_run_and_usage_is_recorded(tmp_path: Path) -> None:
 def test_max_slices_limits_calls(tmp_path: Path) -> None:
     model = _StubModel(_out())
     slices = [_slice(sid=f"t/s{i}") for i in range(4)]
-    report = AuditRun(model, _approval(model, max_slices=1), "stub").run(
-        _snapshot(tmp_path), slices
-    )
+    snap = _snapshot(tmp_path)
+    report = AuditRun(model, _approval(model, snap, slices, max_slices=1), "stub").run(snap, slices)
     assert len(model.calls) == 1 and report.stopped_reason == "max_slices_reached"
 
 
 def test_failed_call_after_send_is_charged_with_estimate(tmp_path: Path) -> None:
     model = _StubModel("not json", cost=7)
-    report = AuditRun(model, _approval(model), "stub").run(_snapshot(tmp_path), [_slice()])
+    snap = _snapshot(tmp_path)
+    report = AuditRun(model, _approval(model, snap, [_slice()]), "stub").run(snap, [_slice()])
     assert report.outcomes[0].status == "failed"
     assert report.outcomes[0].code == "output_not_json_object"
     assert report.totals()["cost_micros"] == 7
@@ -414,16 +428,23 @@ def test_run_requires_matching_approval_and_real_model() -> None:
     model = _StubModel(_out())
     other = ModelDestination("anthropic", "api.example.com", "m", "external")
     with pytest.raises(AuditRefused, match="destination_not_approved"):
-        AuditRun(model, AuditApproval(other, 1, 100, 0), "stub")
+        AuditRun(model, AuditApproval(other, 1, 100, 0, AUDIT_PROMPT_VERSION, _SOME_DIGEST), "stub")
+    dest = model.destination
     with pytest.raises(AuditRefused, match="budget_unknown"):
-        AuditRun(model, _approval(model, budget=0), "stub")
+        AuditRun(model, AuditApproval(dest, 1, 0, 0, AUDIT_PROMPT_VERSION, _SOME_DIGEST), "stub")
     with pytest.raises(AuditRefused, match="max_slices_invalid"):
-        AuditRun(model, _approval(model, max_slices=0), "stub")
+        AuditRun(model, AuditApproval(dest, 0, 100, 0, AUDIT_PROMPT_VERSION, _SOME_DIGEST), "stub")
     with pytest.raises(AuditRefused, match="prompt_version_not_approved"):
-        AuditRun(model, AuditApproval(model.destination, 1, 100, 0, "old"), "stub")
+        AuditRun(model, AuditApproval(dest, 1, 100, 0, "old", _SOME_DIGEST), "stub")
+    with pytest.raises(AuditRefused, match="payload_not_approved"):  # AL-063
+        AuditRun(model, AuditApproval(dest, 1, 100, 0), "stub")
     mock = _StubModel(_out(), dest=ModelDestination("mock", "", "mock-model", "none"))
     with pytest.raises(AuditRefused, match="real_model_required"):
-        AuditRun(mock, _approval(mock), "stub")
+        AuditRun(
+            mock,
+            AuditApproval(mock.destination, 1, 100, 0, AUDIT_PROMPT_VERSION, _SOME_DIGEST),
+            "stub",
+        )
     with pytest.raises(ModelConfigError):
         build_review_model(ModelConfig())
 
@@ -447,7 +468,10 @@ def test_fake_server_end_to_end(kind: str, tmp_path: Path) -> None:
             output_micros_per_1k=2000,
         )
         model = build_review_model(config, {"AEGIS_TEST_MODEL_KEY": key})
-        approval = AuditApproval(model.destination, 5, 10_000_000, 0)
+        plan = plan_audit(model, snap, [_slice(end=10)], 5)
+        approval = AuditApproval.for_plan(
+            model.destination, plan, max_slices=5, budget_micros=10_000_000
+        )
         report = AuditRun(model, approval, model.model_name).run(snap, [_slice(end=10)])
     assert len(server.requests) == 1
     req = server.requests[0]

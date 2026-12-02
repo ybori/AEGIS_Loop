@@ -15,7 +15,7 @@ from collections.abc import Mapping
 
 from aegis_core.safety import BoundaryKind, BoundaryStatus
 
-from .boundary_check import DockerRunner, check_static_container_boundary
+from .boundary_check import DockerRunner, check_static_container_boundary, docker_host_ips
 from .settings import Settings
 
 log = logging.getLogger("aegis.boundaries")
@@ -27,7 +27,7 @@ def measure_static_boundary(settings: Settings) -> BoundaryStatus:
     if not settings.accept_container_test_boundary:
         return BoundaryStatus.UNVERIFIED
     try:
-        report = check_static_container_boundary(DockerRunner())
+        report = check_static_container_boundary(DockerRunner(), host_ips=docker_host_ips())
     except Exception as exc:
         log.warning("static boundary check failed to run: %s", type(exc).__name__)
         return BoundaryStatus.UNVERIFIED

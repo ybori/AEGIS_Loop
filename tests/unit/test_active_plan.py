@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import pytest
+
 from aegis_adapters.active_plan import MAX_SPECS, enumerate_specs, plan_to_specs
+
+pytestmark = pytest.mark.safety
 
 
 def test_valid_candidates_become_specs() -> None:

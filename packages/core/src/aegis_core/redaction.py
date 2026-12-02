@@ -57,21 +57,21 @@ def _shannon(s: str) -> float:
     return -sum((c / n) * math.log2(c / n) for c in counts.values())
 
 
-def _maybe_redact_blob(m: re.Match[str]) -> str:
-    """高エントロピーの塊をマスクする。ただし git SHA / sha256 ダイジェスト等の
+def _is_masked_blob(token: str) -> bool:
+    """高エントロピーの塊として伏せるか。ただし git SHA / sha256 ダイジェスト等の
     16 進識別子（長さ 40/64）は機能上必要なので残す。"""
 
-    token = m.group(0)
     if _HEX_ID.match(token):
-        return token
-    if _shannon(token) >= _ENTROPY_THRESHOLD:
-        return PLACEHOLDER.format("high_entropy")
-    return token
+        return False
+    return _shannon(token) >= _ENTROPY_THRESHOLD
 
 
-def redact_text(value: str) -> str:
-    """文字列中の秘密らしき部分をプレースホルダに置換する。"""
+def _maybe_redact_blob(m: re.Match[str]) -> str:
+    token = m.group(0)
+    return PLACEHOLDER.format("high_entropy") if _is_masked_blob(token) else token
 
+
+def _redact_known(value: str) -> str:
     if len(value) > _MAX_STR:
         value = value[:_MAX_STR] + "…[truncated]"
     for kind, pat in _PATTERNS:
@@ -79,10 +79,28 @@ def redact_text(value: str) -> str:
             value = pat.sub(lambda m: f"{m.group(1)}[REDACTED:credentials]@", value)
         else:
             value = pat.sub(PLACEHOLDER.format(kind), value)
+    return value
+
+
+def redact_text(value: str) -> str:
+    """文字列中の秘密らしき部分をプレースホルダに置換する。"""
+
+    value = _redact_known(value)
     # 残った高エントロピーの塊（未知のトークン等）を伏せる。
     # git SHA / sha256 ダイジェスト等の 16 進識別子は _maybe_redact_blob が残す。
     value = _HI_ENTROPY.sub(_maybe_redact_blob, value)
     return value
+
+
+def high_entropy_tokens(value: str) -> tuple[str, ...]:
+    """redact_text が ``[REDACTED:high_entropy]`` に置き換える塊（元の文字列）を返す。
+
+    判定は redact_text と同じ（既知パターンの置換後に高エントロピー判定）。伏せ方は変えない。
+    呼び出し側が「伏せられる塊がどんな形か」を調べるための読み取り専用の補助（AL-059）。
+    """
+
+    known = _redact_known(value)
+    return tuple(m.group(0) for m in _HI_ENTROPY.finditer(known) if _is_masked_blob(m.group(0)))
 
 
 def redact(value: object, _key: str | None = None, _depth: int = 0) -> object:
