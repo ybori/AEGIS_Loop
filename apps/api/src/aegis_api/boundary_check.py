@@ -248,6 +248,14 @@ def check_static_container_boundary(
     return evaluate_boundary(BoundaryKind.STATIC_CONTAINER, tuple(results))
 
 
+# AL-078: VM の境界報告の detail。VM の経路が無いことだけを書き、能動検査全体が「VM が無いから
+# 無効」と読めないようにする（能動検査の隔離は ADR-024 のコンテナラボ。API・CLI には未配線）。
+VM_BOUNDARY_UNAVAILABLE_DETAIL = (
+    "no VM isolation backend in this version; dynamic/active testing is not run via the VM "
+    "route (active-test isolation is the ADR-024 container lab)"
+)
+
+
 def check_dynamic_vm_boundary(runner: DockerRunner) -> BoundaryReport:
     """動的・能動検査 VM の境界検証。
 
@@ -262,7 +270,7 @@ def check_dynamic_vm_boundary(runner: DockerRunner) -> BoundaryReport:
         ProbeResult(
             ProbeName.EGRESS_PINNED_TO_TARGET,
             passed=False,
-            detail="no VM isolation backend configured; active testing disabled",
+            detail=VM_BOUNDARY_UNAVAILABLE_DETAIL,
         ),
     )
     return evaluate_boundary(BoundaryKind.DYNAMIC_VM, results)

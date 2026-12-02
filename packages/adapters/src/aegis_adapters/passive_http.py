@@ -32,6 +32,12 @@ from .base import validate_result
 PASSIVE_SCANNER = "zap-passive"
 PASSIVE_VERSION = "2.17.1"
 RULE_NAMESPACE = "zap"
+# AL-078: 境界が VERIFIED でないときの注記。境界の種別は VM に限らない（ADR-024 のコンテナラボも
+# ある）ことと、このアダプターは取り込むだけで ZAP を起動しないことを事実どおりに書く。
+NOT_VERIFIED_NOTE = (
+    "dynamic-test boundary (VM or ADR-024 container lab) not VERIFIED; passive HTTP results "
+    "not ingested (this adapter only ingests results and does not start ZAP)"
+)
 
 
 @dataclass(frozen=True)
@@ -65,7 +71,7 @@ class PassiveHttpAdapter:
                 status=ScannerRunStatus.NOT_RUN,
                 observations=(),
                 coverage="",
-                notes=("dynamic VM boundary not verified; passive HTTP scan disabled",),
+                notes=(NOT_VERIFIED_NOTE,),
             )
         if result is None:
             return ScannerResult(
