@@ -7,11 +7,14 @@
 - 文脈行・削除行がファイルと完全一致しなければ失敗（あいまい一致・オフセット探索をしない）。
 - 既存の通常ファイルのみ変更。シンボリックリンク（途中の要素を含む）・ルート外は拒否。
 - 全ファイルの検証が終わってから書き込む（途中失敗で半端な状態を残さない）。
+- 対象ファイルは改行を変換せずに読み書きし、ハンクの外のバイト列（CRLF を含む）を変えない。
+  単独の CR を含むファイルは当てずに拒否する（AL-084 / AL-082 F1）。
 """
 
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 from .patching import Hunk, canonical_patch_path, parse_patch, validate_patch
@@ -24,14 +27,48 @@ class ApplyError(Exception):
         self.message = message
 
 
+# 対象ファイルの単独の CR（`\r\n` でない `\r`）。Python（と構文木の行番号を使う Bandit）は改行、
+# Semgrep 等は行の中の文字として数えるため、行の対応（LineMap）を全ての検査器と
+# 一致させられない（AL-084）
+_LONE_CR = re.compile("\r(?!\n)")
+
+
+def split_file_lines(text: str) -> list[tuple[str, str]]:
+    """対象ファイルを (行の内容, 改行) に分ける（AL-084）。
+
+    改行は `\n`・`\r\n` で、最後の行だけは改行が空のこともある。
+
+    差分の行（patching の `_Lines`）と同じ定義で、単独の `\r` が無いファイルでは Python の
+    字句解析の行・`\n` の数と一致する。`\x0c`・U+2028 等は行の中の文字のまま（Python は改行と
+    しない。差分の行には書けないので、そうした行はハンクに含められず、元のバイト列のまま残る）。
+    """
+
+    if _LONE_CR.search(text):
+        raise ValueError("lone CR")
+    parts = text.split("\n")
+    out: list[tuple[str, str]] = []
+    for part in parts[:-1]:
+        out.append((part[:-1], "\r\n") if part.endswith("\r") else (part, "\n"))
+    if parts[-1]:
+        out.append((parts[-1], ""))
+    return out
+
+
 def _apply_file(text: str, hunks: list[Hunk], path: str) -> str:
-    ends_nl = text.endswith("\n")
-    lines = text.split("\n")
-    if ends_nl:
-        lines = lines[:-1]
-    out: list[str] = []
+    """ハンクを当てる。ハンクの外の行と文脈行は、元の内容と改行（CRLF を含む）をそのまま残す。"""
+
+    try:
+        lines = split_file_lines(text)
+    except ValueError as e:
+        raise ApplyError(
+            "lone_cr_in_file", f"{path}: file contains a CR that is not part of CRLF"
+        ) from e
+    # 足した行の改行: ファイルの改行がすべて CRLF なら CRLF、それ以外（LF・混在・改行なし）は LF
+    eol = "\r\n" if {t for _, t in lines if t} == {"\r\n"} else "\n"
+    # 最後の行に改行があるか。空のファイルには「改行の無い最後の行」が無い（AL-082 I3）
+    ends_nl = not lines or lines[-1][1] != ""
+    out: list[tuple[str, str]] = []
     cursor = 0  # lines の消費位置
-    final_nonl = not ends_nl
     for hk in hunks:
         start = hk.old_start - 1 if hk.old_len > 0 else hk.old_start
         if start < cursor or start > len(lines):
@@ -42,16 +79,19 @@ def _apply_file(text: str, hunks: list[Hunk], path: str) -> str:
         for ln in hk.lines:
             tag, body = ln[:1], ln[1:]
             if tag in (" ", "-"):
-                if pos >= len(lines) or lines[pos] != body:
+                if pos >= len(lines) or lines[pos][0] != body:
                     raise ApplyError(
                         "context_mismatch", f"{path}: line {pos + 1} does not match the patch"
                     )
+                if tag == " ":
+                    out.append(lines[pos])  # 文脈行は元の改行のまま
+                    produced += 1
                 pos += 1
-            elif tag != "+":
-                raise ApplyError("malformed_hunk", f"{path}: unexpected line in hunk")
-            if tag in (" ", "+"):
-                out.append(body)
+            elif tag == "+":
+                out.append((body, eol))
                 produced += 1
+            else:
+                raise ApplyError("malformed_hunk", f"{path}: unexpected line in hunk")
         # 古い側・新しい側の両方の行数を @@ の値と照合する（AL-079 / AL-076 M2）
         if pos - start != hk.old_len or produced != hk.new_len:
             raise ApplyError("hunk_length_mismatch", f"{path}: hunk length mismatch")
@@ -61,14 +101,12 @@ def _apply_file(text: str, hunks: list[Hunk], path: str) -> str:
             raise ApplyError("no_newline_mismatch", f"{path}: file ends with a newline")
         if pos == len(lines) and not hk.old_no_newline and not ends_nl:
             raise ApplyError("no_newline_mismatch", f"{path}: file does not end with a newline")
+        if hk.new_no_newline:
+            # 印の後に新しい側の行は続かない（解析器が拒否する）ので、最後に出した行が末尾の行
+            out[-1] = (out[-1][0], "")
         cursor = pos
-        if pos == len(lines):
-            final_nonl = hk.new_no_newline
     out.extend(lines[cursor:])
-    result = "\n".join(out)
-    if out and not final_nonl:
-        result += "\n"
-    return result
+    return "".join(c + t for c, t in out)
 
 
 def apply_patch(root: Path, diff_text: str) -> list[str]:
@@ -96,17 +134,23 @@ def apply_patch(root: Path, diff_text: str) -> list[str]:
         if not resolved.is_file():
             raise ApplyError("missing_file", f"{rel}: file does not exist in snapshot")
         try:
-            text = resolved.read_text(encoding="utf-8")
+            # 改行を変換しない（AL-084 / AL-082 F1: read_text は `\r\n`・`\r` を `\n` にしていた）
+            text = resolved.read_bytes().decode("utf-8")
         except UnicodeDecodeError as e:
             raise ApplyError("binary_file", f"{rel}: not a UTF-8 text file") from e
         staged[resolved] = _apply_file(text, list(fp.hunks), rel)
     for path, content in staged.items():
-        path.write_text(content, encoding="utf-8")
+        path.write_bytes(content.encode("utf-8"))
     return sorted(fp.path for fp in parsed)
 
 
 class LineMap:
-    """差分適用後の行番号 → 適用前の行番号（追加行は None）。"""
+    """差分適用後の行番号 → 適用前の行番号（追加行は None）。
+
+    行は差分の解析器（`parse_patch`）と適用器（`split_file_lines`）と同じ定義（AL-084）。
+    ハンクの行に改行と見なされうる文字は無く、適用器は単独の CR を含むファイルを拒否するので、
+    当てたファイルでは Python の行番号（`\n`・`\r\n`・`\r` で区切る）と一致する。
+    """
 
     def __init__(self, hunks: list[Hunk]) -> None:
         self._hunks = sorted(hunks, key=lambda h: h.new_start)
