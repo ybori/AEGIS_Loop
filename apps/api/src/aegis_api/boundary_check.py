@@ -485,8 +485,11 @@ _FORBIDDEN_CONTAINER_PATHS: tuple[tuple[str, ...], ...] = (
 )
 # AL-080 L5: マウント元の許可範囲（snapshot_root・work_dir）にしないホストのパス。
 # _SYSTEM_TREES はそれ自体と配下、_TOO_BROAD はそれ自体（とその祖先）を拒否する。
-# `/root` は root で動かすときのホーム（既定のデータディレクトリの置き場所）なので、配下は拒否せず、
-# ホームとその祖先の拒否（既存）に任せる。
+# `/root` は root で動かすときのホーム（既定のデータディレクトリの置き場所）なので、work_dir を渡す
+# 呼び出しでは配下を拒否せず、ホームとその祖先の拒否（既存）と work_dir の配下の制限に任せる。
+# AL-086（AL-082 I4）: work_dir を渡さない呼び出しの snapshot_root では `/root` とその配下も拒否する
+# （_NO_WORK_DIR_TREES）。コンテナ実行環境の状態（containerd・podman/CRI-O・kubelet 等）は
+# 常に拒否する。
 _SYSTEM_TREES: tuple[Path, ...] = tuple(
     Path(p)
     for p in (
@@ -501,9 +504,20 @@ _SYSTEM_TREES: tuple[Path, ...] = tuple(
         "/run",
         "/var/run",
         "/var/lib/docker",
+        "/var/lib/containerd",
+        "/var/lib/containers",  # podman・CRI-O・buildah の格納先
+        "/var/lib/crio",
+        "/var/lib/cri-o",
+        "/var/lib/kubelet",
+        "/var/lib/rancher",  # k3s・RKE2
+        "/var/lib/lxc",
+        "/var/lib/lxd",
+        "/var/lib/buildkit",
+        "/var/lib/nerdctl",
         "/snap",
     )
 )
+_NO_WORK_DIR_TREES: tuple[Path, ...] = (Path("/root"),)
 _TOO_BROAD: tuple[Path, ...] = tuple(
     Path(p)
     for p in ("/", "/tmp", "/var", "/var/tmp", "/var/lib", "/home", "/opt", "/srv", "/mnt")  # noqa: S108 - 拒否する一覧
@@ -573,13 +587,25 @@ class AppLab:
         )
 
 
-def _checked_area(path: str | Path, label: str) -> Path:
+def _system_tree_hit(candidate: Path, *, with_work_dir: bool) -> bool:
+    """candidate がシステムのディレクトリ（それ自体か配下）か。
+
+    with_work_dir が偽（work_dir を渡さない snapshot_root）のときは、`/root` の配下も
+    含める（AL-086）。
+    """
+
+    trees = _SYSTEM_TREES if with_work_dir else _SYSTEM_TREES + _NO_WORK_DIR_TREES
+    return any(candidate == system or system in candidate.parents for system in trees)
+
+
+def _checked_area(path: str | Path, label: str, *, with_work_dir: bool = True) -> Path:
     """マウント元の許可範囲の候補（snapshot_root・work_dir）を検証し、解決後のパスを返す。
 
     相対・`.`/`..` 入り・シンボリックリンク・ディレクトリ以外、ファイルシステムの根、
     ホームとその祖先、
-    システムのディレクトリ（`/etc`・`/usr`・`/proc` 等とその配下）、広すぎる共有の場所（`/tmp` 等
-    そのもの）は拒否する。判定はシンボリックリンクを解決した実体でも行う（AL-080 L5）。
+    システムのディレクトリ（`/etc`・`/usr`・`/proc`・コンテナ実行環境の状態等とその配下。
+    with_work_dir が偽なら `/root` の配下も）、広すぎる共有の場所（`/tmp` 等そのもの）は拒否する。
+    判定はシンボリックリンクを解決した実体でも行う（AL-080 L5）。
     """
 
     raw = Path(path)
@@ -603,9 +629,8 @@ def _checked_area(path: str | Path, label: str) -> Path:
         parts = candidate.parts
         if len(parts) > 1 and _is_lib_dir(parts[1]):
             raise AppLabError(f"{label} must not be a system directory")
-        for system in _SYSTEM_TREES:
-            if candidate == system or system in candidate.parents:
-                raise AppLabError(f"{label} must not be a system directory")
+        if _system_tree_hit(candidate, with_work_dir=with_work_dir):
+            raise AppLabError(f"{label} must not be a system directory")
         if any(candidate == broad or candidate in broad.parents for broad in _TOO_BROAD):
             raise AppLabError(f"{label} is too broad")
     return root
@@ -620,9 +645,10 @@ def _checked_snapshot_root(snapshot_root: str | Path, work_dir: str | Path | Non
     AL-080 L5: システムのディレクトリ（`/etc`・`/usr` 等とその配下）も拒否する。`work_dir`
     （製品の作業ディレクトリ。`Settings.work_dir`）を渡したときは、解決後の snapshot_root が
     その配下（work_dir そのものは不可）でなければ拒否する。
+    AL-086: work_dir を渡さないときは `/root` とその配下も拒否する。
     """
 
-    root = _checked_area(snapshot_root, "snapshot_root")
+    root = _checked_area(snapshot_root, "snapshot_root", with_work_dir=work_dir is not None)
     if work_dir is not None:
         work = _checked_area(work_dir, "work_dir")
         if work not in root.parents:

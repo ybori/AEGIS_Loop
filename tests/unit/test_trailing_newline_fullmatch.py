@@ -176,13 +176,15 @@ def test_alias_suffix_drops_suffix_with_trailing_newline() -> None:
 
 
 def test_send_alias_of_path_with_trailing_newline_has_no_newline() -> None:
-    # check_rel_path は \t・\n・\r を制御文字として扱わない（既知の制限。下の試験と証跡を参照）
+    # AL-086: check_rel_path（Slice.validate）は改行入りのパスを拒否するようになった
+    # （tests/unit/test_audit_rel_path_controls.py）。ここでは検証を経ない Slice でも、仮名に改行が
+    # 入らないこと（多層防御）だけを確かめる。
     sl = Slice(
         id="t/x",
         entry=None,
         sink=Endpoint("app/views.py\n", 9, "os.system"),
         spans=(Span("app/views.py\n", 3, 9),),
-    ).validate()
+    )
     aliases = SendAliases.for_slice(sl)
     assert aliases.paths == (("app/views.py\n", "F001"),)
     ok = SendAliases.for_slice(slice_from_mapping(_slice_map()))

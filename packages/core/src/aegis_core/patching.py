@@ -228,12 +228,13 @@ def _is_forbidden(path: str) -> bool:
         return True
     if _shadows_stdlib(norm):
         return True
-    if any(norm.startswith(p) for p in FORBIDDEN_PREFIXES):
+    # AL-086（AL-082 I2）: 前方一致・後方一致は大文字小文字を区別しない（`Tests/`・`key.PEM`・
+    # `x.PTH`・`.GitHub/` は、大文字小文字を区別しないファイルシステムでは禁止の対象と同じ）。
+    # 一覧は小文字で登録している（試験で確認）。再現テストは AL-045 から区別していない。
+    lowered = norm.lower()
+    if lowered.startswith(FORBIDDEN_PREFIXES) or lowered.startswith(_CASE_INSENSITIVE_PREFIXES):
         return True
-    # 再現テストは大文字小文字を問わず拒否する（大文字小文字を区別しないファイルシステム対策）
-    if norm.lower().startswith(_CASE_INSENSITIVE_PREFIXES):
-        return True
-    return any(norm.endswith(s) for s in FORBIDDEN_SUFFIXES)
+    return lowered.endswith(FORBIDDEN_SUFFIXES)
 
 
 @dataclass(frozen=True)
