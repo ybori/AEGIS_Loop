@@ -70,10 +70,11 @@ MAX_AI_CALLS_LIMIT: Final = 100_000
 MAX_CALL_UNITS: Final = 1000
 
 # --model / -m に渡す名前。先頭は英数字（"-" で始まる値を引数として注入させない）
-_CLI_MODEL: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:\[\]-]{0,99}$")
+# fullmatch で照合する（AL-083: `$` は末尾の改行の直前にも一致するため使わない）。
+_CLI_MODEL: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:\[\]-]{0,99}")
 # 管理工程で作ったローカルの固定イメージ（ID）か、ダイジェスト固定の参照だけ
 _IMAGE_REF: Final = re.compile(
-    r"^(sha256:[0-9a-f]{64}|[a-z0-9][a-z0-9._/:-]{0,200}@sha256:[0-9a-f]{64})$"
+    r"(sha256:[0-9a-f]{64}|[a-z0-9][a-z0-9._/:-]{0,200}@sha256:[0-9a-f]{64})"
 )
 
 
@@ -127,7 +128,7 @@ def validate_cli_config(cfg: ModelConfig) -> None:
         raise ModelConfigError("model.base_url / api_key_env are not used by agent CLI providers")
     if cfg.input_micros_per_1k or cfg.output_micros_per_1k:
         raise ModelConfigError("agent CLI providers have no token price; use max_ai_calls")
-    if cfg.model and not _CLI_MODEL.match(cfg.model):
+    if cfg.model and not _CLI_MODEL.fullmatch(cfg.model):
         raise ModelConfigError("model.model must be a CLI model alias (letters, digits, ._:-)")
     if not _int_in(cfg.max_output_bytes, MIN_OUTPUT_BYTES, MAX_OUTPUT_BYTES_LIMIT):
         raise ModelConfigError(
@@ -146,7 +147,7 @@ def validate_cli_config(cfg: ModelConfig) -> None:
     if cfg.binary:
         raise ModelConfigError("codex_cli runs only inside the container; do not set model.binary")
     _check_executable(cfg.container_runtime, "container_runtime")
-    if not _IMAGE_REF.match(cfg.container_image):
+    if not _IMAGE_REF.fullmatch(cfg.container_image):
         raise ModelConfigError(
             "model.container_image must be a pinned image id (sha256:...) or name@sha256:..."
         )

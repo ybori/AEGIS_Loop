@@ -18,7 +18,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-_SHA = re.compile(r"^[0-9a-f]{40}$")
+# fullmatch で照合する（AL-083: `$` は末尾の改行の直前にも一致するため使わない）。
+_SHA = re.compile(r"[0-9a-f]{40}")
 _OVERRIDES = (
     "-c",
     "core.hooksPath=/dev/null",
@@ -80,10 +81,10 @@ def show_toplevel(repo: Path) -> Path:
 def resolve_commit(repo: Path, rev: str) -> str:
     """rev（HEAD または 40 桁 SHA）をコミット SHA に解決する。"""
 
-    if rev != "HEAD" and not _SHA.match(rev):
+    if rev != "HEAD" and not _SHA.fullmatch(rev):
         raise GitError("revision must be HEAD or a 40-hex commit sha")
     out = run_git(repo, "rev-parse", "--verify", "--end-of-options", f"{rev}^{{commit}}")
     sha = out.decode("ascii", "replace").strip()
-    if not _SHA.match(sha):
+    if not _SHA.fullmatch(sha):
         raise GitError("unexpected rev-parse output")
     return sha

@@ -14,8 +14,9 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-_DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
-_SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
+# fullmatch で照合する（AL-083: `$` は末尾の改行の直前にも一致するため使わない）。
+_DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
+_SEMVER = re.compile(r"\d+\.\d+\.\d+")
 _MUTABLE_TAGS = {"latest", "stable", "main", "master", "edge", "nightly"}
 
 
@@ -43,14 +44,14 @@ class ScannerPin(BaseModel):
     @field_validator("version")
     @classmethod
     def _version_pinned(cls, v: str) -> str:
-        if not _SEMVER.match(v):
+        if not _SEMVER.fullmatch(v):
             raise ValueError("version must be an exact MAJOR.MINOR.PATCH")
         return v
 
     @field_validator("image_digest")
     @classmethod
     def _digest_pinned(cls, v: str) -> str:
-        if not _DIGEST.match(v):
+        if not _DIGEST.fullmatch(v):
             raise ValueError("image_digest must be sha256:<64 hex>")
         return v
 

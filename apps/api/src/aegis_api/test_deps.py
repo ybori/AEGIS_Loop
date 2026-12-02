@@ -40,9 +40,10 @@ _NAME = r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?"
 _EXTRAS = rf"\[\s*{_NAME}(?:\s*,\s*{_NAME})*\s*\]"
 _VERSION = r"[A-Za-z0-9.*+!_-]+"
 _SPEC = rf"(?:===|==|!=|<=|>=|~=|<|>)\s*{_VERSION}"
+# fullmatch で照合する（AL-083。照合前に strip するので到達しないが、`$` に頼らない）
 _REQUIREMENT = re.compile(
-    rf"^(?P<name>{_NAME})\s*(?P<extras>{_EXTRAS})?\s*"
-    rf"(?P<specs>{_SPEC}(?:\s*,\s*{_SPEC})*)?\s*(?:;(?P<marker>.*))?$"
+    rf"(?P<name>{_NAME})\s*(?P<extras>{_EXTRAS})?\s*"
+    rf"(?P<specs>{_SPEC}(?:\s*,\s*{_SPEC})*)?\s*(?:;(?P<marker>.*))?"
 )
 _MARKER_TOKEN = re.compile(
     r"""\s*(?:(?P<str>'[A-Za-z0-9._ *+!<>=~-]*'|"[A-Za-z0-9._ *+!<>=~-]*")"""
@@ -148,7 +149,7 @@ def parse_requirement_line(line: str, lineno: int = 1) -> Requirement | None:
     lowered = text.lower()
     if any(d in lowered for d in _DIRECT) or (lowered.startswith(("http", "file")) and ":" in text):
         raise DependencyError("direct_reference", f"line {lineno}: URL/path/VCS requirement")
-    m = _REQUIREMENT.match(text)
+    m = _REQUIREMENT.fullmatch(text)
     if m is None:
         raise DependencyError("invalid_requirement", f"line {lineno}: not a plain requirement")
     extras: tuple[str, ...] = ()

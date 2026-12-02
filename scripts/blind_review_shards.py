@@ -19,7 +19,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-_LINE = re.compile(r"(\d+): ?(.*)$", re.S)
+_LINE = re.compile(r"(\d+): ?(.*)", re.S)  # fullmatch（AL-083。re.S なので結果は同じ）
 _KEYS = (
     "class",
     "path",
@@ -43,7 +43,7 @@ def shard(packets: Path, out: Path, n: int) -> None:
         t = d["slice_id"].split("/")[0]
         for sp in data["spans"]:
             for line in sp["code"].split("\n"):
-                m = _LINE.match(line)
+                m = _LINE.fullmatch(line)
                 if m:
                     lines[(t, sp["path"])][int(m.group(1))] = m.group(2)
         paths[t].append((data.get("class_hint"), data.get("path_summary")))
