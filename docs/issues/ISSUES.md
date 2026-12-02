@@ -113,5 +113,5 @@ M0 技術検証・基盤 / M1 安全基盤 / M2 検査と指摘管理 / M3 修�
 
 ## 進捗（status 列は issues.csv が正）
 - TODO: 未着手 / REVIEW: 実装・テスト済みで人間レビュー待ち / DONE: レビュー完了
-- AL-001〜051: すべて REVIEW（実装・テスト済み、人間レビュー待ち）、DONE 0 件（2026-12-01）。能動検査 AL-034〜037 は ADR-024 のコンテナ隔離で実装済み（API・CLI には未配線）。証跡は `docs/evidence/`、ADR は `docs/adr/`、脅威モデルは `docs/security/threat-model.md`
+- AL-001〜064: すべて REVIEW（実装・テスト済み、または案として作成済みで人間レビュー待ち）、DONE 0 件（2026-12-02）。AL-052〜064 は P0 レビューの手引き・独立再レビュー（AL-054）・精度評価から起票し、PR #3〜#16 で実装・main へ統合。AL-053（脅威モデル改訂案 v2）・AL-055（ADR-025 バックアップ方式）は案で、採用は人間の判断。能動検査は API・CLI に未配線。証跡は `docs/evidence/`、ADR は `docs/adr/`、脅威モデルは `docs/security/threat-model.md`
 - 次の作業: [P0 レビューの手引き](../review/P0-review-guide.md) に沿った人間レビュー、独立レビューの再実施、残りは [リリース判定](../release-checklist.md) の「未実施」
