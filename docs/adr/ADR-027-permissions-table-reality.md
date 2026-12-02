@@ -1,7 +1,7 @@
 # ADR-027 権限表（`permissions.py`）を実態に合わせる: 宣言の明示と実態の台帳、外向き通信の集約は段階的に
 
-- 状態: 提案（レビュー待ち）
-- 日付: 2026-12-02
+- 状態: 採用（2026-12-02 利用者決定: 推奨案と Q1〜Q5 の推奨回答）
+- 日付: 2026-12-02（提案・採用）。実装: AL-074（[記録](../evidence/AL-074-permissions-registry.md)）
 - 関連: AL-071, AL-053, AL-003, AL-042, AL-050, ADR-005, ADR-009, ADR-014, ADR-015, ADR-022, ADR-024, NFR01, NFR02, T02,
   [脅威モデル（改訂案 v2）](../security/threat-model.md) §6・§8 G6, [AL-071 の記録](../evidence/AL-071-adr-proposals.md)
 
@@ -10,7 +10,7 @@
 表に Principal が無い実行主体もあり、表は宣言で、資源を絞る処理は各モジュールに個別に書かれている。
 `tests/unit/test_permissions.py::test_network_egress_granted_to_nobody` は弱めてはならない（AGENTS.md）。本 ADR は実装を含まない。
 
-### 現状の事実（コード、2026-12-02 に確認）
+### 現状の事実（コード、2026-12-02 に確認。AL-074 の実装前の状態）
 **表とその使われ方**
 - `packages/core/src/aegis_core/permissions.py`: Principal 7 種（人間・管理 API・ワーカー制御・検査器・モデルアダプター・検証・公開）と
   Capability 9 種。`NETWORK_EGRESS` と `SHELL_EXEC` は誰も持たない。モジュールの説明文は「実装（AL-008 以降）は各構成要素を起動する際に
@@ -92,3 +92,30 @@
 
 ## 採らない場合
 権限表は実態と食い違ったままで、説明文の「表から資源を決める」という約束は守られていない状態が続く。脅威モデル §8 G6 は未解決のまま。
+
+## 決定（2026-12-02 利用者決定）
+利用者の「推奨で進めて」により、推奨案（B を先に行い、A の外向き通信の集約は後続）と各質問の推奨回答を採用した。
+
+| 質問 | 回答 |
+|---|---|
+| Q1 | B（宣言の明示 + 実態の台帳 + 照合の試験）を先に行う。強制（A）は後続 |
+| Q2 | 台帳は `aegis_core` に置く（`aegis_core.components`） |
+| Q3 | 外向き通信の集約の最初の対象は Codex のコンテナ。依存導入器のコンテナ化とあわせて**後続の Issue** で扱う（AL-074 では実装しない） |
+| Q4 | 管理 API（コンテナ実行・モデル送信）とワーカー（管理 DB）の権限の重なりは、当面 ADR-005 の既知の例外として台帳に明記して受け入れる |
+| Q5 | 全ての `docker run` に `--pull never` を付ける（本 ADR の範囲。AL-074 で実装） |
+
+### 実装（AL-074）
+- `permissions.py`: 説明文を「設計上の宣言。実行時には強制しない」に改め、`ENFORCED_AT_RUNTIME = False` を置いた。表の値と既存の試験 9 件は不変。
+- `aegis_core/components.py`: 実態の台帳（21 項目）。部品ごとに目的・動く場所・網の到達先・`--network` の値・Principal・使う Capability・
+  起動箇所・例外（根拠 ADR と理由）・既定で有効か。案の `runtime_components.py`・`deviation` はそれぞれ `components.py`・`Deviation` とした。
+- `tests/unit/test_components.py`（safety）: T02-P2〜P6 に相当（起動箇所の AST 照合 26 か所・14 ファイル、例外の要否と ADR の実在、
+  起動引数の網と `--pull never`、外向き通信の例外が既定で無効、説明文）。T02-P7（脅威モデル §6 の実態表との一致）は脅威モデルの改訂後で、未実装。
+- `--pull never`: Semgrep（コードの地図を含む）・Gitleaks・Trivy（検査・DB 取得）・テスト実行・境界プローブ・ラボのプローブ・
+  ラボの対象（固定・利用者提供）・能動検査器に追加（Bandit・Opengrep・Codex は既存）。Trivy の DB 取得は `--network bridge` を明示した
+  （Docker の既定と同じ網。コンテナ自身は DB を取得するが、イメージは取得しない）。
+
+### 後続（未実施）
+- Codex のコンテナの外向き通信を、宛先を提供元に限る中継（集約プロキシ）に通す。
+- 依存導入器（`UvInstaller`）をコンテナへ移し、PyPI の取得を同じ中継に通す。
+- 管理 API・ワーカーのプロセス分離（DB を持たないワーカー）の設計。
+- 権限表からの起動引数の組み立て（強制、案 A）。脅威モデル §6 の実態表を台帳から作る（T02-P7）。

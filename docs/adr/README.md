@@ -29,8 +29,8 @@ ADR-001〜006 は [04-references.md](../04-references.md) に記載の初期決�
 | [ADR-023](ADR-023-redaction-identifier-tokens.md) | AI 送信用マスクで識別子形のトークンを高エントロピー判定から外す | 提案（人のレビュー待ち・未実装） | AL-049 |
 | [ADR-024](ADR-024-container-isolation-for-active-testing.md) | 能動検査の隔離を VM 必須からコンテナラボにも広げる | 採用（2026-12-01 利用者決定） | AL-034 AL-035 AL-036 |
 | [ADR-025](ADR-025-encrypted-backup-restore.md) | 管理 DB の暗号化バックアップと復元（AES-256-GCM + 鍵ファイル） | 採用（2026-12-02 利用者決定・AL-070 で実装） | AL-055 AL-070 AL-027 |
-| [ADR-026](ADR-026-out-of-process-test-observation.md) | テスト結果の偽装への対策（監督者方式は判定の偽装を防がない。判定をテストの外に置く再現テストを推奨） | 提案（レビュー待ち・未実装） | AL-071 AL-057 |
-| [ADR-027](ADR-027-permissions-table-reality.md) | 権限表を実態に合わせる（宣言の明示と実態の台帳、外向き通信の集約は後続） | 提案（レビュー待ち・未実装） | AL-071 AL-053 |
-| [ADR-028](ADR-028-split-container-acceptance.md) | 受け入れ設定を静的検査の境界とテスト実行に分け、取り込みを `import_findings` にする | 提案（レビュー待ち・未実装） | AL-071 AL-053 |
+| [ADR-026](ADR-026-out-of-process-test-observation.md) | テスト結果の偽装への対策（監督者方式は判定の偽装を防がない。判定をテストの外に置く再現テストを推奨） | 採用（2026-12-02 利用者決定: 推奨案と Q1〜Q4 の推奨回答。AL-072 で実装、案 G は AL-073 で試作・追記） | AL-071 AL-072 AL-073 AL-057 |
+| [ADR-027](ADR-027-permissions-table-reality.md) | 権限表を実態に合わせる（宣言の明示と実態の台帳、外向き通信の集約は後続） | 採用（2026-12-02 利用者決定・AL-074 で実装。Codex の集約プロキシ・依存導入器のコンテナ化は後続） | AL-071 AL-053 AL-074 |
+| [ADR-028](ADR-028-split-container-acceptance.md) | 受け入れ設定を静的検査の境界とテスト実行に分け、取り込みを `import_findings` にする | 採用（2026-12-02 利用者決定・AL-075 で実装） | AL-071 AL-075 AL-053 |
 
 状態「提案」は人間レビュー前。採用への変更はレビュー記録とともに行う。

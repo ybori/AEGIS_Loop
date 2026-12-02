@@ -460,9 +460,11 @@ def test_non_preparable_runner_is_returned_unchanged(tmp_path: Path) -> None:
 def test_dependency_runner_selected_only_when_all_accepted(
     status: BoundaryStatus, accepted: bool, deps: bool, expected: type
 ) -> None:
+    # ADR-028: accepted はテスト実行の受け入れ。静的境界の受け入れは真に固定して表の意図を保つ
     chosen = select_test_runner(
         static_boundary=status,
-        accepted=accepted,
+        static_accepted=True,
+        test_execution_accepted=accepted,
         install_dependencies=deps,
         installer=FakeInstaller(),
     )

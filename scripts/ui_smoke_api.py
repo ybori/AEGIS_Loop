@@ -5,8 +5,9 @@
 
 - 作業ディレクトリに合成 Git リポジトリ・DB を作り、ログイン秘密を `<dir>/login-secret` に書く。
 - 検査器・テスト実行器は決定的な代役（ファイル内容だけを読む。外部通信・コンテナなし）。
-- 修正の確認結果を 4 種（塞がった / 塞がっていない / 再現テストで塞がった / 確かめられなかった）と
-  未確認 1 件、外部の指摘（SARIF 取り込み）を用意してから、API を待ち受ける。
+- 修正の確認結果を 4 種（塞がった / 塞がっていない / 再現テストだけが根拠 / 再現できない）と
+  未確認 1 件、外部の指摘（SARIF 取り込み）を用意してから、API を待ち受ける。後ろの 2 種はどちらも
+  「確かめられなかった」（AL-072 / ADR-026 Q2: 再現テストだけでは確認済みにしない）。
 - AL-047: 画面から修正の流れを通すプロジェクト「flow-app」（再現テストあり・指摘なし）を用意する。
   送信先は「この端末の中のモデル」（127.0.0.1、実際には接続しない）として表示し、AI の代わりに
   決定的な代役（SmokeModel）が差分を返す。待ち受け後の確認（verify-run）は、ファイル内容だけを読む
@@ -170,7 +171,8 @@ def main(work: Path) -> None:
     settings = Settings(
         data_dir=work / "data",
         allowed_roots=(allowed,),
-        accept_container_test_boundary=True,
+        accept_static_container_boundary=True,
+        accept_target_test_execution=True,
         # 送信先の表示用（この端末の中）。実際の送信は SmokeModel が受け、接続はしない。
         model=ModelConfig(
             provider="openai_compatible",
@@ -210,6 +212,7 @@ def main(work: Path) -> None:
                         "start_static_scan",
                         "request_ai_repair",
                         "verify_repair",
+                        "import_findings",
                     ],
                     "expires_at": (datetime.now(UTC) + timedelta(days=7)).isoformat(),
                     "ai_enabled": True,

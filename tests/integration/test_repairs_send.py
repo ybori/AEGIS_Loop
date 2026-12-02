@@ -79,7 +79,9 @@ def _model_runs(h: Harness) -> int:
 
 
 def test_repair_denied_when_ai_disabled(tmp_path: Path, allowed: Path) -> None:
-    for h in make_harness(tmp_path, allowed_roots=(allowed,), accept_container_test_boundary=True):
+    for h in make_harness(
+        tmp_path, allowed_roots=(allowed,), accept_static_container_boundary=True
+    ):
         csrf, _pid, fid = _seed(h, allowed, ai=False, budget_micros=5_000_000)
         r = h.client.post(
             f"/api/v1/findings/{fid}/repairs",
@@ -91,7 +93,9 @@ def test_repair_denied_when_ai_disabled(tmp_path: Path, allowed: Path) -> None:
 
 
 def test_draft_then_send_with_approval(tmp_path: Path, allowed: Path) -> None:
-    for h in make_harness(tmp_path, allowed_roots=(allowed,), accept_container_test_boundary=True):
+    for h in make_harness(
+        tmp_path, allowed_roots=(allowed,), accept_static_container_boundary=True
+    ):
         csrf, _pid, fid = _seed(h, allowed, ai=True, budget_micros=5_000_000)
         draft = h.client.post(
             f"/api/v1/findings/{fid}/repairs",
@@ -112,7 +116,9 @@ def test_draft_then_send_with_approval(tmp_path: Path, allowed: Path) -> None:
 
 
 def test_t18_send_without_matching_approval_rejected(tmp_path: Path, allowed: Path) -> None:
-    for h in make_harness(tmp_path, allowed_roots=(allowed,), accept_container_test_boundary=True):
+    for h in make_harness(
+        tmp_path, allowed_roots=(allowed,), accept_static_container_boundary=True
+    ):
         csrf, _pid, fid = _seed(h, allowed, ai=True, budget_micros=5_000_000)
         draft = h.client.post(
             f"/api/v1/findings/{fid}/repairs",
@@ -130,7 +136,9 @@ def test_t18_send_without_matching_approval_rejected(tmp_path: Path, allowed: Pa
 
 
 def test_t23_send_denied_when_no_budget(tmp_path: Path, allowed: Path) -> None:
-    for h in make_harness(tmp_path, allowed_roots=(allowed,), accept_container_test_boundary=True):
+    for h in make_harness(
+        tmp_path, allowed_roots=(allowed,), accept_static_container_boundary=True
+    ):
         csrf, _pid, fid = _seed(h, allowed, ai=True, budget_micros=None)
         draft = h.client.post(
             f"/api/v1/findings/{fid}/repairs",
@@ -148,7 +156,9 @@ def test_t23_send_denied_when_no_budget(tmp_path: Path, allowed: Path) -> None:
 
 
 def test_repair_requires_confirmed_finding(tmp_path: Path, allowed: Path) -> None:
-    for h in make_harness(tmp_path, allowed_roots=(allowed,), accept_container_test_boundary=True):
+    for h in make_harness(
+        tmp_path, allowed_roots=(allowed,), accept_static_container_boundary=True
+    ):
         csrf = h.login()
         make_repo(allowed / "app")
         pid = h.client.post(

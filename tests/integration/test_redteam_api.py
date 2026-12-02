@@ -56,7 +56,7 @@ def h(tmp_path: Path) -> Iterator[Harness]:
     yield from make_harness(
         tmp_path,
         allowed_roots=(allowed,),
-        accept_container_test_boundary=True,
+        accept_static_container_boundary=True,
         test_only_manual_verify=True,  # ADR-016: 試験専用で手入力検証を有効化
     )
 

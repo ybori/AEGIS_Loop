@@ -67,6 +67,8 @@ await page.getByRole("button", { name: /塞がったことを確認/ }).first().
 await page.getByRole("heading", { name: /指摘された穴が塞がったことを確かめました/ }).waitFor();
 check(await page.locator("details").first().evaluate((d) => !d.open), "details collapsed by default");
 check(await page.getByText("システムがやったこと").isVisible(), "pass: shows what the system did");
+// AL-072: テストの結果は同じプロセスで動くテストの報告であることを注記する
+check(await page.getByText("テストの結果について").isVisible(), "pass: test basis note shown");
 await noForbidden("repairs pass");
 await shot("repairs-pass");
 
@@ -80,6 +82,7 @@ await page.getByRole("heading", { name: "この修正は、まだ確かめてい
 await shot("repairs-not-verified");
 
 // billing-app: 外部の指摘・再現テスト・確かめられなかった
+// AL-072 / ADR-026 Q2: 再現テストだけが根拠の確認（従来の「再現テストで塞がった」）も「確かめられなかった」
 await page.goto(`${BASE}/repairs?project=${billing.id}`);
 await page.getByRole("button", { name: /確かめられなかった/ }).first().click();
 const unknownHead = page.getByRole("heading", { name: "確かめられませんでした" });
@@ -92,9 +95,25 @@ check(panelText.includes("外部: pentest-2026"), "unknown: external source show
 await panel.locator("summary").click();
 await shot("repairs-unknown-details-open");
 
-await page.getByRole("button", { name: /塞がったことを確認/ }).first().click();
-await page.getByText("再現テストの結果").waitFor();
-await shot("repairs-repro-pass");
+const unknownButtons = page.getByRole("button", { name: /確かめられなかった/ });
+check(await unknownButtons.count() === 2, "billing: both repairs are unknown");
+check(await page.getByRole("button", { name: /塞がったことを確認/ }).count() === 0, "billing: repro tests alone do not verify");
+const REPRO_ONLY = "再現テストの結果だけでは「確かめた」にしていません";
+let sawReproOnly = false;
+for (let i = 0; i < 2 && !sawReproOnly; i++) {
+  await unknownButtons.nth(i).click();
+  try {
+    await panel.getByText(REPRO_ONLY, { exact: false }).first().waitFor({ timeout: 5000 });
+    sawReproOnly = true;
+  } catch {
+    continue;
+  }
+  check(await panel.getByText("再現テストの結果").first().isVisible(), "repro-only: repro test result shown");
+  check(await panel.getByText("テストの結果について").isVisible(), "repro-only: test basis note shown");
+  await noForbidden("repairs repro-only");
+  await shot("repairs-repro-only-unknown");
+}
+check(sawReproOnly, "billing: repro-only reason shown");
 
 // 指摘一覧の出どころ
 await page.goto(`${BASE}/findings?project=${shop.id}`);

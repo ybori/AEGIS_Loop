@@ -2,7 +2,9 @@
 隔離適用と独立再検査 → 再現テスト（security_tests/）で判定。
 
 AEGIS の固定検査では見つからない種類（認可チェックの欠如）を使い、再現テストだけが
-「直った」の根拠になる場面を確かめる。docker と固定イメージが無ければ skip（safety ではない）。
+「直った」の根拠になる場面を確かめる。AL-072 / ADR-026 Q2 以降、この場面は verified にせず
+unknown（`repro_only_in_process`）とする（再現テストは対象と同じプロセスで動き報告を偽れるため）。
+docker と固定イメージが無ければ skip（safety ではない）。
 """
 
 from __future__ import annotations
@@ -107,7 +109,12 @@ def _diff(repo: Path, new_text: str) -> str:
 def flow(tmp_path: Path) -> Iterator[tuple[Harness, str, str, Path, str]]:
     allowed = tmp_path / "work"
     allowed.mkdir()
-    for h in make_harness(tmp_path, allowed_roots=(allowed,), accept_container_test_boundary=True):
+    for h in make_harness(
+        tmp_path,
+        allowed_roots=(allowed,),
+        accept_static_container_boundary=True,
+        accept_target_test_execution=True,
+    ):
         csrf = h.login()
         repo = allowed / "app"
         sha = make_repo(repo, FILES)
@@ -120,7 +127,12 @@ def flow(tmp_path: Path) -> Iterator[tuple[Harness, str, str, Path, str]]:
             f"/api/v1/projects/{pid}/policy",
             json={
                 "allowed_profile": "python-static-v1",
-                "allowed_operations": ["start_static_scan", "request_ai_repair", "verify_repair"],
+                "allowed_operations": [
+                    "start_static_scan",
+                    "request_ai_repair",
+                    "verify_repair",
+                    "import_findings",
+                ],
                 "expires_at": (h.clock.now + timedelta(days=1)).isoformat(),
                 "ai_enabled": True,
                 "max_ai_cost_micros": 5_000_000,
@@ -198,12 +210,15 @@ def _verify(h: Harness, csrf: str, rid: str) -> dict[str, object]:
     return body
 
 
-def test_external_finding_verified_by_repro_test(flow) -> None:  # type: ignore[no-untyped-def]
+def test_external_finding_repro_only_is_unknown(flow) -> None:  # type: ignore[no-untyped-def]
+    """実コンテナの再現テストが元で失敗・修正後で合格しても、それだけでは verified にしない。"""
     h, csrf, pid, repo, sha = flow
     rid = _import_and_approve(h, csrf, pid, repo, sha, _diff(repo, FIXED))
     body = _verify(h, csrf, rid)
-    assert body["result"] == "pass", body
-    assert body["status"] == "verified"
+    assert body["result"] == "unknown", body
+    assert body["status"] != "verified"
+    assert body["reasons"] == ["repro_only_in_process"], body
+    assert body["test_basis"] == "in_process"
 
 
 def test_external_finding_not_fixed_is_rejected(flow) -> None:  # type: ignore[no-untyped-def]

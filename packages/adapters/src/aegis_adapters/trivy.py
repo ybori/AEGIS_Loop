@@ -52,6 +52,8 @@ _CACHE_MOUNT = "/cache"
 # 隔離の固定テンプレート（boundary_check の DockerRunner と同方針）。
 # 検査はネットワークなし・読み取り専用・権限破棄で実行する。
 _HARDENING: tuple[str, ...] = (
+    "--pull",
+    "never",  # AL-074 / ADR-027 Q5: イメージを取得しない（無ければ起動せずに失敗する）
     "--network",
     "none",
     "--read-only",
@@ -219,6 +221,11 @@ def fetch_db(cache_dir: Path, *, binary: str = "docker", image: str = TRIVY_IMAG
 
     これは検査ではなく管理操作。検査コンテナ（DockerTrivyRunner）とは別に、ここでだけ
     ネットワークと書き込みを許す。取得後のスナップショットを検査側へ読み取り専用で渡す。
+
+    AL-074（ADR-027 Q5）: コンテナ自身は DB の取得元へ通信する（``--network bridge`` を明示。
+    宛先は制限しない。台帳 ``aegis_core.components`` の ``trivy_db_fetch``）が、
+    **イメージは取得しない**（``--pull never``）。固定イメージがローカルに無ければ起動せずに
+    ``CalledProcessError`` になる。
     """
 
     cache = os.path.abspath(cache_dir)
@@ -232,6 +239,10 @@ def fetch_db(cache_dir: Path, *, binary: str = "docker", image: str = TRIVY_IMAG
         "--rm",
         "--name",
         name,
+        "--pull",
+        "never",
+        "--network",
+        "bridge",  # Docker の既定と同じ網を明示する（台帳の宣言と起動引数を照合する）
         "-v",
         f"{cache}:{_CACHE_MOUNT}:rw",
         image,

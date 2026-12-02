@@ -12,8 +12,24 @@ AL-045 / ADR-020 §3（再現テスト）: 対象リポジトリに security_tes
 - 再現テストのマニフェストは元・候補で一致し、空でないこと（不一致は fail）
 - 元で失敗し（FAILED）、候補で合格する（PASSED）こと
 を追加で求める。元で合格（穴を再現できていない）・実行不能は unknown、候補で失敗は fail。
-対象の指摘が元の検査に無い（外部の指摘など）場合は、上の条件を満たしたときだけ
-「対象が直った」とみなす（TARGET_NOT_IN_BASELINE を付けない）。
+対象の指摘が元の検査に無い（外部の指摘など）場合、上の条件を満たしても verified にしない
+（AL-072 / ADR-026 Q2）。再現テストは対象コードと同じプロセスで動き、作り込んだコードで合格を
+装える（AL-071 の実験 E1）。同じプロセスの再現テストだけが根拠の判定は REPRO_ONLY_IN_PROCESS
+（unknown）とする（判定をテストの外に置く形式は下の AL-073）。対象が元の検査にあり候補で
+消えた場合は、検査の結果も根拠になるため従来どおり。
+
+AL-073 / ADR-026 案 G（ホスト側で判定する再現テスト）: 対象リポジトリに
+`security_tests/*.repro.json` があれば（host_repro_present）、
+- 仕様のダイジェストが元・候補の両方にあり（片側だけ・空は unknown）、一致すること（不一致は fail）
+- 元で期待と不一致（FAILED）、候補で全件一致（PASSED）であること
+を追加で求める。判定はコンテナの中の申告ではなく、ホストの固定コードが観測した戻り値・例外の型を
+期待と比べた結果なので、対象が元の検査に無い場合も「直った」の根拠にできる
+（REPRO_ONLY_IN_PROCESS を付けない）。同じプロセスの unittest の再現テストがあれば、
+その条件（AL-045・AL-072）も従来どおり求める。
+
+判定の根拠（ADR-026 推奨 3）: 固定テスト・unittest の再現テストは対象コードと同じプロセスで動き、
+その報告を使う（in_process）。ホスト側で判定する再現テストの結果を使ったら host_judged。
+テストの結果（合格・不合格）を判定に使ったかを `result_basis` で返し、判定・監査・画面に残す。
 
 ここは純粋な判定。実際の適用・検査実行は隔離環境（worker）が行い、その結果を渡す。
 """
@@ -47,12 +63,32 @@ class VerificationReason(StrEnum):
     BASELINE_UNREACHABLE = "baseline_unreachable"  # 修正前の対象に応答の無い送信があった
     CANDIDATE_UNREACHABLE = "candidate_unreachable"  # 修正後の対象に応答の無い送信があった
     NO_PROBES_REPLAYED = "no_probes_replayed"  # どちらかの側でプローブを 1 本も送っていない
+    # AL-072 / ADR-026 Q2: 対象が元の検査に無く、同じプロセスで動く再現テストの失敗→合格だけが
+    # 「直った」の根拠。テストの報告は偽装できるため判断不能（unknown）とする
+    REPRO_ONLY_IN_PROCESS = "repro_only_in_process"
 
 
 class TestOutcome(StrEnum):
     PASSED = "passed"
     FAILED = "failed"
     UNKNOWN = "unknown"
+
+
+class ResultBasis(StrEnum):
+    """判定に使ったテストの結果が、どこで得られたか（ADR-026 推奨 3）。
+
+    - IN_PROCESS: 固定テスト・再現テストの結果（合格・不合格）を 1 つ以上使った。
+      テストは対象コードと同じプロセスで動き、その報告（件数）を使っている。
+      正しさの証明ではなく「テストが合格と報告した」こと。
+    - HOST_JUDGED: ホスト側で判定する再現テスト（ADR-026 案 G、AL-073）の結果を使った。コンテナの
+      中では関数の戻り値・例外の型を観測するだけで、合否はホストの固定コードが期待と比べて決める。
+      固定テスト（あれば）は同じプロセスで動く報告のまま。
+    - NONE: テストの結果を使っていない（実行しなかった・結果が分からない）。
+    """
+
+    IN_PROCESS = "in_process"
+    HOST_JUDGED = "host_judged"
+    NONE = "none"
 
 
 @dataclass(frozen=True)
@@ -68,6 +104,9 @@ class SideResult:
     # 再現テスト（security_tests/）の結果とマニフェスト（AL-045）。無いときは既定値
     repro: TestOutcome = TestOutcome.UNKNOWN
     repro_manifest_digest: str = ""
+    # ホスト側で判定する再現テスト（security_tests/*.repro.json、AL-073）の結果と仕様のダイジェスト
+    host_repro: TestOutcome = TestOutcome.UNKNOWN
+    host_repro_digest: str = ""
 
 
 @dataclass(frozen=True)
@@ -78,6 +117,8 @@ class VerificationInput:
     patch_approved: bool
     # 元のスナップショットに再現テストがあるか（AL-045）
     repro_present: bool = False
+    # 元または候補のスナップショットにホスト判定の再現テストの仕様があるか（AL-073）
+    host_repro_present: bool = False
 
 
 def _repro_reasons(vin: VerificationInput) -> tuple[list[VerificationReason], bool]:
@@ -94,6 +135,28 @@ def _repro_reasons(vin: VerificationInput) -> tuple[list[VerificationReason], bo
     if cand.repro is TestOutcome.FAILED:
         reasons.append(VerificationReason.REPRO_STILL_FAILS)
     fixed = base.repro is TestOutcome.FAILED and cand.repro is TestOutcome.PASSED
+    return reasons, fixed
+
+
+def _host_repro_reasons(vin: VerificationInput) -> tuple[list[VerificationReason], bool]:
+    """ホスト判定の再現テストの理由と「直ったと示せたか」を返す（AL-073）。
+
+    仕様が片側に無い（ダイジェストが空）なら判断不能、両側にあって異なれば不合格（AL-045 と同じ）。
+    """
+
+    base, cand = vin.baseline, vin.candidate
+    if not base.host_repro_digest or not cand.host_repro_digest:
+        return [VerificationReason.REPRO_UNKNOWN], False
+    if base.host_repro_digest != cand.host_repro_digest:
+        return [VerificationReason.REPRO_MANIFEST_MISMATCH], False
+    reasons: list[VerificationReason] = []
+    if base.host_repro is TestOutcome.UNKNOWN or cand.host_repro is TestOutcome.UNKNOWN:
+        reasons.append(VerificationReason.REPRO_UNKNOWN)
+    if base.host_repro is TestOutcome.PASSED:
+        reasons.append(VerificationReason.REPRO_DOES_NOT_REPRODUCE)
+    if cand.host_repro is TestOutcome.FAILED:
+        reasons.append(VerificationReason.REPRO_STILL_FAILS)
+    fixed = base.host_repro is TestOutcome.FAILED and cand.host_repro is TestOutcome.PASSED
     return reasons, fixed
 
 
@@ -177,6 +240,8 @@ def verify_active_fix(vin: ActiveFixInput) -> Verdict:
 class Verdict:
     result: VerificationResult
     reasons: tuple[VerificationReason, ...]
+    # 判定に使ったテストの結果の根拠（AL-072 / ADR-026 推奨 3）。能動検査の再検証はテストを使わない
+    basis: ResultBasis = ResultBasis.NONE
 
 
 def verify(vin: VerificationInput) -> Verdict:
@@ -204,13 +269,26 @@ def verify(vin: VerificationInput) -> Verdict:
     if vin.repro_present:
         repro_reasons, repro_fixed = _repro_reasons(vin)
         reasons.extend(repro_reasons)
+    # ホスト判定の再現テスト（AL-073）: 元で不一致・候補で全件一致なら「直った」根拠になる
+    host_fixed = False
+    if vin.host_repro_present:
+        host_reasons, host_fixed = _host_repro_reasons(vin)
+        reasons.extend(host_reasons)
 
     # 元の検査で対象が見つからなければ、候補で消えたことは「直った」証拠にならない
     # （チーム B の検証で判明: 再検証で動かさない検査器の指摘が verified になり得た）。
     # 再現テストが元で失敗し候補で合格した場合だけ、それを直った根拠とする（ADR-020 §3）。
+    # AL-072 / ADR-026 Q2: ただし再現テストは同じプロセスで動き偽装できるため、それだけを根拠に
+    # verified にはしない（REPRO_ONLY_IN_PROCESS、判断不能）。
+    # AL-073: ホスト側で判定する再現テストが元で不一致・候補で全件一致なら、それを根拠にできる
+    # （判定はコンテナの外。仕様の入力を見分ける修正は通る、という黒箱試験の限界は残る）。
     baseline_all_fps = vin.baseline.all_fingerprints | vin.baseline.severe_fingerprints
-    if vin.target_fingerprint not in baseline_all_fps and not repro_fixed:
-        reasons.append(VerificationReason.TARGET_NOT_IN_BASELINE)
+    if vin.target_fingerprint not in baseline_all_fps and not host_fixed:
+        reasons.append(
+            VerificationReason.REPRO_ONLY_IN_PROCESS
+            if repro_fixed
+            else VerificationReason.TARGET_NOT_IN_BASELINE
+        )
 
     # 対象の指摘が候補にまだあるなら未解消（重大度を問わず確認する）
     candidate_all = vin.candidate.all_fingerprints | vin.candidate.severe_fingerprints
@@ -236,6 +314,7 @@ def verify(vin: VerificationInput) -> Verdict:
         # 検査未完了は従来どおり fail（AL-021 の固定テスト）。テスト不明だけが unknown。
         indeterminate = {
             VerificationReason.TARGET_NOT_IN_BASELINE,
+            VerificationReason.REPRO_ONLY_IN_PROCESS,
             VerificationReason.REPRO_DOES_NOT_REPRODUCE,
             VerificationReason.REPRO_UNKNOWN,
             *(
@@ -251,5 +330,30 @@ def verify(vin: VerificationInput) -> Verdict:
         }
         definite = [r for r in reasons if r not in indeterminate]
         result = VerificationResult.FAIL if definite else VerificationResult.UNKNOWN
-        return Verdict(result=result, reasons=tuple(dict.fromkeys(reasons)))
-    return Verdict(result=VerificationResult.PASS, reasons=(VerificationReason.OK,))
+        return Verdict(
+            result=result, reasons=tuple(dict.fromkeys(reasons)), basis=result_basis(vin)
+        )
+    return Verdict(
+        result=VerificationResult.PASS, reasons=(VerificationReason.OK,), basis=result_basis(vin)
+    )
+
+
+def result_basis(vin: VerificationInput) -> ResultBasis:
+    """判定に使ったテストの結果の根拠（ADR-026 推奨 3）。
+
+    ホスト判定の再現テスト（仕様があるとき）の結果が 1 つでも合格・不合格なら host_judged
+    （AL-073）。そうでなく、固定テスト、または（再現テストがあるときの）再現テストの結果が
+    1 つでも合格・不合格なら、同じプロセスで動くテストの報告を使っている。すべて「分からない」なら
+    使っていない。
+    """
+
+    if vin.host_repro_present and any(
+        o is not TestOutcome.UNKNOWN for o in (vin.baseline.host_repro, vin.candidate.host_repro)
+    ):
+        return ResultBasis.HOST_JUDGED
+    outcomes = [vin.baseline.tests, vin.candidate.tests]
+    if vin.repro_present:
+        outcomes += [vin.baseline.repro, vin.candidate.repro]
+    if any(o is not TestOutcome.UNKNOWN for o in outcomes):
+        return ResultBasis.IN_PROCESS
+    return ResultBasis.NONE

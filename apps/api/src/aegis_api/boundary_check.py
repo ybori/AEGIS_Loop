@@ -47,6 +47,8 @@ from aegis_core.safety import BoundaryKind, BoundaryStatus
 PROBE_IMAGE = "busybox@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec"
 
 _HARDENING = (
+    "--pull",
+    "never",  # AL-074 / ADR-027 Q5: イメージを取得しない（無ければ起動せずに失敗する）
     "--network",
     "none",
     "--read-only",
@@ -327,6 +329,9 @@ def check_dynamic_container_boundary(
 
 # 能動検査ラボの対象・検査器の共通強化（--network は呼び出しごとに付ける）。
 _LAB_HARDENING = (
+    # AL-068 / AL-074（ADR-027 Q5）: 未取得でも取得しない（無ければ起動せずに失敗する）
+    "--pull",
+    "never",
     "--read-only",
     "--tmpfs",
     "/tmp:rw,nosuid,size=16m",  # noqa: S108 - container tmpfs spec, not host path
@@ -642,13 +647,11 @@ def docker_app_lab(
         "run",
         "-d",
         "--rm",
-        "--pull",
-        "never",  # AL-068: 未取得でもレジストリから取得しない
         "--name",
         name,
         "--network",
         "none",
-        *_LAB_HARDENING,
+        *_LAB_HARDENING,  # AL-068: `--pull never` を含む（未取得でもレジストリから取得しない）
         *mount_args,
         image,
         *command,

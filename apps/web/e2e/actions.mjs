@@ -1,7 +1,8 @@
 // 画面からの操作の煙試験（AL-047、開発専用）。合成データ入りの API（scripts/ui_smoke_api.py）と
 // `next start` を 127.0.0.1 で起動した状態で実行し、本物のブラウザで次を確かめる。外部へは接続しない。
 //   取り込み → 確認済みにする → 下書き → 送る内容と送信先の確認（チェックまで送れない）→ 送信
-//   → AI の差分（文字として）→ 承認（チェックまで押せない）→ 隔離した環境で確かめる → 「塞がったことを確認」
+//   → AI の差分（文字として）→ 承認（チェックまで押せない）→ 隔離した環境で確かめる → 「確かめられなかった」
+//   （AL-072: 取り込んだ外部の指摘は、同じプロセスで動く再現テストの結果だけでは「確かめた」にしない）
 //   禁止パス（tests/）を変える差分は平易な理由で拒否される / 読者表示では操作が出ない / 禁止語なし
 //   / 画面外への通信なし / 幅 390px で横スクロールなし
 //
@@ -168,11 +169,13 @@ check(await detail.getByText(/取り込み（ブランチの公開や PR）は�
 // 5. 隔離した環境で確かめる
 const verify = detail.getByRole("button", { name: "隔離した環境で確かめる" });
 await verify.click();
-await detail.getByRole("heading", { name: "この修正で、指摘された穴が塞がったことを確かめました" }).waitFor({ timeout: 120000 });
-check(await detail.getByText("塞がったことを確認", { exact: false }).first().isVisible(), "flow: verification shows 塞がったことを確認");
+await detail.getByRole("heading", { name: "確かめられませんでした" }).waitFor({ timeout: 120000 });
+check(await detail.getByText("塞がったことを確かめました", { exact: false }).count() === 0, "flow: repro-only is not shown as verified");
+check(await detail.getByText("再現テストの結果だけでは「確かめた」にしていません", { exact: false }).first().isVisible(), "flow: repro-only reason shown");
 check(await detail.getByText(/再現テストの結果: 修正前 不合格 → 修正後 合格/).isVisible(), "flow: repro test result shown");
+check(await detail.getByText("テストの結果について").isVisible(), "flow: test basis note shown");
 await noForbidden("flow verified");
-await shot("05-verified-pass");
+await shot("05-verified-repro-only-unknown");
 
 // 6. 禁止パス（tests/）を変える差分は、平易な理由で拒否される
 await openFinding();
@@ -236,10 +239,10 @@ await detail.getByRole("region", { name: "承認する差分の全行" }).waitFo
 await noHorizontalScroll("mobile approve diff");
 await shot("11-mobile-approve-diff");
 await page.goto(`${BASE}/repairs?project=${flow.id}`);
-await page.getByRole("button", { name: /塞がったことを確認/ }).first().click();
-await page.getByRole("heading", { name: "この修正で、指摘された穴が塞がったことを確かめました" }).waitFor();
-await noHorizontalScroll("mobile repairs pass");
-await shot("12-mobile-repairs-pass");
+await page.getByRole("button", { name: /確かめられなかった/ }).first().click();
+await page.getByRole("heading", { name: "確かめられませんでした" }).waitFor();
+await noHorizontalScroll("mobile repairs result");
+await shot("12-mobile-repairs-result");
 
 check(dialogs === 0, "no browser dialogs");
 // 想定どおりの応答: 未確認の修正の確認結果（404）、拒否した承認（422）

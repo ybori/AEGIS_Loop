@@ -68,7 +68,7 @@ def _setup(
         for h in make_harness(
             tmp_path,
             allowed_roots=(allowed,),
-            accept_container_test_boundary=True,
+            accept_static_container_boundary=True,
             model=_cfg(srv, **cfg_kw),
         ):
             csrf, _pid, fid = _seed(h, allowed, ai=True, budget_micros=budget)

@@ -92,8 +92,22 @@ uv run aegis serve
 uv run aegis worker --once
 ```
 
+隔離コンテナを使う機能は、データディレクトリの `config.toml` で利用者が明示的に受け入れたときだけ有効になる（ADR-028。既定はすべて false）。
+
+| 設定 | 既定 | true にしたとき |
+|---|---|---|
+| `accept_static_container_boundary` | false | 起動時に静的検査の隔離境界を実測し、VERIFIED なら静的検査と修正の再検証（検査部分）を使える。対象のコードは実行しない |
+| `accept_target_test_execution` | false | 対象のテスト（固定テスト・再現テスト・ホスト判定の再現テストの実行器。対象のコードの実行）を隔離コンテナで動かす。上の設定と境界の実測 VERIFIED も必要 |
+| `accept_test_dependency_install` | false | テスト用に PyPI から wheel のみを導入する（ADR-014）。上のテスト実行の受け入れも必要 |
+
+静的検査だけを受け入れた構成（上の 2 つが true / false）では、修正の再検証でテストを動かさないため、判定は「確かめられませんでした」（unknown）になり verified にならない。
+旧キー `accept_container_test_boundary` は、この版の間だけ `accept_static_container_boundary` の別名として読み、起動時に警告と監査（`settings.notice`）を残す。テスト実行の受け入れにはならない。
+旧キーと `accept_static_container_boundary` の値が食い違えば起動しない。次の版では旧キーが書かれていれば起動しない。
+
 ### 外部の検出結果（SARIF 2.1.0）の取り込み（AL-044 / ADR-020）
 外部ツールの SARIF を、登録済みプロジェクトの特定コミットに対する指摘として取り込める（ログイン・CSRF トークン必須）。
+取り込みにはポリシーで操作 `import_findings` を明示的に許可しておく（ADR-028。検査の開始 `start_static_scan` とは別の許可で、以前からのポリシーには自動で加わらない）。
+取り込みは対象のコードを実行しないため、隔離境界の受け入れ設定には依らない。
 SARIF は信頼しないデータとして扱い、コード片（`snippet` 等）は保存しない。コミットに無いパス・不正なパスは捨てて件数を返す。
 
 ```bash
@@ -106,5 +120,9 @@ curl -sS -X POST http://127.0.0.1:8765/api/v1/projects/<project_id>/imports/sari
 
 指摘は `external:<source_name>` の名前空間で一覧・レポートに出る（run の trigger は `import`）。上限: 本文 10 MB、
 JSON の入れ子 64 段、run 50 件、結果 20,000 件。同じ SARIF の再送は 409。詳細は [AL-044 の記録](docs/evidence/AL-044-sarif-import.md)。
+取り込んだ指摘の修正は、unittest 形式の再現テスト（`security_tests/test*.py`）の結果だけでは「確認済み」にならない（unknown・`repro_only_in_process`）。
+テストは対象コードと同じプロセスで動き報告を偽れるため（ADR-026、[AL-072 の記録](docs/evidence/AL-072-repro-forgery.md)）。
+判定をテストの外に置く宣言的な再現テスト（`security_tests/*.repro.json`。関数・JSON の入力・期待を書き、ホストが観測を期待と比べる）が
+元で不一致・修正後に全件一致なら確認済みにできる（根拠 `host_judged`。試作、[AL-073 の記録](docs/evidence/AL-073-host-judged-repro.md)・ADR-026 追記）。
 
 `scripts/check-python.sh` は `@pytest.mark.safety` の試験が SKIP された場合に失敗する（安全関連の SKIP はリリース不可）。

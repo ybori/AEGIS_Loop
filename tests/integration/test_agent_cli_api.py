@@ -40,7 +40,7 @@ def _setup(
     allowed = tmp_path / "work"
     allowed.mkdir()
     for h in make_harness(
-        tmp_path, allowed_roots=(allowed,), accept_container_test_boundary=True, model=cfg
+        tmp_path, allowed_roots=(allowed,), accept_static_container_boundary=True, model=cfg
     ):
         csrf, _pid, fid = _seed(h, allowed, ai=True, budget_micros=budget)
         yield h, csrf, fid

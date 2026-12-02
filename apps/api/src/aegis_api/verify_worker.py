@@ -14,6 +14,12 @@
 AL-045 / ADR-020 §3: 元スナップショットに security_tests/（再現テスト）があれば、固定テストと
 同じランナー（同じ受け入れ条件・隔離・合言葉・依存）で元・候補の両方に実行し、判定に渡す。
 ランナーが無効なら結果は unknown（verified にならない）。監査には結果の種類と件数だけを残す。
+
+AL-073 / ADR-026 案 G: 元または候補に security_tests/*.repro.json（ホスト側で判定する
+再現テストの仕様）があれば、同じランナー（同じ受け入れ条件: `accept_static_container_boundary` と
+`accept_target_test_execution` の両方かつ静的境界 VERIFIED（ADR-028）・隔離・依存）で固定の
+実行器を元・候補の両方に動かし、ホストが観測を期待と比べた結果を判定に渡す。監査には結果の種類・件数・
+判断不能の理由（固定語）だけを残す（引数・戻り値・出力は残さない）。
 """
 
 from __future__ import annotations
@@ -45,6 +51,7 @@ from aegis_core.verification import SideResult, TestOutcome, Verdict, Verificati
 from .db.audit import record_audit
 from .db.models import Finding, Project, Repair, Run, ScannerRun
 from .gitsafe import GitError
+from .host_repro import HostReproRun, has_host_repro_specs, host_repro_digest, unknown_run
 from .policy import latest_policy, to_snapshot
 from .registration import registered_root_intact
 from .repairs import RepairError, load_patch_text, record_verification
@@ -59,6 +66,7 @@ from .test_runner import (
     prepare_test_runner,
     repro_manifest_digest,
     repro_run_stats,
+    run_host_repro_tests,
     run_repro_tests,
     run_stats,
     test_manifest_digest,
@@ -195,6 +203,40 @@ def _audit_repro(
             "baseline": base.value,
             "candidate": cand.value,
             "ran": stats.ran if stats is not None else None,
+        },
+    )
+
+
+def _audit_host_repro(
+    db: Session,
+    repair: Repair,
+    base: HostReproRun,
+    cand: HostReproRun,
+    actor: str,
+    now: datetime,
+) -> None:
+    """ホスト判定の再現テストの結果を監査に残す（AL-073）。種類・件数・理由の固定語だけ。"""
+
+    record_audit(
+        db,
+        actor=actor,
+        action="repair.host_repro_tests",
+        entity_type="repair",
+        entity_id=str(repair.id),
+        outcome=(
+            AuditOutcome.SUCCESS
+            if base.outcome is TestOutcome.FAILED and cand.outcome is TestOutcome.PASSED
+            else AuditOutcome.ERROR
+        ),
+        at=now,
+        metadata={
+            "baseline": base.outcome.value,
+            "candidate": cand.outcome.value,
+            "cases": base.cases,
+            "baseline_matched": base.matched,
+            "candidate_matched": cand.matched,
+            "baseline_error": base.error,
+            "candidate_error": cand.error,
         },
     )
 
@@ -351,6 +393,17 @@ def run_repair_verification(
             )
             _audit_repro(db, repair, base_repro, cand_repro, active_runner, base_dir, actor, now)
 
+        # 6c. ホスト側で判定する再現テスト（AL-073）。仕様が片側にでもあれば両側で実行する
+        host_present = has_host_repro_specs(base_dir) or has_host_repro_specs(cand_dir)
+        base_host = cand_host = unknown_run("not_present")
+        if host_present:
+            base_host = run_host_repro_tests(active_runner, base_dir)
+            cand_host = run_host_repro_tests(active_runner, cand_dir)
+            if cand_host.cases != base_host.cases:
+                # 件数が元と違えば候補の結果を判定材料にしない（仕様のダイジェストでも比べる）
+                cand_host = unknown_run("count_mismatch", cand_host.cases)
+            _audit_host_repro(db, repair, base_host, cand_host, actor, now)
+
         vin = VerificationInput(
             baseline=SideResult(
                 base_scan.scan_succeeded and not base_info.coverage_gaps,
@@ -360,6 +413,8 @@ def run_repair_verification(
                 base_scan.all_fingerprints,
                 repro=base_repro,
                 repro_manifest_digest=repro_manifest_digest(base_dir),
+                host_repro=base_host.outcome,
+                host_repro_digest=host_repro_digest(base_dir),
             ),
             candidate=SideResult(
                 cand_scan.scan_succeeded and not cand_info.coverage_gaps,
@@ -369,10 +424,13 @@ def run_repair_verification(
                 cand_scan.all_fingerprints,
                 repro=cand_repro,
                 repro_manifest_digest=repro_manifest_digest(cand_dir),
+                host_repro=cand_host.outcome,
+                host_repro_digest=host_repro_digest(cand_dir),
             ),
             target_fingerprint=finding.fingerprint,
             patch_approved=True,
             repro_present=repro_present,
+            host_repro_present=host_present,
         )
         # 7. 判定と記録
         repair, verdict = record_verification(
