@@ -1,0 +1,3471 @@
+{
+ "description": "AL-062 one-time evaluation on the frozen cve3 set (AL-061). Exported-slice coverage (exact span, no tolerance) per strategy x budget, scored with both scripts/codemap_slice_coverage.py (AL-062) and scripts/slice_coverage.py (AL-061). No AI was used. See docs/evidence/AL-062-cve3-evaluation.md.",
+ "measured_at": "2026-12-02",
+ "code": {
+  "old": "91d349d (AL-061 baseline commit; slicer/export identical to 1104610, catalog v1)",
+  "new": "5f73f1d (AL-062, catalog v2) merged with 91d349d"
+ },
+ "labels": {
+  "old-*": "old code, AL-048/049 selection, catalog v1",
+  "legacy-*": "AL-062 code --strategy legacy (old selection, catalog v2)",
+  "coverage-*": "AL-062 code --strategy coverage",
+  "bN": "--budget-lines N",
+  "fpM": "--file-pass-lines M"
+ },
+ "export_seconds": {
+  "old-b1000": 37,
+  "old-b2000": 39,
+  "old-b2000-fp5000": 39,
+  "legacy-b1000": 39,
+  "legacy-b2000": 37,
+  "legacy-b5000": 36,
+  "legacy-b10000": 35,
+  "legacy-b1000-fp2000": 36,
+  "legacy-b2000-fp5000": 35,
+  "coverage-b1000": 35,
+  "coverage-b2000": 36,
+  "coverage-b5000": 33,
+  "coverage-b1000-fp2000": 34,
+  "coverage-b2000-fp5000": 35
+ },
+ "codemap_catalog_v2_totals": {
+  "functions_total": 10688,
+  "sinks_total": 1332,
+  "slices_total": 2344,
+  "slices_entry": 1012,
+  "slices_sink_only": 1021,
+  "slices_entry_only": 311
+ },
+ "codemap_catalog_v2_advisories": {
+  "n": 40,
+  "any_slice": 23,
+  "entry_slice": 4,
+  "sink_only_slice": 19,
+  "entry_only_slice": 2,
+  "in_function": 36,
+  "near_sink": 21,
+  "detectable_n": 28,
+  "detectable_any_slice": 22,
+  "budget": {
+   "1000": 20,
+   "2000": 21,
+   "5000": 22,
+   "10000": 23,
+   "20000": 23,
+   "50000": 23
+  }
+ },
+ "runs": {
+  "old-b1000": {
+   "al062_scorer": {
+    "advisories": {
+     "n": 40,
+     "in": 19,
+     "in_tol3": 20
+    },
+    "loci": {
+     "n": 79,
+     "in": 43,
+     "in_tol3": 44
+    },
+    "loci_detectable": {
+     "n": 54,
+     "in": 43,
+     "in_tol3": 43
+    },
+    "read": {
+     "lines_union_total": 18377,
+     "lines_union_median": 348,
+     "lines_union_max": 1000,
+     "lines_sum_total": 82716,
+     "slices_total": 1220,
+     "chars_union_total": 731001
+    }
+   },
+   "al061_scorer": {
+    "all": {
+     "locations": 79,
+     "locations_covered": 43,
+     "advisories": 40,
+     "advisories_covered": 19
+    },
+    "detectable_locations": {
+     "locations": 54,
+     "locations_covered": 43,
+     "advisories": 28,
+     "advisories_covered": 19
+    },
+    "detectable_advisories": {
+     "locations": 54,
+     "locations_covered": 43,
+     "advisories": 28,
+     "advisories_covered": 19
+    },
+    "slices": 1220,
+    "lines_read_total": 18377
+   },
+   "scorer_item_disagreements": [],
+   "advisories_by_cvss_v3_band": {
+    "Critical": [
+     11,
+     7
+    ],
+    "Medium": [
+     17,
+     7
+    ],
+    "High": [
+     9,
+     4
+    ],
+    "none": [
+     1,
+     0
+    ],
+    "Low": [
+     2,
+     1
+    ]
+   },
+   "advisories_by_ghsa_severity": {
+    "CRITICAL": [
+     10,
+     6
+    ],
+    "MODERATE": [
+     16,
+     5
+    ],
+    "HIGH": [
+     11,
+     7
+    ],
+    "LOW": [
+     3,
+     1
+    ]
+   },
+   "advisories_by_class": {
+    "code-eval": [
+     3,
+     1
+    ],
+    "command-injection": [
+     3,
+     2
+    ],
+    "deserialization": [
+     3,
+     2
+    ],
+    "hardcoded-secret": [
+     1,
+     0
+    ],
+    "insecure-random": [
+     3,
+     2
+    ],
+    "open-redirect": [
+     3,
+     1
+    ],
+    "other": [
+     3,
+     0
+    ],
+    "path-traversal": [
+     3,
+     2
+    ],
+    "sql-injection": [
+     3,
+     1
+    ],
+    "ssrf": [
+     3,
+     1
+    ],
+    "ssti": [
+     3,
+     2
+    ],
+    "xss": [
+     3,
+     0
+    ],
+    "xxe": [
+     3,
+     2
+    ],
+    "yaml-load": [
+     3,
+     3
+    ]
+   },
+   "per_target": [
+    ["searchor", 6, 72, 2139, 1, 1],
+    ["pgadmin4", 5, 164, 6554, 1, 0],
+    ["smolagents", 46, 861, 38235, 1, 0],
+    ["salt", 47, 999, 35559, 2, 0],
+    ["apkleaks", 9, 64, 2377, 1, 1],
+    ["paddle", 36, 998, 38455, 2, 2],
+    ["vllm", 23, 260, 11435, 1, 1],
+    ["sglang", 52, 995, 40261, 1, 0],
+    ["python-socketio", 7, 229, 11280, 5, 5],
+    ["lxdui", 206, 1000, 41480, 1, 0],
+    ["lemur", 15, 107, 3933, 12, 12],
+    ["vantage6", 13, 279, 10313, 1, 0],
+    ["pyrad", 20, 104, 4177, 3, 3],
+    ["flask-security", 58, 986, 37579, 1, 0],
+    ["omero-web", 23, 986, 36636, 2, 2],
+    ["taguette", 23, 496, 18866, 2, 0],
+    ["nsupdate", 2, 2, 63, 1, 0],
+    ["rdiffweb", 4, 25, 806, 1, 0],
+    ["turbogears", 35, 364, 15108, 1, 0],
+    ["coderedcms", 80, 892, 36518, 1, 1],
+    ["copyparty", 51, 985, 30707, 1, 0],
+    ["dagster", 13, 79, 3022, 1, 1],
+    ["arches", 17, 1000, 47261, 3, 3],
+    ["langgraph", 22, 695, 29245, 1, 0],
+    ["tortoise-orm", 22, 348, 15164, 12, 0],
+    ["mobsf", 192, 991, 37829, 1, 0],
+    ["local-deep-research", 21, 985, 42756, 2, 2],
+    ["glance", 0, 0, 0, 1, 0],
+    ["skyvern", 20, 510, 24165, 1, 1],
+    ["nonebot2", 0, 0, 0, 1, 0],
+    ["spacy-llm", 5, 69, 3382, 1, 1],
+    ["django-unicorn", 3, 230, 9389, 1, 0],
+    ["ckan", 7, 324, 10744, 2, 0],
+    ["sentry", 34, 689, 25927, 2, 0],
+    ["biopython", 27, 383, 16999, 1, 0],
+    ["python-docx", 8, 44, 1679, 2, 2],
+    ["guardrails", 14, 201, 7554, 2, 2],
+    ["pyanyapi", 1, 5, 196, 1, 1],
+    ["django-tastypie", 4, 53, 2023, 1, 1],
+    ["pydrive2", 49, 903, 31185, 1, 1]
+   ],
+   "lines_union_median": 348
+  },
+  "old-b2000": {
+   "al062_scorer": {
+    "advisories": {
+     "n": 40,
+     "in": 19,
+     "in_tol3": 20
+    },
+    "loci": {
+     "n": 79,
+     "in": 43,
+     "in_tol3": 44
+    },
+    "loci_detectable": {
+     "n": 54,
+     "in": 43,
+     "in_tol3": 43
+    },
+    "read": {
+     "lines_union_total": 25890,
+     "lines_union_median": 348,
+     "lines_union_max": 1995,
+     "lines_sum_total": 135470,
+     "slices_total": 1799,
+     "chars_union_total": 1026958
+    }
+   },
+   "al061_scorer": {
+    "all": {
+     "locations": 79,
+     "locations_covered": 43,
+     "advisories": 40,
+     "advisories_covered": 19
+    },
+    "detectable_locations": {
+     "locations": 54,
+     "locations_covered": 43,
+     "advisories": 28,
+     "advisories_covered": 19
+    },
+    "detectable_advisories": {
+     "locations": 54,
+     "locations_covered": 43,
+     "advisories": 28,
+     "advisories_covered": 19
+    },
+    "slices": 1799,
+    "lines_read_total": 25890
+   },
+   "scorer_item_disagreements": [],
+   "advisories_by_cvss_v3_band": {
+    "Critical": [
+     11,
+     7
+    ],
+    "Medium": [
+     17,
+     7
+    ],
+    "High": [
+     9,
+     4
+    ],
+    "none": [
+     1,
+     0
+    ],
+    "Low": [
+     2,
+     1
+    ]
+   },
+   "advisories_by_ghsa_severity": {
+    "CRITICAL": [
+     10,
+     6
+    ],
+    "MODERATE": [
+     16,
+     5
+    ],
+    "HIGH": [
+     11,
+     7
+    ],
+    "LOW": [
+     3,
+     1
+    ]
+   },
+   "advisories_by_class": {
+    "code-eval": [
+     3,
+     1
+    ],
+    "command-injection": [
+     3,
+     2
+    ],
+    "deserialization": [
+     3,
+     2
+    ],
+    "hardcoded-secret": [
+     1,
+     0
+    ],
+    "insecure-random": [
+     3,
+     2
+    ],
+    "open-redirect": [
+     3,
+     1
+    ],
+    "other": [
+     3,
+     0
+    ],
+    "path-traversal": [
+     3,
+     2
+    ],
+    "sql-injection": [
+     3,
+     1
+    ],
+    "ssrf": [
+     3,
+     1
+    ],
+    "ssti": [
+     3,
+     2
+    ],
+    "xss": [
+     3,
+     0
+    ],
+    "xxe": [
+     3,
+     2
+    ],
+    "yaml-load": [
+     3,
+     3
+    ]
+   },
+   "per_target": [
+    ["searchor", 6, 72, 2139, 1, 1],
+    ["pgadmin4", 5, 164, 6554, 1, 0],
+    ["smolagents", 46, 861, 38235, 1, 0],
+    ["salt", 78, 1992, 76596, 2, 0],
+    ["apkleaks", 9, 64, 2377, 1, 1],
+    ["paddle", 54, 1537, 59518, 2, 2],
+    ["vllm", 23, 260, 11435, 1, 1],
+    ["sglang", 69, 1307, 52210, 1, 0],
+    ["python-socketio", 7, 229, 11280, 5, 5],
+    ["lxdui", 563, 1822, 73362, 1, 0],
+    ["lemur", 15, 107, 3933, 12, 12],
+    ["vantage6", 13, 279, 10313, 1, 0],
+    ["pyrad", 20, 104, 4177, 3, 3],
+    ["flask-security", 62, 1418, 54333, 1, 0],
+    ["omero-web", 30, 1573, 60419, 2, 2],
+    ["taguette", 23, 496, 18866, 2, 0],
+    ["nsupdate", 2, 2, 63, 1, 0],
+    ["rdiffweb", 4, 25, 806, 1, 0],
+    ["turbogears", 35, 364, 15108, 1, 0],
+    ["coderedcms", 80, 892, 36518, 1, 1],
+    ["copyparty", 85, 1985, 64524, 1, 0],
+    ["dagster", 13, 79, 3022, 1, 1],
+    ["arches", 49, 1928, 88946, 3, 3],
+    ["langgraph", 22, 695, 29245, 1, 0],
+    ["tortoise-orm", 22, 348, 15164, 12, 0],
+    ["mobsf", 259, 1995, 75884, 1, 0],
+    ["local-deep-research", 33, 1881, 78688, 2, 2],
+    ["glance", 0, 0, 0, 1, 0],
+    ["skyvern", 20, 510, 24165, 1, 1],
+    ["nonebot2", 0, 0, 0, 1, 0],
+    ["spacy-llm", 5, 69, 3382, 1, 1],
+    ["django-unicorn", 3, 230, 9389, 1, 0],
+    ["ckan", 7, 324, 10744, 2, 0],
+    ["sentry", 34, 689, 25927, 2, 0],
+    ["biopython", 27, 383, 16999, 1, 0],
+    ["python-docx", 8, 44, 1679, 2, 2],
+    ["guardrails", 14, 201, 7554, 2, 2],
+    ["pyanyapi", 1, 5, 196, 1, 1],
+    ["django-tastypie", 4, 53, 2023, 1, 1],
+    ["pydrive2", 49, 903, 31185, 1, 1]
+   ],
+   "lines_union_median": 348
+  },
+  "old-b2000-fp5000": {
+   "al062_scorer": {
+    "advisories": {
+     "n": 40,
+     "in": 32,
+     "in_tol3": 32
+    },
+    "loci": {
+     "n": 79,
+     "in": 62,
+     "in_tol3": 62
+    },
+    "loci_detectable": {
+     "n": 54,
+     "in": 49,
+     "in_tol3": 49
+    },
+    "read": {
+     "lines_union_total": 106525,
+     "lines_union_median": 2243,
+     "lines_union_max": 6473,
+     "lines_sum_total": 235637,
+     "slices_total": 2330,
+     "chars_union_total": 4171939
+    }
+   },
+   "al061_scorer": {
+    "all": {
+     "locations": 79,
+     "locations_covered": 62,
+     "advisories": 40,
+     "advisories_covered": 32
+    },
+    "detectable_locations": {
+     "locations": 54,
+     "locations_covered": 49,
+     "advisories": 28,
+     "advisories_covered": 24
+    },
+    "detectable_advisories": {
+     "locations": 54,
+     "locations_covered": 49,
+     "advisories": 28,
+     "advisories_covered": 24
+    },
+    "slices": 2330,
+    "lines_read_total": 106525
+   },
+   "scorer_item_disagreements": [],
+   "advisories_by_cvss_v3_band": {
+    "Critical": [
+     11,
+     8
+    ],
+    "Medium": [
+     17,
+     14
+    ],
+    "High": [
+     9,
+     7
+    ],
+    "none": [
+     1,
+     1
+    ],
+    "Low": [
+     2,
+     2
+    ]
+   },
+   "advisories_by_ghsa_severity": {
+    "CRITICAL": [
+     10,
+     7
+    ],
+    "MODERATE": [
+     16,
+     13
+    ],
+    "HIGH": [
+     11,
+     9
+    ],
+    "LOW": [
+     3,
+     3
+    ]
+   },
+   "advisories_by_class": {
+    "code-eval": [
+     3,
+     2
+    ],
+    "command-injection": [
+     3,
+     3
+    ],
+    "deserialization": [
+     3,
+     3
+    ],
+    "hardcoded-secret": [
+     1,
+     0
+    ],
+    "insecure-random": [
+     3,
+     3
+    ],
+    "open-redirect": [
+     3,
+     3
+    ],
+    "other": [
+     3,
+     1
+    ],
+    "path-traversal": [
+     3,
+     2
+    ],
+    "sql-injection": [
+     3,
+     3
+    ],
+    "ssrf": [
+     3,
+     2
+    ],
+    "ssti": [
+     3,
+     3
+    ],
+    "xss": [
+     3,
+     1
+    ],
+    "xxe": [
+     3,
+     3
+    ],
+    "yaml-load": [
+     3,
+     3
+    ]
+   },
+   "per_target": [
+    ["searchor", 8, 100, 2381, 1, 1],
+    ["pgadmin4", 9, 974, 34947, 1, 0],
+    ["smolagents", 65, 4950, 199424, 1, 1],
+    ["salt", 99, 5760, 208934, 2, 1],
+    ["apkleaks", 10, 143, 4640, 1, 1],
+    ["paddle", 72, 4995, 188240, 2, 2],
+    ["vllm", 37, 3230, 129859, 1, 1],
+    ["sglang", 88, 4887, 164744, 1, 1],
+    ["python-socketio", 17, 1939, 86932, 5, 5],
+    ["lxdui", 580, 2798, 100794, 1, 0],
+    ["lemur", 20, 856, 27576, 12, 12],
+    ["vantage6", 31, 2921, 98284, 1, 1],
+    ["pyrad", 31, 1827, 62749, 3, 3],
+    ["flask-security", 87, 4975, 168148, 1, 1],
+    ["omero-web", 34, 2243, 84350, 2, 2],
+    ["taguette", 36, 2946, 104799, 2, 2],
+    ["nsupdate", 3, 32, 841, 1, 0],
+    ["rdiffweb", 10, 447, 16453, 1, 1],
+    ["turbogears", 51, 2165, 79229, 1, 0],
+    ["coderedcms", 127, 5309, 405760, 1, 1],
+    ["copyparty", 103, 6473, 210429, 1, 0],
+    ["dagster", 18, 1098, 41124, 1, 1],
+    ["arches", 80, 5399, 221959, 3, 3],
+    ["langgraph", 28, 1260, 49683, 1, 1],
+    ["tortoise-orm", 37, 2071, 81925, 12, 6],
+    ["mobsf", 287, 4387, 251233, 1, 1],
+    ["local-deep-research", 50, 4346, 167385, 2, 2],
+    ["glance", 0, 0, 0, 1, 0],
+    ["skyvern", 32, 3187, 132276, 1, 1],
+    ["nonebot2", 1, 187, 6231, 1, 1],
+    ["spacy-llm", 9, 638, 25322, 1, 1],
+    ["django-unicorn", 7, 921, 31200, 1, 1],
+    ["ckan", 22, 4456, 149946, 2, 0],
+    ["sentry", 67, 4867, 174592, 2, 0],
+    ["biopython", 34, 1898, 75826, 1, 1],
+    ["python-docx", 35, 4940, 151498, 2, 2],
+    ["guardrails", 22, 1349, 46498, 2, 2],
+    ["pyanyapi", 3, 393, 11999, 1, 1],
+    ["django-tastypie", 10, 756, 26299, 1, 1],
+    ["pydrive2", 70, 4402, 147430, 1, 1]
+   ],
+   "lines_union_median": 2243
+  },
+  "legacy-b1000": {
+   "al062_scorer": {
+    "advisories": {
+     "n": 40,
+     "in": 19,
+     "in_tol3": 20
+    },
+    "loci": {
+     "n": 79,
+     "in": 43,
+     "in_tol3": 44
+    },
+    "loci_detectable": {
+     "n": 54,
+     "in": 43,
+     "in_tol3": 43
+    },
+    "read": {
+     "lines_union_total": 18377,
+     "lines_union_median": 348,
+     "lines_union_max": 1000,
+     "lines_sum_total": 82716,
+     "slices_total": 1220,
+     "chars_union_total": 731001
+    }
+   },
+   "al061_scorer": {
+    "all": {
+     "locations": 79,
+     "locations_covered": 43,
+     "advisories": 40,
+     "advisories_covered": 19
+    },
+    "detectable_locations": {
+     "locations": 54,
+     "locations_covered": 43,
+     "advisories": 28,
+     "advisories_covered": 19
+    },
+    "detectable_advisories": {
+     "locations": 54,
+     "locations_covered": 43,
+     "advisories": 28,
+     "advisories_covered": 19
+    },
+    "slices": 1220,
+    "lines_read_total": 18377
+   },
+   "scorer_item_disagreements": [],
+   "advisories_by_cvss_v3_band": {
+    "Critical": [
+     11,
+     7
+    ],
+    "Medium": [
+     17,
+     7
+    ],
+    "High": [
+     9,
+     4
+    ],
+    "none": [
+     1,
+     0
+    ],
+    "Low": [
+     2,
+     1
+    ]
+   },
+   "advisories_by_ghsa_severity": {
+    "CRITICAL": [
+     10,
+     6
+    ],
+    "MODERATE": [
+     16,
+     5
+    ],
+    "HIGH": [
+     11,
+     7
+    ],
+    "LOW": [
+     3,
+     1
+    ]
+   },
+   "advisories_by_class": {
+    "code-eval": [
+     3,
+     1
+    ],
+    "command-injection": [
+     3,
+     2
+    ],
+    "deserialization": [
+     3,
+     2
+    ],
+    "hardcoded-secret": [
+     1,
+     0
+    ],
+    "insecure-random": [
+     3,
+     2
+    ],
+    "open-redirect": [
+     3,
+     1
+    ],
+    "other": [
+     3,
+     0
+    ],
+    "path-traversal": [
+     3,
+     2
+    ],
+    "sql-injection": [
+     3,
+     1
+    ],
+    "ssrf": [
+     3,
+     1
+    ],
+    "ssti": [
+     3,
+     2
+    ],
+    "xss": [
+     3,
+     0
+    ],
+    "xxe": [
+     3,
+     2
+    ],
+    "yaml-load": [
+     3,
+     3
+    ]
+   },
+   "per_target": [
+    ["searchor", 6, 72, 2139, 1, 1],
+    ["pgadmin4", 5, 164, 6554, 1, 0],
+    ["smolagents", 46, 861, 38235, 1, 0],
+    ["salt", 47, 999, 35559, 2, 0],
+    ["apkleaks", 9, 64, 2377, 1, 1],
+    ["paddle", 36, 998, 38455, 2, 2],
+    ["vllm", 23, 260, 11435, 1, 1],
+    ["sglang", 52, 995, 40261, 1, 0],
+    ["python-socketio", 7, 229, 11280, 5, 5],
+    ["lxdui", 206, 1000, 41480, 1, 0],
+    ["lemur", 15, 107, 3933, 12, 12],
+    ["vantage6", 13, 279, 10313, 1, 0],
+    ["pyrad", 20, 104, 4177, 3, 3],
+    ["flask-security", 58, 986, 37579, 1, 0],
+    ["omero-web", 23, 986, 36636, 2, 2],
+    ["taguette", 23, 496, 18866, 2, 0],
+    ["nsupdate", 2, 2, 63, 1, 0],
+    ["rdiffweb", 4, 25, 806, 1, 0],
+    ["turbogears", 35, 364, 15108, 1, 0],
+    ["coderedcms", 80, 892, 36518, 1, 1],
+    ["copyparty", 51, 985, 30707, 1, 0],
+    ["dagster", 13, 79, 3022, 1, 1],
+    ["arches", 17, 1000, 47261, 3, 3],
+    ["langgraph", 22, 695, 29245, 1, 0],
+    ["tortoise-orm", 22, 348, 15164, 12, 0],
+    ["mobsf", 192, 991, 37829, 1, 0],
+    ["local-deep-research", 21, 985, 42756, 2, 2],
+    ["glance", 0, 0, 0, 1, 0],
+    ["skyvern", 20, 510, 24165, 1, 1],
+    ["nonebot2", 0, 0, 0, 1, 0],
+    ["spacy-llm", 5, 69, 3382, 1, 1],
+    ["django-unicorn", 3, 230, 9389, 1, 0],
+    ["ckan", 7, 324, 10744, 2, 0],
+    ["sentry", 34, 689, 25927, 2, 0],
+    ["biopython", 27, 383, 16999, 1, 0],
+    ["python-docx", 8, 44, 1679, 2, 2],
+    ["guardrails", 14, 201, 7554, 2, 2],
+    ["pyanyapi", 1, 5, 196, 1, 1],
+    ["django-tastypie", 4, 53, 2023, 1, 1],
+    ["pydrive2", 49, 903, 31185, 1, 1]
+   ],
+   "lines_union_median": 348
+  },
+  "legacy-b2000": {
+   "al062_scorer": {
+    "advisories": {
+     "n": 40,
+     "in": 19,
+     "in_tol3": 20
+    },
+    "loci": {
+     "n": 79,
+     "in": 43,
+     "in_tol3": 44
+    },
+    "loci_detectable": {
+     "n": 54,
+     "in": 43,
+     "in_tol3": 43
+    },
+    "read": {
+     "lines_union_total": 25890,
+     "lines_union_median": 348,
+     "lines_union_max": 1995,
+     "lines_sum_total": 135470,
+     "slices_total": 1799,
+     "chars_union_total": 1026958
+    }
+   },
+   "al061_scorer": {
+    "all": {
+     "locations": 79,
+     "locations_covered": 43,
+     "advisories": 40,
+     "advisories_covered": 19
+    },
+    "detectable_locations": {
+     "locations": 54,
+     "locations_covered": 43,
+     "advisories": 28,
+     "advisories_covered": 19
+    },
+    "detectable_advisories": {
+     "locations": 54,
+     "locations_covered": 43,
+     "advisories": 28,
+     "advisories_covered": 19
+    },
+    "slices": 1799,
+    "lines_read_total": 25890
+   },
+   "scorer_item_disagreements": [],
+   "advisories_by_cvss_v3_band": {
+    "Critical": [
+     11,
+     7
+    ],
+    "Medium": [
+     17,
+     7
+    ],
+    "High": [
+     9,
+     4
+    ],
+    "none": [
+     1,
+     0
+    ],
+    "Low": [
+     2,
+     1
+    ]
+   },
+   "advisories_by_ghsa_severity": {
+    "CRITICAL": [
+     10,
+     6
+    ],
+    "MODERATE": [
+     16,
+     5
+    ],
+    "HIGH": [
+     11,
+     7
+    ],
+    "LOW": [
+     3,
+     1
+    ]
+   },
+   "advisories_by_class": {
+    "code-eval": [
+     3,
+     1
+    ],
+    "command-injection": [
+     3,
+     2
+    ],
+    "deserialization": [
+     3,
+     2
+    ],
+    "hardcoded-secret": [
+     1,
+     0
+    ],
+    "insecure-random": [
+     3,
+     2
+    ],
+    "open-redirect": [
+     3,
+     1
+    ],
+    "other": [
+     3,
+     0
+    ],
+    "path-traversal": [
+     3,
+     2
+    ],
+    "sql-injection": [
+     3,
+     1
+    ],
+    "ssrf": [
+     3,
+     1
+    ],
+    "ssti": [
+     3,
+     2
+    ],
+    "xss": [
+     3,
+     0
+    ],
+    "xxe": [
+     3,
+     2
+    ],
+    "yaml-load": [
+     3,
+     3
+    ]
+   },
+   "per_target": [
+    ["searchor", 6, 72, 2139, 1, 1],
+    ["pgadmin4", 5, 164, 6554, 1, 0],
+    ["smolagents", 46, 861, 38235, 1, 0],
+    ["salt", 78, 1992, 76596, 2, 0],
+    ["apkleaks", 9, 64, 2377, 1, 1],
+    ["paddle", 54, 1537, 59518, 2, 2],
+    ["vllm", 23, 260, 11435, 1, 1],
+    ["sglang", 69, 1307, 52210, 1, 0],
+    ["python-socketio", 7, 229, 11280, 5, 5],
+    ["lxdui", 563, 1822, 73362, 1, 0],
+    ["lemur", 15, 107, 3933, 12, 12],
+    ["vantage6", 13, 279, 10313, 1, 0],
+    ["pyrad", 20, 104, 4177, 3, 3],
+    ["flask-security", 62, 1418, 54333, 1, 0],
+    ["omero-web", 30, 1573, 60419, 2, 2],
+    ["taguette", 23, 496, 18866, 2, 0],
+    ["nsupdate", 2, 2, 63, 1, 0],
+    ["rdiffweb", 4, 25, 806, 1, 0],
+    ["turbogears", 35, 364, 15108, 1, 0],
+    ["coderedcms", 80, 892, 36518, 1, 1],
+    ["copyparty", 85, 1985, 64524, 1, 0],
+    ["dagster", 13, 79, 3022, 1, 1],
+    ["arches", 49, 1928, 88946, 3, 3],
+    ["langgraph", 22, 695, 29245, 1, 0],
+    ["tortoise-orm", 22, 348, 15164, 12, 0],
+    ["mobsf", 259, 1995, 75884, 1, 0],
+    ["local-deep-research", 33, 1881, 78688, 2, 2],
+    ["glance", 0, 0, 0, 1, 0],
+    ["skyvern", 20, 510, 24165, 1, 1],
+    ["nonebot2", 0, 0, 0, 1, 0],
+    ["spacy-llm", 5, 69, 3382, 1, 1],
+    ["django-unicorn", 3, 230, 9389, 1, 0],
+    ["ckan", 7, 324, 10744, 2, 0],
+    ["sentry", 34, 689, 25927, 2, 0],
+    ["biopython", 27, 383, 16999, 1, 0],
+    ["python-docx", 8, 44, 1679, 2, 2],
+    ["guardrails", 14, 201, 7554, 2, 2],
+    ["pyanyapi", 1, 5, 196, 1, 1],
+    ["django-tastypie", 4, 53, 2023, 1, 1],
+    ["pydrive2", 49, 903, 31185, 1, 1]
+   ],
+   "lines_union_median": 348
+  },
+  "legacy-b5000": {
+   "al062_scorer": {
+    "advisories": {
+     "n": 40,
+     "in": 20,
+     "in_tol3": 21
+    },
+    "loci": {
+     "n": 79,
+     "in": 44,
+     "in_tol3": 45
+    },
+    "loci_detectable": {
+     "n": 54,
+     "in": 44,
+     "in_tol3": 44
+    },
+    "read": {
+     "lines_union_total": 29441,
+     "lines_union_median": 348,
+     "lines_union_max": 4985,
+     "lines_sum_total": 151863,
+     "slices_total": 1968,
+     "chars_union_total": 1148359
+    }
+   },
+   "al061_scorer": {
+    "all": {
+     "locations": 79,
+     "locations_covered": 44,
+     "advisories": 40,
+     "advisories_covered": 20
+    },
+    "detectable_locations": {
+     "locations": 54,
+     "locations_covered": 44,
+     "advisories": 28,
+     "advisories_covered": 20
+    },
+    "detectable_advisories": {
+     "locations": 54,
+     "locations_covered": 44,
+     "advisories": 28,
+     "advisories_covered": 20
+    },
+    "slices": 1968,
+    "lines_read_total": 29441
+   },
+   "scorer_item_disagreements": [],
+   "advisories_by_cvss_v3_band": {
+    "Critical": [
+     11,
+     7
+    ],
+    "Medium": [
+     17,
+     7
+    ],
+    "High": [
+     9,
+     5
+    ],
+    "none": [
+     1,
+     0
+    ],
+    "Low": [
+     2,
+     1
+    ]
+   },
+   "advisories_by_ghsa_severity": {
+    "CRITICAL": [
+     10,
+     6
+    ],
+    "MODERATE": [
+     16,
+     5
+    ],
+    "HIGH": [
+     11,
+     8
+    ],
+    "LOW": [
+     3,
+     1
+    ]
+   },
+   "advisories_by_class": {
+    "code-eval": [
+     3,
+     1
+    ],
+    "command-injection": [
+     3,
+     2
+    ],
+    "deserialization": [
+     3,
+     2
+    ],
+    "hardcoded-secret": [
+     1,
+     0
+    ],
+    "insecure-random": [
+     3,
+     2
+    ],
+    "open-redirect": [
+     3,
+     1
+    ],
+    "other": [
+     3,
+     0
+    ],
+    "path-traversal": [
+     3,
+     2
+    ],
+    "sql-injection": [
+     3,
+     1
+    ],
+    "ssrf": [
+     3,
+     2
+    ],
+    "ssti": [
+     3,
+     2
+    ],
+    "xss": [
+     3,
+     0
+    ],
+    "xxe": [
+     3,
+     2
+    ],
+    "yaml-load": [
+     3,
+     3
+    ]
+   },
+   "per_target": [
+    ["searchor", 6, 72, 2139, 1, 1],
+    ["pgadmin4", 5, 164, 6554, 1, 0],
+    ["smolagents", 46, 861, 38235, 1, 0],
+    ["salt", 91, 2475, 93678, 2, 0],
+    ["apkleaks", 9, 64, 2377, 1, 1],
+    ["paddle", 54, 1537, 59518, 2, 2],
+    ["vllm", 23, 260, 11435, 1, 1],
+    ["sglang", 69, 1307, 52210, 1, 0],
+    ["python-socketio", 7, 229, 11280, 5, 5],
+    ["lxdui", 563, 1822, 73362, 1, 0],
+    ["lemur", 15, 107, 3933, 12, 12],
+    ["vantage6", 13, 279, 10313, 1, 0],
+    ["pyrad", 20, 104, 4177, 3, 3],
+    ["flask-security", 62, 1418, 54333, 1, 0],
+    ["omero-web", 30, 1573, 60419, 2, 2],
+    ["taguette", 23, 496, 18866, 2, 0],
+    ["nsupdate", 2, 2, 63, 1, 0],
+    ["rdiffweb", 4, 25, 806, 1, 0],
+    ["turbogears", 35, 364, 15108, 1, 0],
+    ["coderedcms", 80, 892, 36518, 1, 1],
+    ["copyparty", 230, 4985, 166666, 1, 0],
+    ["dagster", 13, 79, 3022, 1, 1],
+    ["arches", 49, 1928, 88946, 3, 3],
+    ["langgraph", 22, 695, 29245, 1, 0],
+    ["tortoise-orm", 22, 348, 15164, 12, 0],
+    ["mobsf", 270, 2063, 78061, 1, 1],
+    ["local-deep-research", 33, 1881, 78688, 2, 2],
+    ["glance", 0, 0, 0, 1, 0],
+    ["skyvern", 20, 510, 24165, 1, 1],
+    ["nonebot2", 0, 0, 0, 1, 0],
+    ["spacy-llm", 5, 69, 3382, 1, 1],
+    ["django-unicorn", 3, 230, 9389, 1, 0],
+    ["ckan", 7, 324, 10744, 2, 0],
+    ["sentry", 34, 689, 25927, 2, 0],
+    ["biopython", 27, 383, 16999, 1, 0],
+    ["python-docx", 8, 44, 1679, 2, 2],
+    ["guardrails", 14, 201, 7554, 2, 2],
+    ["pyanyapi", 1, 5, 196, 1, 1],
+    ["django-tastypie", 4, 53, 2023, 1, 1],
+    ["pydrive2", 49, 903, 31185, 1, 1]
+   ],
+   "lines_union_median": 348
+  },
+  "legacy-b10000": {
+   "al062_scorer": {
+    "advisories": {
+     "n": 40,
+     "in": 21,
+     "in_tol3": 22
+    },
+    "loci": {
+     "n": 79,
+     "in": 45,
+     "in_tol3": 46
+    },
+    "loci_detectable": {
+     "n": 54,
+     "in": 45,
+     "in_tol3": 45
+    },
+    "read": {
+     "lines_union_total": 31403,
+     "lines_union_median": 348,
+     "lines_union_max": 6947,
+     "lines_sum_total": 155071,
+     "slices_total": 2033,
+     "chars_union_total": 1215161
+    }
+   },
+   "al061_scorer": {
+    "all": {
+     "locations": 79,
+     "locations_covered": 45,
+     "advisories": 40,
+     "advisories_covered": 21
+    },
+    "detectable_locations": {
+     "locations": 54,
+     "locations_covered": 45,
+     "advisories": 28,
+     "advisories_covered": 21
+    },
+    "detectable_advisories": {
+     "locations": 54,
+     "locations_covered": 45,
+     "advisories": 28,
+     "advisories_covered": 21
+    },
+    "slices": 2033,
+    "lines_read_total": 31403
+   },
+   "scorer_item_disagreements": [],
+   "advisories_by_cvss_v3_band": {
+    "Critical": [
+     11,
+     7
+    ],
+    "Medium": [
+     17,
+     7
+    ],
+    "High": [
+     9,
+     6
+    ],
+    "none": [
+     1,
+     0
+    ],
+    "Low": [
+     2,
+     1
+    ]
+   },
+   "advisories_by_ghsa_severity": {
+    "CRITICAL": [
+     10,
+     6
+    ],
+    "MODERATE": [
+     16,
+     5
+    ],
+    "HIGH": [
+     11,
+     9
+    ],
+    "LOW": [
+     3,
+     1
+    ]
+   },
+   "advisories_by_class": {
+    "code-eval": [
+     3,
+     1
+    ],
+    "command-injection": [
+     3,
+     2
+    ],
+    "deserialization": [
+     3,
+     2
+    ],
+    "hardcoded-secret": [
+     1,
+     0
+    ],
+    "insecure-random": [
+     3,
+     2
+    ],
+    "open-redirect": [
+     3,
+     1
+    ],
+    "other": [
+     3,
+     0
+    ],
+    "path-traversal": [
+     3,
+     3
+    ],
+    "sql-injection": [
+     3,
+     1
+    ],
+    "ssrf": [
+     3,
+     2
+    ],
+    "ssti": [
+     3,
+     2
+    ],
+    "xss": [
+     3,
+     0
+    ],
+    "xxe": [
+     3,
+     2
+    ],
+    "yaml-load": [
+     3,
+     3
+    ]
+   },
+   "per_target": [
+    ["searchor", 6, 72, 2139, 1, 1],
+    ["pgadmin4", 5, 164, 6554, 1, 0],
+    ["smolagents", 46, 861, 38235, 1, 0],
+    ["salt", 91, 2475, 93678, 2, 0],
+    ["apkleaks", 9, 64, 2377, 1, 1],
+    ["paddle", 54, 1537, 59518, 2, 2],
+    ["vllm", 23, 260, 11435, 1, 1],
+    ["sglang", 69, 1307, 52210, 1, 0],
+    ["python-socketio", 7, 229, 11280, 5, 5],
+    ["lxdui", 563, 1822, 73362, 1, 0],
+    ["lemur", 15, 107, 3933, 12, 12],
+    ["vantage6", 13, 279, 10313, 1, 0],
+    ["pyrad", 20, 104, 4177, 3, 3],
+    ["flask-security", 62, 1418, 54333, 1, 0],
+    ["omero-web", 30, 1573, 60419, 2, 2],
+    ["taguette", 23, 496, 18866, 2, 0],
+    ["nsupdate", 2, 2, 63, 1, 0],
+    ["rdiffweb", 4, 25, 806, 1, 0],
+    ["turbogears", 35, 364, 15108, 1, 0],
+    ["coderedcms", 80, 892, 36518, 1, 1],
+    ["copyparty", 295, 6947, 233468, 1, 1],
+    ["dagster", 13, 79, 3022, 1, 1],
+    ["arches", 49, 1928, 88946, 3, 3],
+    ["langgraph", 22, 695, 29245, 1, 0],
+    ["tortoise-orm", 22, 348, 15164, 12, 0],
+    ["mobsf", 270, 2063, 78061, 1, 1],
+    ["local-deep-research", 33, 1881, 78688, 2, 2],
+    ["glance", 0, 0, 0, 1, 0],
+    ["skyvern", 20, 510, 24165, 1, 1],
+    ["nonebot2", 0, 0, 0, 1, 0],
+    ["spacy-llm", 5, 69, 3382, 1, 1],
+    ["django-unicorn", 3, 230, 9389, 1, 0],
+    ["ckan", 7, 324, 10744, 2, 0],
+    ["sentry", 34, 689, 25927, 2, 0],
+    ["biopython", 27, 383, 16999, 1, 0],
+    ["python-docx", 8, 44, 1679, 2, 2],
+    ["guardrails", 14, 201, 7554, 2, 2],
+    ["pyanyapi", 1, 5, 196, 1, 1],
+    ["django-tastypie", 4, 53, 2023, 1, 1],
+    ["pydrive2", 49, 903, 31185, 1, 1]
+   ],
+   "lines_union_median": 348
+  },
+  "legacy-b1000-fp2000": {
+   "al062_scorer": {
+    "advisories": {
+     "n": 40,
+     "in": 26,
+     "in_tol3": 26
+    },
+    "loci": {
+     "n": 79,
+     "in": 55,
+     "in_tol3": 55
+    },
+    "loci_detectable": {
+     "n": 54,
+     "in": 45,
+     "in_tol3": 45
+    },
+    "read": {
+     "lines_union_total": 60505,
+     "lines_union_median": 1827,
+     "lines_union_max": 2537,
+     "lines_sum_total": 134827,
+     "slices_total": 1539,
+     "chars_union_total": 2239332
+    }
+   },
+   "al061_scorer": {
+    "all": {
+     "locations": 79,
+     "locations_covered": 55,
+     "advisories": 40,
+     "advisories_covered": 26
+    },
+    "detectable_locations": {
+     "locations": 54,
+     "locations_covered": 45,
+     "advisories": 28,
+     "advisories_covered": 21
+    },
+    "detectable_advisories": {
+     "locations": 54,
+     "locations_covered": 45,
+     "advisories": 28,
+     "advisories_covered": 21
+    },
+    "slices": 1539,
+    "lines_read_total": 60505
+   },
+   "scorer_item_disagreements": [],
+   "advisories_by_cvss_v3_band": {
+    "Critical": [
+     11,
+     7
+    ],
+    "Medium": [
+     17,
+     12
+    ],
+    "High": [
+     9,
+     5
+    ],
+    "none": [
+     1,
+     1
+    ],
+    "Low": [
+     2,
+     1
+    ]
+   },
+   "advisories_by_ghsa_severity": {
+    "CRITICAL": [
+     10,
+     6
+    ],
+    "MODERATE": [
+     16,
+     10
+    ],
+    "HIGH": [
+     11,
+     8
+    ],
+    "LOW": [
+     3,
+     2
+    ]
+   },
+   "advisories_by_class": {
+    "code-eval": [
+     3,
+     1
+    ],
+    "command-injection": [
+     3,
+     2
+    ],
+    "deserialization": [
+     3,
+     2
+    ],
+    "hardcoded-secret": [
+     1,
+     0
+    ],
+    "insecure-random": [
+     3,
+     3
+    ],
+    "open-redirect": [
+     3,
+     1
+    ],
+    "other": [
+     3,
+     1
+    ],
+    "path-traversal": [
+     3,
+     2
+    ],
+    "sql-injection": [
+     3,
+     3
+    ],
+    "ssrf": [
+     3,
+     1
+    ],
+    "ssti": [
+     3,
+     3
+    ],
+    "xss": [
+     3,
+     1
+    ],
+    "xxe": [
+     3,
+     3
+    ],
+    "yaml-load": [
+     3,
+     3
+    ]
+   },
+   "per_target": [
+    ["searchor", 8, 100, 2381, 1, 1],
+    ["pgadmin4", 9, 974, 34947, 1, 0],
+    ["smolagents", 53, 2397, 103310, 1, 0],
+    ["salt", 58, 2422, 76525, 2, 0],
+    ["apkleaks", 10, 143, 4640, 1, 1],
+    ["paddle", 42, 2385, 86401, 2, 2],
+    ["vllm", 32, 2013, 82832, 1, 1],
+    ["sglang", 59, 1986, 75619, 1, 0],
+    ["python-socketio", 17, 1939, 86932, 5, 5],
+    ["lxdui", 222, 2500, 90600, 1, 0],
+    ["lemur", 20, 856, 27576, 12, 12],
+    ["vantage6", 26, 1944, 66157, 1, 1],
+    ["pyrad", 31, 1827, 62749, 3, 3],
+    ["flask-security", 72, 2474, 85356, 1, 0],
+    ["omero-web", 27, 1656, 60567, 2, 2],
+    ["taguette", 30, 1667, 58971, 2, 0],
+    ["nsupdate", 3, 32, 841, 1, 0],
+    ["rdiffweb", 10, 447, 16453, 1, 1],
+    ["turbogears", 50, 1965, 73493, 1, 0],
+    ["coderedcms", 102, 2537, 87062, 1, 1],
+    ["copyparty", 61, 2458, 109767, 1, 0],
+    ["dagster", 18, 1098, 41124, 1, 1],
+    ["arches", 37, 2461, 103578, 3, 3],
+    ["langgraph", 28, 1260, 49683, 1, 1],
+    ["tortoise-orm", 34, 1590, 62038, 12, 6],
+    ["mobsf", 201, 2304, 83625, 1, 0],
+    ["local-deep-research", 29, 2283, 88065, 2, 2],
+    ["glance", 0, 0, 0, 1, 0],
+    ["skyvern", 23, 1138, 47613, 1, 1],
+    ["nonebot2", 1, 187, 6231, 1, 1],
+    ["spacy-llm", 9, 638, 25322, 1, 1],
+    ["django-unicorn", 7, 921, 31200, 1, 1],
+    ["ckan", 10, 1026, 30694, 2, 0],
+    ["sentry", 52, 2280, 83024, 2, 0],
+    ["biopython", 34, 1898, 75826, 1, 1],
+    ["python-docx", 21, 1998, 60988, 2, 2],
+    ["guardrails", 22, 1349, 46498, 2, 2],
+    ["pyanyapi", 3, 393, 11999, 1, 1],
+    ["django-tastypie", 10, 756, 26299, 1, 1],
+    ["pydrive2", 58, 2203, 72346, 1, 1]
+   ],
+   "lines_union_median": 1827
+  },
+  "legacy-b2000-fp5000": {
+   "al062_scorer": {
+    "advisories": {
+     "n": 40,
+     "in": 32,
+     "in_tol3": 32
+    },
+    "loci": {
+     "n": 79,
+     "in": 62,
+     "in_tol3": 62
+    },
+    "loci_detectable": {
+     "n": 54,
+     "in": 49,
+     "in_tol3": 49
+    },
+    "read": {
+     "lines_union_total": 106525,
+     "lines_union_median": 2243,
+     "lines_union_max": 6473,
+     "lines_sum_total": 235637,
+     "slices_total": 2330,
+     "chars_union_total": 4171939
+    }
+   },
+   "al061_scorer": {
+    "all": {
+     "locations": 79,
+     "locations_covered": 62,
+     "advisories": 40,
+     "advisories_covered": 32
+    },
+    "detectable_locations": {
+     "locations": 54,
+     "locations_covered": 49,
+     "advisories": 28,
+     "advisories_covered": 24
+    },
+    "detectable_advisories": {
+     "locations": 54,
+     "locations_covered": 49,
+     "advisories": 28,
+     "advisories_covered": 24
+    },
+    "slices": 2330,
+    "lines_read_total": 106525
+   },
+   "scorer_item_disagreements": [],
+   "advisories_by_cvss_v3_band": {
+    "Critical": [
+     11,
+     8
+    ],
+    "Medium": [
+     17,
+     14
+    ],
+    "High": [
+     9,
+     7
+    ],
+    "none": [
+     1,
+     1
+    ],
+    "Low": [
+     2,
+     2
+    ]
+   },
+   "advisories_by_ghsa_severity": {
+    "CRITICAL": [
+     10,
+     7
+    ],
+    "MODERATE": [
+     16,
+     13
+    ],
+    "HIGH": [
+     11,
+     9
+    ],
+    "LOW": [
+     3,
+     3
+    ]
+   },
+   "advisories_by_class": {
+    "code-eval": [
+     3,
+     2
+    ],
+    "command-injection": [
+     3,
+     3
+    ],
+    "deserialization": [
+     3,
+     3
+    ],
+    "hardcoded-secret": [
+     1,
+     0
+    ],
+    "insecure-random": [
+     3,
+     3
+    ],
+    "open-redirect": [
+     3,
+     3
+    ],
+    "other": [
+     3,
+     1
+    ],
+    "path-traversal": [
+     3,
+     2
+    ],
+    "sql-injection": [
+     3,
+     3
+    ],
+    "ssrf": [
+     3,
+     2
+    ],
+    "ssti": [
+     3,
+     3
+    ],
+    "xss": [
+     3,
+     1
+    ],
+    "xxe": [
+     3,
+     3
+    ],
+    "yaml-load": [
+     3,
+     3
+    ]
+   },
+   "per_target": [
+    ["searchor", 8, 100, 2381, 1, 1],
+    ["pgadmin4", 9, 974, 34947, 1, 0],
+    ["smolagents", 65, 4950, 199424, 1, 1],
+    ["salt", 99, 5760, 208934, 2, 1],
+    ["apkleaks", 10, 143, 4640, 1, 1],
+    ["paddle", 72, 4995, 188240, 2, 2],
+    ["vllm", 37, 3230, 129859, 1, 1],
+    ["sglang", 88, 4887, 164744, 1, 1],
+    ["python-socketio", 17, 1939, 86932, 5, 5],
+    ["lxdui", 580, 2798, 100794, 1, 0],
+    ["lemur", 20, 856, 27576, 12, 12],
+    ["vantage6", 31, 2921, 98284, 1, 1],
+    ["pyrad", 31, 1827, 62749, 3, 3],
+    ["flask-security", 87, 4975, 168148, 1, 1],
+    ["omero-web", 34, 2243, 84350, 2, 2],
+    ["taguette", 36, 2946, 104799, 2, 2],
+    ["nsupdate", 3, 32, 841, 1, 0],
+    ["rdiffweb", 10, 447, 16453, 1, 1],
+    ["turbogears", 51, 2165, 79229, 1, 0],
+    ["coderedcms", 127, 5309, 405760, 1, 1],
+    ["copyparty", 103, 6473, 210429, 1, 0],
+    ["dagster", 18, 1098, 41124, 1, 1],
+    ["arches", 80, 5399, 221959, 3, 3],
+    ["langgraph", 28, 1260, 49683, 1, 1],
+    ["tortoise-orm", 37, 2071, 81925, 12, 6],
+    ["mobsf", 287, 4387, 251233, 1, 1],
+    ["local-deep-research", 50, 4346, 167385, 2, 2],
+    ["glance", 0, 0, 0, 1, 0],
+    ["skyvern", 32, 3187, 132276, 1, 1],
+    ["nonebot2", 1, 187, 6231, 1, 1],
+    ["spacy-llm", 9, 638, 25322, 1, 1],
+    ["django-unicorn", 7, 921, 31200, 1, 1],
+    ["ckan", 22, 4456, 149946, 2, 0],
+    ["sentry", 67, 4867, 174592, 2, 0],
+    ["biopython", 34, 1898, 75826, 1, 1],
+    ["python-docx", 35, 4940, 151498, 2, 2],
+    ["guardrails", 22, 1349, 46498, 2, 2],
+    ["pyanyapi", 3, 393, 11999, 1, 1],
+    ["django-tastypie", 10, 756, 26299, 1, 1],
+    ["pydrive2", 70, 4402, 147430, 1, 1]
+   ],
+   "lines_union_median": 2243
+  },
+  "coverage-b1000": {
+   "al062_scorer": {
+    "advisories": {
+     "n": 40,
+     "in": 25,
+     "in_tol3": 25
+    },
+    "loci": {
+     "n": 79,
+     "in": 47,
+     "in_tol3": 47
+    },
+    "loci_detectable": {
+     "n": 54,
+     "in": 43,
+     "in_tol3": 43
+    },
+    "read": {
+     "lines_union_total": 29766,
+     "lines_union_median": 998,
+     "lines_union_max": 1000,
+     "lines_sum_total": 80257,
+     "slices_total": 2326,
+     "chars_union_total": 1183398
+    }
+   },
+   "al061_scorer": {
+    "all": {
+     "locations": 79,
+     "locations_covered": 47,
+     "advisories": 40,
+     "advisories_covered": 25
+    },
+    "detectable_locations": {
+     "locations": 54,
+     "locations_covered": 43,
+     "advisories": 28,
+     "advisories_covered": 21
+    },
+    "detectable_advisories": {
+     "locations": 54,
+     "locations_covered": 43,
+     "advisories": 28,
+     "advisories_covered": 21
+    },
+    "slices": 2326,
+    "lines_read_total": 29766
+   },
+   "scorer_item_disagreements": [],
+   "advisories_by_cvss_v3_band": {
+    "Critical": [
+     11,
+     8
+    ],
+    "Medium": [
+     17,
+     10
+    ],
+    "High": [
+     9,
+     6
+    ],
+    "none": [
+     1,
+     0
+    ],
+    "Low": [
+     2,
+     1
+    ]
+   },
+   "advisories_by_ghsa_severity": {
+    "CRITICAL": [
+     10,
+     7
+    ],
+    "MODERATE": [
+     16,
+     8
+    ],
+    "HIGH": [
+     11,
+     9
+    ],
+    "LOW": [
+     3,
+     1
+    ]
+   },
+   "advisories_by_class": {
+    "code-eval": [
+     3,
+     2
+    ],
+    "command-injection": [
+     3,
+     2
+    ],
+    "deserialization": [
+     3,
+     2
+    ],
+    "hardcoded-secret": [
+     1,
+     0
+    ],
+    "insecure-random": [
+     3,
+     2
+    ],
+    "open-redirect": [
+     3,
+     1
+    ],
+    "other": [
+     3,
+     1
+    ],
+    "path-traversal": [
+     3,
+     2
+    ],
+    "sql-injection": [
+     3,
+     2
+    ],
+    "ssrf": [
+     3,
+     2
+    ],
+    "ssti": [
+     3,
+     3
+    ],
+    "xss": [
+     3,
+     0
+    ],
+    "xxe": [
+     3,
+     3
+    ],
+    "yaml-load": [
+     3,
+     3
+    ]
+   },
+   "per_target": [
+    ["searchor", 7, 75, 2174, 1, 1],
+    ["pgadmin4", 21, 376, 13327, 1, 1],
+    ["smolagents", 60, 999, 42863, 1, 0],
+    ["salt", 74, 1000, 35516, 2, 0],
+    ["apkleaks", 10, 64, 2377, 1, 1],
+    ["paddle", 26, 999, 39717, 2, 2],
+    ["vllm", 39, 464, 20092, 1, 1],
+    ["sglang", 62, 1000, 39005, 1, 0],
+    ["python-socketio", 77, 998, 45884, 5, 5],
+    ["lxdui", 207, 1000, 42748, 1, 0],
+    ["lemur", 53, 996, 36905, 12, 12],
+    ["vantage6", 59, 993, 34263, 1, 0],
+    ["pyrad", 112, 778, 32035, 3, 3],
+    ["flask-security", 74, 1000, 37493, 1, 0],
+    ["omero-web", 21, 998, 38617, 2, 1],
+    ["taguette", 46, 999, 38514, 2, 0],
+    ["nsupdate", 2, 2, 63, 1, 0],
+    ["rdiffweb", 15, 205, 8502, 1, 1],
+    ["turbogears", 144, 1000, 42462, 1, 0],
+    ["coderedcms", 113, 1000, 39930, 1, 1],
+    ["copyparty", 40, 1000, 31570, 1, 0],
+    ["dagster", 94, 999, 40617, 1, 1],
+    ["arches", 42, 1000, 44968, 3, 2],
+    ["langgraph", 51, 996, 40803, 1, 1],
+    ["tortoise-orm", 128, 1000, 44353, 12, 0],
+    ["mobsf", 65, 1000, 38956, 1, 1],
+    ["local-deep-research", 32, 999, 43218, 2, 2],
+    ["glance", 23, 360, 15702, 1, 0],
+    ["skyvern", 68, 999, 45862, 1, 1],
+    ["nonebot2", 21, 202, 7820, 1, 1],
+    ["spacy-llm", 56, 559, 23152, 1, 1],
+    ["django-unicorn", 19, 464, 17464, 1, 0],
+    ["ckan", 15, 584, 19584, 2, 0],
+    ["sentry", 95, 999, 39466, 2, 0],
+    ["biopython", 41, 486, 21093, 1, 1],
+    ["python-docx", 156, 1000, 36878, 2, 2],
+    ["guardrails", 32, 684, 25652, 2, 2],
+    ["pyanyapi", 15, 89, 3904, 1, 1],
+    ["django-tastypie", 39, 401, 14837, 1, 1],
+    ["pydrive2", 72, 999, 35012, 1, 1]
+   ],
+   "lines_union_median": 998
+  },
+  "coverage-b2000": {
+   "al062_scorer": {
+    "advisories": {
+     "n": 40,
+     "in": 29,
+     "in_tol3": 29
+    },
+    "loci": {
+     "n": 79,
+     "in": 54,
+     "in_tol3": 54
+    },
+    "loci_detectable": {
+     "n": 54,
+     "in": 48,
+     "in_tol3": 48
+    },
+    "read": {
+     "lines_union_total": 50179,
+     "lines_union_median": 1741,
+     "lines_union_max": 2000,
+     "lines_sum_total": 152633,
+     "slices_total": 3982,
+     "chars_union_total": 1986382
+    }
+   },
+   "al061_scorer": {
+    "all": {
+     "locations": 79,
+     "locations_covered": 54,
+     "advisories": 40,
+     "advisories_covered": 29
+    },
+    "detectable_locations": {
+     "locations": 54,
+     "locations_covered": 48,
+     "advisories": 28,
+     "advisories_covered": 23
+    },
+    "detectable_advisories": {
+     "locations": 54,
+     "locations_covered": 48,
+     "advisories": 28,
+     "advisories_covered": 23
+    },
+    "slices": 3982,
+    "lines_read_total": 50179
+   },
+   "scorer_item_disagreements": [],
+   "advisories_by_cvss_v3_band": {
+    "Critical": [
+     11,
+     9
+    ],
+    "Medium": [
+     17,
+     11
+    ],
+    "High": [
+     9,
+     7
+    ],
+    "none": [
+     1,
+     0
+    ],
+    "Low": [
+     2,
+     2
+    ]
+   },
+   "advisories_by_ghsa_severity": {
+    "CRITICAL": [
+     10,
+     8
+    ],
+    "MODERATE": [
+     16,
+     10
+    ],
+    "HIGH": [
+     11,
+     9
+    ],
+    "LOW": [
+     3,
+     2
+    ]
+   },
+   "advisories_by_class": {
+    "code-eval": [
+     3,
+     3
+    ],
+    "command-injection": [
+     3,
+     2
+    ],
+    "deserialization": [
+     3,
+     3
+    ],
+    "hardcoded-secret": [
+     1,
+     0
+    ],
+    "insecure-random": [
+     3,
+     2
+    ],
+    "open-redirect": [
+     3,
+     3
+    ],
+    "other": [
+     3,
+     1
+    ],
+    "path-traversal": [
+     3,
+     2
+    ],
+    "sql-injection": [
+     3,
+     2
+    ],
+    "ssrf": [
+     3,
+     2
+    ],
+    "ssti": [
+     3,
+     3
+    ],
+    "xss": [
+     3,
+     0
+    ],
+    "xxe": [
+     3,
+     3
+    ],
+    "yaml-load": [
+     3,
+     3
+    ]
+   },
+   "per_target": [
+    ["searchor", 7, 75, 2174, 1, 1],
+    ["pgadmin4", 21, 376, 13327, 1, 1],
+    ["smolagents", 130, 1999, 84116, 1, 1],
+    ["salt", 125, 2000, 73806, 2, 0],
+    ["apkleaks", 10, 64, 2377, 1, 1],
+    ["paddle", 147, 1999, 74392, 2, 2],
+    ["vllm", 39, 464, 20092, 1, 1],
+    ["sglang", 126, 1745, 67609, 1, 1],
+    ["python-socketio", 81, 1170, 53482, 5, 5],
+    ["lxdui", 491, 1997, 79697, 1, 0],
+    ["lemur", 80, 1672, 62870, 12, 12],
+    ["vantage6", 76, 1999, 67396, 1, 0],
+    ["pyrad", 112, 778, 32035, 3, 3],
+    ["flask-security", 138, 2000, 75384, 1, 1],
+    ["omero-web", 55, 2000, 76035, 2, 2],
+    ["taguette", 108, 1940, 75723, 2, 2],
+    ["nsupdate", 2, 2, 63, 1, 0],
+    ["rdiffweb", 15, 205, 8502, 1, 1],
+    ["turbogears", 214, 1945, 82652, 1, 0],
+    ["coderedcms", 254, 1978, 78344, 1, 1],
+    ["copyparty", 92, 2000, 67279, 1, 0],
+    ["dagster", 113, 1741, 70349, 1, 1],
+    ["arches", 63, 2000, 92591, 3, 3],
+    ["langgraph", 52, 1037, 42390, 1, 1],
+    ["tortoise-orm", 191, 1999, 86754, 12, 0],
+    ["mobsf", 274, 1985, 75855, 1, 1],
+    ["local-deep-research", 50, 1998, 82877, 2, 2],
+    ["glance", 23, 360, 15702, 1, 0],
+    ["skyvern", 84, 1991, 90968, 1, 1],
+    ["nonebot2", 21, 202, 7820, 1, 1],
+    ["spacy-llm", 56, 559, 23152, 1, 1],
+    ["django-unicorn", 19, 464, 17464, 1, 0],
+    ["ckan", 15, 584, 19584, 2, 0],
+    ["sentry", 268, 2000, 81909, 2, 0],
+    ["biopython", 41, 486, 21093, 1, 1],
+    ["python-docx", 175, 1209, 44020, 2, 2],
+    ["guardrails", 32, 684, 25652, 2, 2],
+    ["pyanyapi", 15, 89, 3904, 1, 1],
+    ["django-tastypie", 39, 401, 14837, 1, 1],
+    ["pydrive2", 128, 1982, 72106, 1, 1]
+   ],
+   "lines_union_median": 1741
+  },
+  "coverage-b5000": {
+   "al062_scorer": {
+    "advisories": {
+     "n": 40,
+     "in": 32,
+     "in_tol3": 32
+    },
+    "loci": {
+     "n": 79,
+     "in": 62,
+     "in_tol3": 62
+    },
+    "loci_detectable": {
+     "n": 54,
+     "in": 49,
+     "in_tol3": 49
+    },
+    "read": {
+     "lines_union_total": 75203,
+     "lines_union_median": 1741,
+     "lines_union_max": 5000,
+     "lines_sum_total": 206263,
+     "slices_total": 5292,
+     "chars_union_total": 2973686
+    }
+   },
+   "al061_scorer": {
+    "all": {
+     "locations": 79,
+     "locations_covered": 62,
+     "advisories": 40,
+     "advisories_covered": 32
+    },
+    "detectable_locations": {
+     "locations": 54,
+     "locations_covered": 49,
+     "advisories": 28,
+     "advisories_covered": 24
+    },
+    "detectable_advisories": {
+     "locations": 54,
+     "locations_covered": 49,
+     "advisories": 28,
+     "advisories_covered": 24
+    },
+    "slices": 5292,
+    "lines_read_total": 75203
+   },
+   "scorer_item_disagreements": [],
+   "advisories_by_cvss_v3_band": {
+    "Critical": [
+     11,
+     9
+    ],
+    "Medium": [
+     17,
+     13
+    ],
+    "High": [
+     9,
+     8
+    ],
+    "none": [
+     1,
+     0
+    ],
+    "Low": [
+     2,
+     2
+    ]
+   },
+   "advisories_by_ghsa_severity": {
+    "CRITICAL": [
+     10,
+     8
+    ],
+    "MODERATE": [
+     16,
+     12
+    ],
+    "HIGH": [
+     11,
+     10
+    ],
+    "LOW": [
+     3,
+     2
+    ]
+   },
+   "advisories_by_class": {
+    "code-eval": [
+     3,
+     3
+    ],
+    "command-injection": [
+     3,
+     3
+    ],
+    "deserialization": [
+     3,
+     3
+    ],
+    "hardcoded-secret": [
+     1,
+     0
+    ],
+    "insecure-random": [
+     3,
+     2
+    ],
+    "open-redirect": [
+     3,
+     3
+    ],
+    "other": [
+     3,
+     1
+    ],
+    "path-traversal": [
+     3,
+     3
+    ],
+    "sql-injection": [
+     3,
+     3
+    ],
+    "ssrf": [
+     3,
+     2
+    ],
+    "ssti": [
+     3,
+     3
+    ],
+    "xss": [
+     3,
+     0
+    ],
+    "xxe": [
+     3,
+     3
+    ],
+    "yaml-load": [
+     3,
+     3
+    ]
+   },
+   "per_target": [
+    ["searchor", 7, 75, 2174, 1, 1],
+    ["pgadmin4", 21, 376, 13327, 1, 1],
+    ["smolagents", 176, 3031, 132055, 1, 1],
+    ["salt", 309, 4997, 189029, 2, 1],
+    ["apkleaks", 10, 64, 2377, 1, 1],
+    ["paddle", 234, 3732, 143853, 2, 2],
+    ["vllm", 39, 464, 20092, 1, 1],
+    ["sglang", 126, 1745, 67609, 1, 1],
+    ["python-socketio", 81, 1170, 53482, 5, 5],
+    ["lxdui", 623, 2147, 85138, 1, 0],
+    ["lemur", 80, 1672, 62870, 12, 12],
+    ["vantage6", 152, 4707, 160656, 1, 0],
+    ["pyrad", 112, 778, 32035, 3, 3],
+    ["flask-security", 297, 4640, 177326, 1, 1],
+    ["omero-web", 151, 4968, 191692, 2, 2],
+    ["taguette", 108, 1940, 75723, 2, 2],
+    ["nsupdate", 2, 2, 63, 1, 0],
+    ["rdiffweb", 15, 205, 8502, 1, 1],
+    ["turbogears", 214, 1945, 82652, 1, 0],
+    ["coderedcms", 260, 2240, 87773, 1, 1],
+    ["copyparty", 228, 5000, 168573, 1, 1],
+    ["dagster", 113, 1741, 70349, 1, 1],
+    ["arches", 219, 4995, 234769, 3, 3],
+    ["langgraph", 52, 1037, 42390, 1, 1],
+    ["tortoise-orm", 249, 2943, 126400, 12, 6],
+    ["mobsf", 284, 2169, 82024, 1, 1],
+    ["local-deep-research", 71, 2768, 111510, 2, 2],
+    ["glance", 23, 360, 15702, 1, 0],
+    ["skyvern", 90, 2187, 100314, 1, 1],
+    ["nonebot2", 21, 202, 7820, 1, 1],
+    ["spacy-llm", 56, 559, 23152, 1, 1],
+    ["django-unicorn", 19, 464, 17464, 1, 0],
+    ["ckan", 15, 584, 19584, 2, 0],
+    ["sentry", 402, 4322, 178736, 2, 0],
+    ["biopython", 41, 486, 21093, 1, 1],
+    ["python-docx", 175, 1209, 44020, 2, 2],
+    ["guardrails", 32, 684, 25652, 2, 2],
+    ["pyanyapi", 15, 89, 3904, 1, 1],
+    ["django-tastypie", 39, 401, 14837, 1, 1],
+    ["pydrive2", 131, 2105, 76965, 1, 1]
+   ],
+   "lines_union_median": 1741
+  },
+  "coverage-b1000-fp2000": {
+   "al062_scorer": {
+    "advisories": {
+     "n": 40,
+     "in": 30,
+     "in_tol3": 30
+    },
+    "loci": {
+     "n": 79,
+     "in": 59,
+     "in_tol3": 59
+    },
+    "loci_detectable": {
+     "n": 54,
+     "in": 48,
+     "in_tol3": 48
+    },
+    "read": {
+     "lines_union_total": 83100,
+     "lines_union_median": 2548,
+     "lines_union_max": 3000,
+     "lines_sum_total": 150696,
+     "slices_total": 3031,
+     "chars_union_total": 3406096
+    }
+   },
+   "al061_scorer": {
+    "all": {
+     "locations": 79,
+     "locations_covered": 59,
+     "advisories": 40,
+     "advisories_covered": 30
+    },
+    "detectable_locations": {
+     "locations": 54,
+     "locations_covered": 48,
+     "advisories": 28,
+     "advisories_covered": 24
+    },
+    "detectable_advisories": {
+     "locations": 54,
+     "locations_covered": 48,
+     "advisories": 28,
+     "advisories_covered": 24
+    },
+    "slices": 3031,
+    "lines_read_total": 83100
+   },
+   "scorer_item_disagreements": [],
+   "advisories_by_cvss_v3_band": {
+    "Critical": [
+     11,
+     8
+    ],
+    "Medium": [
+     17,
+     13
+    ],
+    "High": [
+     9,
+     7
+    ],
+    "none": [
+     1,
+     1
+    ],
+    "Low": [
+     2,
+     1
+    ]
+   },
+   "advisories_by_ghsa_severity": {
+    "CRITICAL": [
+     10,
+     7
+    ],
+    "MODERATE": [
+     16,
+     12
+    ],
+    "HIGH": [
+     11,
+     9
+    ],
+    "LOW": [
+     3,
+     2
+    ]
+   },
+   "advisories_by_class": {
+    "code-eval": [
+     3,
+     2
+    ],
+    "command-injection": [
+     3,
+     2
+    ],
+    "deserialization": [
+     3,
+     3
+    ],
+    "hardcoded-secret": [
+     1,
+     0
+    ],
+    "insecure-random": [
+     3,
+     3
+    ],
+    "open-redirect": [
+     3,
+     2
+    ],
+    "other": [
+     3,
+     1
+    ],
+    "path-traversal": [
+     3,
+     2
+    ],
+    "sql-injection": [
+     3,
+     3
+    ],
+    "ssrf": [
+     3,
+     2
+    ],
+    "ssti": [
+     3,
+     3
+    ],
+    "xss": [
+     3,
+     1
+    ],
+    "xxe": [
+     3,
+     3
+    ],
+    "yaml-load": [
+     3,
+     3
+    ]
+   },
+   "per_target": [
+    ["searchor", 9, 100, 2381, 1, 1],
+    ["pgadmin4", 25, 1119, 39242, 1, 1],
+    ["smolagents", 77, 2998, 126136, 1, 0],
+    ["salt", 98, 3000, 95500, 2, 0],
+    ["apkleaks", 11, 143, 4640, 1, 1],
+    ["paddle", 81, 2998, 113888, 2, 2],
+    ["vllm", 49, 2190, 89551, 1, 1],
+    ["sglang", 105, 2405, 90169, 1, 1],
+    ["python-socketio", 91, 2880, 129134, 5, 5],
+    ["lxdui", 244, 2398, 85009, 1, 0],
+    ["lemur", 77, 2225, 79037, 12, 12],
+    ["vantage6", 78, 2987, 100607, 1, 1],
+    ["pyrad", 123, 2046, 72042, 3, 3],
+    ["flask-security", 97, 3000, 104477, 1, 0],
+    ["omero-web", 84, 2889, 107987, 2, 2],
+    ["taguette", 59, 2946, 104799, 2, 2],
+    ["nsupdate", 3, 32, 841, 1, 0],
+    ["rdiffweb", 21, 457, 16686, 1, 1],
+    ["turbogears", 190, 3000, 115067, 1, 0],
+    ["coderedcms", 149, 2999, 332795, 1, 1],
+    ["copyparty", 54, 3000, 125818, 1, 0],
+    ["dagster", 113, 2110, 81896, 1, 1],
+    ["arches", 65, 3000, 126747, 3, 2],
+    ["langgraph", 57, 1260, 49683, 1, 1],
+    ["tortoise-orm", 174, 3000, 120474, 12, 6],
+    ["mobsf", 82, 2999, 184133, 1, 1],
+    ["local-deep-research", 46, 2786, 108959, 2, 2],
+    ["glance", 23, 360, 15702, 1, 0],
+    ["skyvern", 80, 2998, 126032, 1, 1],
+    ["nonebot2", 22, 253, 8534, 1, 1],
+    ["spacy-llm", 60, 1095, 43982, 1, 1],
+    ["django-unicorn", 23, 937, 31733, 1, 1],
+    ["ckan", 23, 2548, 82003, 2, 0],
+    ["sentry", 123, 2999, 110752, 2, 0],
+    ["biopython", 48, 1898, 75826, 1, 1],
+    ["python-docx", 178, 3000, 97172, 2, 2],
+    ["guardrails", 40, 1700, 59527, 2, 2],
+    ["pyanyapi", 17, 399, 12317, 1, 1],
+    ["django-tastypie", 45, 949, 33455, 1, 1],
+    ["pydrive2", 87, 2997, 101363, 1, 1]
+   ],
+   "lines_union_median": 2548
+  },
+  "coverage-b2000-fp5000": {
+   "al062_scorer": {
+    "advisories": {
+     "n": 40,
+     "in": 33,
+     "in_tol3": 33
+    },
+    "loci": {
+     "n": 79,
+     "in": 63,
+     "in_tol3": 63
+    },
+    "loci_detectable": {
+     "n": 54,
+     "in": 49,
+     "in_tol3": 49
+    },
+    "read": {
+     "lines_union_total": 135727,
+     "lines_union_median": 3204,
+     "lines_union_max": 7000,
+     "lines_sum_total": 276016,
+     "slices_total": 4852,
+     "chars_union_total": 5294213
+    }
+   },
+   "al061_scorer": {
+    "all": {
+     "locations": 79,
+     "locations_covered": 63,
+     "advisories": 40,
+     "advisories_covered": 33
+    },
+    "detectable_locations": {
+     "locations": 54,
+     "locations_covered": 49,
+     "advisories": 28,
+     "advisories_covered": 24
+    },
+    "detectable_advisories": {
+     "locations": 54,
+     "locations_covered": 49,
+     "advisories": 28,
+     "advisories_covered": 24
+    },
+    "slices": 4852,
+    "lines_read_total": 135727
+   },
+   "scorer_item_disagreements": [],
+   "advisories_by_cvss_v3_band": {
+    "Critical": [
+     11,
+     9
+    ],
+    "Medium": [
+     17,
+     14
+    ],
+    "High": [
+     9,
+     7
+    ],
+    "none": [
+     1,
+     1
+    ],
+    "Low": [
+     2,
+     2
+    ]
+   },
+   "advisories_by_ghsa_severity": {
+    "CRITICAL": [
+     10,
+     8
+    ],
+    "MODERATE": [
+     16,
+     13
+    ],
+    "HIGH": [
+     11,
+     9
+    ],
+    "LOW": [
+     3,
+     3
+    ]
+   },
+   "advisories_by_class": {
+    "code-eval": [
+     3,
+     3
+    ],
+    "command-injection": [
+     3,
+     3
+    ],
+    "deserialization": [
+     3,
+     3
+    ],
+    "hardcoded-secret": [
+     1,
+     0
+    ],
+    "insecure-random": [
+     3,
+     3
+    ],
+    "open-redirect": [
+     3,
+     3
+    ],
+    "other": [
+     3,
+     1
+    ],
+    "path-traversal": [
+     3,
+     2
+    ],
+    "sql-injection": [
+     3,
+     3
+    ],
+    "ssrf": [
+     3,
+     2
+    ],
+    "ssti": [
+     3,
+     3
+    ],
+    "xss": [
+     3,
+     1
+    ],
+    "xxe": [
+     3,
+     3
+    ],
+    "yaml-load": [
+     3,
+     3
+    ]
+   },
+   "per_target": [
+    ["searchor", 9, 100, 2381, 1, 1],
+    ["pgadmin4", 25, 1119, 39242, 1, 1],
+    ["smolagents", 161, 6954, 276792, 1, 1],
+    ["salt", 158, 7000, 243791, 2, 1],
+    ["apkleaks", 11, 143, 4640, 1, 1],
+    ["paddle", 221, 6997, 258946, 2, 2],
+    ["vllm", 53, 3291, 132278, 1, 1],
+    ["sglang", 145, 4943, 166777, 1, 1],
+    ["python-socketio", 91, 2880, 129134, 5, 5],
+    ["lxdui", 508, 2860, 102785, 1, 0],
+    ["lemur", 85, 2225, 79037, 12, 12],
+    ["vantage6", 149, 5800, 194179, 1, 1],
+    ["pyrad", 123, 2046, 72042, 3, 3],
+    ["flask-security", 186, 6999, 236009, 1, 1],
+    ["omero-web", 122, 6862, 253988, 2, 2],
+    ["taguette", 121, 2946, 104799, 2, 2],
+    ["nsupdate", 3, 32, 841, 1, 0],
+    ["rdiffweb", 21, 457, 16686, 1, 1],
+    ["turbogears", 230, 3289, 127410, 1, 0],
+    ["coderedcms", 310, 6763, 454301, 1, 1],
+    ["copyparty", 116, 6999, 261512, 1, 0],
+    ["dagster", 118, 2110, 81896, 1, 1],
+    ["arches", 132, 6993, 293520, 3, 3],
+    ["langgraph", 58, 1260, 49683, 1, 1],
+    ["tortoise-orm", 245, 3953, 160687, 12, 6],
+    ["mobsf", 302, 4260, 247137, 1, 1],
+    ["local-deep-research", 67, 4346, 167385, 2, 2],
+    ["glance", 23, 360, 15702, 1, 0],
+    ["skyvern", 97, 3204, 132899, 1, 1],
+    ["nonebot2", 22, 253, 8534, 1, 1],
+    ["spacy-llm", 60, 1095, 43982, 1, 1],
+    ["django-unicorn", 23, 937, 31733, 1, 1],
+    ["ckan", 30, 4593, 154534, 2, 0],
+    ["sentry", 324, 6994, 256681, 2, 0],
+    ["biopython", 48, 1898, 75826, 1, 1],
+    ["python-docx", 204, 5316, 163715, 2, 2],
+    ["guardrails", 40, 1700, 59527, 2, 2],
+    ["pyanyapi", 17, 399, 12317, 1, 1],
+    ["django-tastypie", 45, 949, 33455, 1, 1],
+    ["pydrive2", 149, 4402, 147430, 1, 1]
+   ],
+   "lines_union_median": 3204
+  }
+ },
+ "items": [
+  {
+   "target": "searchor",
+   "advisory": "GHSA-66m2-493m-crh2",
+   "class": "code-eval",
+   "path": "src/searchor/main.py",
+   "line": 32,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "pgadmin4",
+   "advisory": "GHSA-w2p4-p4rh-qcm3",
+   "class": "code-eval",
+   "path": "web/pgadmin/tools/restore/__init__.py",
+   "line": 378,
+   "detectable": false,
+   "covered": "00000000011111"
+  },
+  {
+   "target": "smolagents",
+   "advisory": "GHSA-6v92-r5mx-h5fx",
+   "class": "code-eval",
+   "path": "src/smolagents/local_python_executor.py",
+   "line": 827,
+   "detectable": false,
+   "covered": "00100000101101"
+  },
+  {
+   "target": "salt",
+   "advisory": "GHSA-fcr4-h6c4-rvvp",
+   "class": "command-injection",
+   "path": "salt/utils/gitfs.py",
+   "line": 2627,
+   "detectable": false,
+   "covered": "00100000100001"
+  },
+  {
+   "target": "salt",
+   "advisory": "GHSA-fcr4-h6c4-rvvp",
+   "class": "command-injection",
+   "path": "salt/pillar/__init__.py",
+   "line": 638,
+   "detectable": false,
+   "covered": "00000000000100"
+  },
+  {
+   "target": "apkleaks",
+   "advisory": "GHSA-8434-v7xw-8m9x",
+   "class": "command-injection",
+   "path": "apkleaks/apkleaks.py",
+   "line": 88,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "paddle",
+   "advisory": "GHSA-j5h9-9r39-43q5",
+   "class": "command-injection",
+   "path": "python/paddle/incubate/distributed/fleet/fleet_util.py",
+   "line": 1320,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "paddle",
+   "advisory": "GHSA-j5h9-9r39-43q5",
+   "class": "command-injection",
+   "path": "python/paddle/incubate/distributed/fleet/fleet_util.py",
+   "line": 1321,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "vllm",
+   "advisory": "GHSA-hjq4-87xh-g4fv",
+   "class": "deserialization",
+   "path": "vllm/distributed/utils.py",
+   "line": 170,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "sglang",
+   "advisory": "GHSA-9w53-xr52-mwgj",
+   "class": "deserialization",
+   "path": "python/sglang/srt/utils/common.py",
+   "line": 2102,
+   "detectable": true,
+   "covered": "00100000101111"
+  },
+  {
+   "target": "python-socketio",
+   "advisory": "GHSA-g8c6-8fjj-2r4m",
+   "class": "deserialization",
+   "path": "src/socketio/async_aiopika_manager.py",
+   "line": 116,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "python-socketio",
+   "advisory": "GHSA-g8c6-8fjj-2r4m",
+   "class": "deserialization",
+   "path": "src/socketio/async_pubsub_manager.py",
+   "line": 207,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "python-socketio",
+   "advisory": "GHSA-g8c6-8fjj-2r4m",
+   "class": "deserialization",
+   "path": "src/socketio/kafka_manager.py",
+   "line": 65,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "python-socketio",
+   "advisory": "GHSA-g8c6-8fjj-2r4m",
+   "class": "deserialization",
+   "path": "src/socketio/pubsub_manager.py",
+   "line": 201,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "python-socketio",
+   "advisory": "GHSA-g8c6-8fjj-2r4m",
+   "class": "deserialization",
+   "path": "src/socketio/zmq_manager.py",
+   "line": 97,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "lxdui",
+   "advisory": "GHSA-p4xh-4869-8vrg",
+   "class": "hardcoded-secret",
+   "path": "app/__metadata__.py",
+   "line": 31,
+   "detectable": true,
+   "covered": "00000000000000"
+  },
+  {
+   "target": "lemur",
+   "advisory": "GHSA-5fqv-mpj8-h7gm",
+   "class": "insecure-random",
+   "path": "lemur/common/utils.py",
+   "line": 61,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "lemur",
+   "advisory": "GHSA-5fqv-mpj8-h7gm",
+   "class": "insecure-random",
+   "path": "lemur/common/utils.py",
+   "line": 62,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "lemur",
+   "advisory": "GHSA-5fqv-mpj8-h7gm",
+   "class": "insecure-random",
+   "path": "lemur/common/utils.py",
+   "line": 63,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "lemur",
+   "advisory": "GHSA-5fqv-mpj8-h7gm",
+   "class": "insecure-random",
+   "path": "lemur/common/utils.py",
+   "line": 64,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "lemur",
+   "advisory": "GHSA-5fqv-mpj8-h7gm",
+   "class": "insecure-random",
+   "path": "lemur/common/utils.py",
+   "line": 70,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "lemur",
+   "advisory": "GHSA-5fqv-mpj8-h7gm",
+   "class": "insecure-random",
+   "path": "lemur/common/utils.py",
+   "line": 71,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "lemur",
+   "advisory": "GHSA-5fqv-mpj8-h7gm",
+   "class": "insecure-random",
+   "path": "lemur/common/utils.py",
+   "line": 72,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "lemur",
+   "advisory": "GHSA-5fqv-mpj8-h7gm",
+   "class": "insecure-random",
+   "path": "lemur/common/utils.py",
+   "line": 73,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "lemur",
+   "advisory": "GHSA-5fqv-mpj8-h7gm",
+   "class": "insecure-random",
+   "path": "docker/src/lemur.conf.py",
+   "line": 21,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "lemur",
+   "advisory": "GHSA-5fqv-mpj8-h7gm",
+   "class": "insecure-random",
+   "path": "docker/src/lemur.conf.py",
+   "line": 22,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "lemur",
+   "advisory": "GHSA-5fqv-mpj8-h7gm",
+   "class": "insecure-random",
+   "path": "docker/src/lemur.conf.py",
+   "line": 23,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "lemur",
+   "advisory": "GHSA-5fqv-mpj8-h7gm",
+   "class": "insecure-random",
+   "path": "docker/src/lemur.conf.py",
+   "line": 24,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "vantage6",
+   "advisory": "GHSA-m3mq-f375-5vgh",
+   "class": "insecure-random",
+   "path": "vantage6-server/vantage6/server/__init__.py",
+   "line": 304,
+   "detectable": true,
+   "covered": "00100001100011"
+  },
+  {
+   "target": "pyrad",
+   "advisory": "GHSA-q4v3-wmm6-hcrx",
+   "class": "insecure-random",
+   "path": "pyrad/packet.py",
+   "line": 37,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "pyrad",
+   "advisory": "GHSA-q4v3-wmm6-hcrx",
+   "class": "insecure-random",
+   "path": "pyrad/packet.py",
+   "line": 211,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "pyrad",
+   "advisory": "GHSA-q4v3-wmm6-hcrx",
+   "class": "insecure-random",
+   "path": "pyrad/packet.py",
+   "line": 226,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "flask-security",
+   "advisory": "GHSA-6qmf-fj6m-686c",
+   "class": "open-redirect",
+   "path": "flask_security/utils.py",
+   "line": 505,
+   "detectable": false,
+   "covered": "00100000101101"
+  },
+  {
+   "target": "omero-web",
+   "advisory": "GHSA-g4rf-pc26-6hmr",
+   "class": "open-redirect",
+   "path": "omeroweb/webclient/views.py",
+   "line": 260,
+   "detectable": true,
+   "covered": "11111111101111"
+  },
+  {
+   "target": "omero-web",
+   "advisory": "GHSA-g4rf-pc26-6hmr",
+   "class": "open-redirect",
+   "path": "omeroweb/webclient/views.py",
+   "line": 338,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "taguette",
+   "advisory": "GHSA-5923-r76v-mprm",
+   "class": "open-redirect",
+   "path": "taguette/web/views.py",
+   "line": 85,
+   "detectable": true,
+   "covered": "00100000101111"
+  },
+  {
+   "target": "taguette",
+   "advisory": "GHSA-5923-r76v-mprm",
+   "class": "open-redirect",
+   "path": "taguette/web/views.py",
+   "line": 144,
+   "detectable": true,
+   "covered": "00100000101111"
+  },
+  {
+   "target": "nsupdate",
+   "advisory": "GHSA-mwvp-qr62-cvjx",
+   "class": "other",
+   "path": "src/nsupdate/settings/base.py",
+   "line": 286,
+   "detectable": true,
+   "covered": "00000000000000"
+  },
+  {
+   "target": "rdiffweb",
+   "advisory": "GHSA-m748-hjqg-rpp8",
+   "class": "other",
+   "path": "rdiffweb/tools/secure_headers.py",
+   "line": 55,
+   "detectable": false,
+   "covered": "00100001111111"
+  },
+  {
+   "target": "turbogears",
+   "advisory": "GHSA-8q38-w56m-qq2c",
+   "class": "other",
+   "path": "turbogears/controllers.py",
+   "line": 676,
+   "detectable": false,
+   "covered": "00000000000000"
+  },
+  {
+   "target": "coderedcms",
+   "advisory": "GHSA-h454-rq3m-89rc",
+   "class": "path-traversal",
+   "path": "coderedcms/views.py",
+   "line": 117,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "copyparty",
+   "advisory": "GHSA-pxfv-7rr3-2qjg",
+   "class": "path-traversal",
+   "path": "copyparty/httpcli.py",
+   "line": 783,
+   "detectable": true,
+   "covered": "00000010000100"
+  },
+  {
+   "target": "dagster",
+   "advisory": "GHSA-h7x8-jv97-fvvm",
+   "class": "path-traversal",
+   "path": "python_modules/dagster/dagster/_grpc/impl.py",
+   "line": 580,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "arches",
+   "advisory": "GHSA-gmpq-xrxj-xh8m",
+   "class": "sql-injection",
+   "path": "arches/app/models/concept.py",
+   "line": 723,
+   "detectable": true,
+   "covered": "11111111101101"
+  },
+  {
+   "target": "arches",
+   "advisory": "GHSA-gmpq-xrxj-xh8m",
+   "class": "sql-injection",
+   "path": "arches/app/models/concept.py",
+   "line": 1216,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "arches",
+   "advisory": "GHSA-gmpq-xrxj-xh8m",
+   "class": "sql-injection",
+   "path": "arches/app/views/concept.py",
+   "line": 426,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "langgraph",
+   "advisory": "GHSA-9rwj-6rc7-p77c",
+   "class": "sql-injection",
+   "path": "libs/checkpoint-sqlite/langgraph/checkpoint/sqlite/utils.py",
+   "line": 48,
+   "detectable": true,
+   "covered": "00100001111111"
+  },
+  {
+   "target": "tortoise-orm",
+   "advisory": "GHSA-9j2c-x8qm-qmjq",
+   "class": "sql-injection",
+   "path": "tortoise/filters.py",
+   "line": 82,
+   "detectable": false,
+   "covered": "00000000000000"
+  },
+  {
+   "target": "tortoise-orm",
+   "advisory": "GHSA-9j2c-x8qm-qmjq",
+   "class": "sql-injection",
+   "path": "tortoise/filters.py",
+   "line": 86,
+   "detectable": false,
+   "covered": "00000000000000"
+  },
+  {
+   "target": "tortoise-orm",
+   "advisory": "GHSA-9j2c-x8qm-qmjq",
+   "class": "sql-injection",
+   "path": "tortoise/filters.py",
+   "line": 90,
+   "detectable": false,
+   "covered": "00000000000000"
+  },
+  {
+   "target": "tortoise-orm",
+   "advisory": "GHSA-9j2c-x8qm-qmjq",
+   "class": "sql-injection",
+   "path": "tortoise/filters.py",
+   "line": 98,
+   "detectable": false,
+   "covered": "00000000000000"
+  },
+  {
+   "target": "tortoise-orm",
+   "advisory": "GHSA-9j2c-x8qm-qmjq",
+   "class": "sql-injection",
+   "path": "tortoise/filters.py",
+   "line": 102,
+   "detectable": false,
+   "covered": "00000000000000"
+  },
+  {
+   "target": "tortoise-orm",
+   "advisory": "GHSA-9j2c-x8qm-qmjq",
+   "class": "sql-injection",
+   "path": "tortoise/filters.py",
+   "line": 106,
+   "detectable": false,
+   "covered": "00000000000000"
+  },
+  {
+   "target": "tortoise-orm",
+   "advisory": "GHSA-9j2c-x8qm-qmjq",
+   "class": "sql-injection",
+   "path": "tortoise/backends/mysql/executor.py",
+   "line": 20,
+   "detectable": false,
+   "covered": "00100001100111"
+  },
+  {
+   "target": "tortoise-orm",
+   "advisory": "GHSA-9j2c-x8qm-qmjq",
+   "class": "sql-injection",
+   "path": "tortoise/backends/mysql/executor.py",
+   "line": 24,
+   "detectable": false,
+   "covered": "00100001100111"
+  },
+  {
+   "target": "tortoise-orm",
+   "advisory": "GHSA-9j2c-x8qm-qmjq",
+   "class": "sql-injection",
+   "path": "tortoise/backends/mysql/executor.py",
+   "line": 28,
+   "detectable": false,
+   "covered": "00100001100111"
+  },
+  {
+   "target": "tortoise-orm",
+   "advisory": "GHSA-9j2c-x8qm-qmjq",
+   "class": "sql-injection",
+   "path": "tortoise/backends/mysql/executor.py",
+   "line": 36,
+   "detectable": false,
+   "covered": "00100001100111"
+  },
+  {
+   "target": "tortoise-orm",
+   "advisory": "GHSA-9j2c-x8qm-qmjq",
+   "class": "sql-injection",
+   "path": "tortoise/backends/mysql/executor.py",
+   "line": 40,
+   "detectable": false,
+   "covered": "00100001100111"
+  },
+  {
+   "target": "tortoise-orm",
+   "advisory": "GHSA-9j2c-x8qm-qmjq",
+   "class": "sql-injection",
+   "path": "tortoise/backends/mysql/executor.py",
+   "line": 44,
+   "detectable": false,
+   "covered": "00100001100111"
+  },
+  {
+   "target": "mobsf",
+   "advisory": "GHSA-m435-9v6r-v5f6",
+   "class": "ssrf",
+   "path": "mobsf/StaticAnalyzer/views/android/manifest_analysis.py",
+   "line": 86,
+   "detectable": true,
+   "covered": "00100110111111"
+  },
+  {
+   "target": "local-deep-research",
+   "advisory": "GHSA-9c54-gxh7-ppjc",
+   "class": "ssrf",
+   "path": "src/local_deep_research/research_library/services/download_service.py",
+   "line": 1038,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "local-deep-research",
+   "advisory": "GHSA-9c54-gxh7-ppjc",
+   "class": "ssrf",
+   "path": "src/local_deep_research/research_library/services/download_service.py",
+   "line": 1276,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "glance",
+   "advisory": "GHSA-j6mr-cm6x-h6jg",
+   "class": "ssrf",
+   "path": "glance/api/v1/images.py",
+   "line": 687,
+   "detectable": false,
+   "covered": "00000000000000"
+  },
+  {
+   "target": "skyvern",
+   "advisory": "GHSA-h92g-3xc3-ww2r",
+   "class": "ssti",
+   "path": "skyvern/forge/sdk/workflow/models/block.py",
+   "line": 187,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "nonebot2",
+   "advisory": "GHSA-59j8-776v-xxxg",
+   "class": "ssti",
+   "path": "nonebot/internal/adapter/template.py",
+   "line": 156,
+   "detectable": false,
+   "covered": "00100001111111"
+  },
+  {
+   "target": "spacy-llm",
+   "advisory": "GHSA-793v-gxfp-9q9h",
+   "class": "ssti",
+   "path": "spacy_llm/tasks/builtin_task.py",
+   "line": 68,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "django-unicorn",
+   "advisory": "GHSA-c87f-fq5g-63r2",
+   "class": "xss",
+   "path": "django_unicorn/components/unicorn_view.py",
+   "line": 366,
+   "detectable": false,
+   "covered": "00100001100011"
+  },
+  {
+   "target": "ckan",
+   "advisory": "GHSA-6w9p-88qg-p3g3",
+   "class": "xss",
+   "path": "ckan/logic/action/create.py",
+   "line": 1015,
+   "detectable": false,
+   "covered": "00000000000000"
+  },
+  {
+   "target": "ckan",
+   "advisory": "GHSA-6w9p-88qg-p3g3",
+   "class": "xss",
+   "path": "ckan/logic/action/create.py",
+   "line": 765,
+   "detectable": false,
+   "covered": "00000000000000"
+  },
+  {
+   "target": "sentry",
+   "advisory": "GHSA-fm88-hc3v-3www",
+   "class": "xss",
+   "path": "src/sentry/models/platformexternalissue.py",
+   "line": 38,
+   "detectable": true,
+   "covered": "00000000000000"
+  },
+  {
+   "target": "sentry",
+   "advisory": "GHSA-fm88-hc3v-3www",
+   "class": "xss",
+   "path": "src/sentry/integrations/mixins/issues.py",
+   "line": 351,
+   "detectable": true,
+   "covered": "00000000000000"
+  },
+  {
+   "target": "biopython",
+   "advisory": "GHSA-x3vf-39hj-gxr4",
+   "class": "xxe",
+   "path": "Bio/Entrez/Parser.py",
+   "line": 1098,
+   "detectable": false,
+   "covered": "00100001111111"
+  },
+  {
+   "target": "python-docx",
+   "advisory": "GHSA-34wj-p5jm-2p96",
+   "class": "xxe",
+   "path": "docx/opc/oxml.py",
+   "line": 19,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "python-docx",
+   "advisory": "GHSA-34wj-p5jm-2p96",
+   "class": "xxe",
+   "path": "docx/oxml/__init__.py",
+   "line": 17,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "guardrails",
+   "advisory": "GHSA-f8hx-f4xw-c646",
+   "class": "xxe",
+   "path": "guardrails/schema/rail_schema.py",
+   "line": 353,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "guardrails",
+   "advisory": "GHSA-f8hx-f4xw-c646",
+   "class": "xxe",
+   "path": "guardrails/classes/templating/constants_container.py",
+   "line": 20,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "pyanyapi",
+   "advisory": "GHSA-vg8g-jpm9-jh8r",
+   "class": "yaml-load",
+   "path": "pyanyapi/interfaces.py",
+   "line": 277,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "django-tastypie",
+   "advisory": "GHSA-qgvw-qc2q-gv5q",
+   "class": "yaml-load",
+   "path": "tastypie/serializers.py",
+   "line": 357,
+   "detectable": true,
+   "covered": "11111111111111"
+  },
+  {
+   "target": "pydrive2",
+   "advisory": "GHSA-v5f6-hjmf-9mc5",
+   "class": "yaml-load",
+   "path": "pydrive2/settings.py",
+   "line": 117,
+   "detectable": true,
+   "covered": "11111111111111"
+  }
+ ],
+ "item_covered_order": [
+  "old-b1000",
+  "old-b2000",
+  "old-b2000-fp5000",
+  "legacy-b1000",
+  "legacy-b2000",
+  "legacy-b5000",
+  "legacy-b10000",
+  "legacy-b1000-fp2000",
+  "legacy-b2000-fp5000",
+  "coverage-b1000",
+  "coverage-b2000",
+  "coverage-b5000",
+  "coverage-b1000-fp2000",
+  "coverage-b2000-fp5000"
+ ],
+ "per_target_columns": [
+  "target",
+  "slices",
+  "lines_union",
+  "chars_union",
+  "truths",
+  "truths_in"
+ ]
+}
