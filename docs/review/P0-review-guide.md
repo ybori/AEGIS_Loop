@@ -1,7 +1,7 @@
 # P0 人間レビューの手引き（2026-12-01 作成、2026-12-02 更新）
 
-AGENTS.md の Definition of Done は「P0 に未解決項目があれば後続機能を有効化しない」。現在 P0 は 27 件（当初の 17 件＋2026-12-01〜02 に追加した 10 件）。
-27 件すべて REVIEW（実装・テスト済み、または記録済みで人間レビュー待ち）で、DONE は 0 件。本書は人間レビュアーが 1 件ずつ DONE を判断するための手順。
+AGENTS.md の Definition of Done は「P0 に未解決項目があれば後続機能を有効化しない」。現在 P0 は 31 件（当初の 17 件＋2026-12-01〜02 に追加した 14 件）。
+31 件すべて REVIEW（実装・テスト済み、または記録済みで人間レビュー待ち）で、DONE は 0 件。本書は人間レビュアーが 1 件ずつ DONE を判断するための手順。
 **本書はレビューの代わりではない**。issues.csv の status は人間が判断して更新する（エージェントは更新しない）。
 
 ## 1. 進め方
@@ -44,14 +44,18 @@ AGENTS.md の Definition of Done は「P0 に未解決項目があれば後続�
 | AL-066 時間切れのコンテナ停止 | 時間切れ・例外でコンテナが残らない | 名前付きコンテナ、kill → rm → 確認 | [AL-066](../evidence/AL-066-container-timeout-kill.md) | tests/unit/test_container_timeout_kill.py, tests/integration/test_container_timeout_kill_docker.py | — |
 | AL-072 テスト結果の偽装対策 | 再現テストだけの verified を unknown に | 判定表の変更 1 行、禁止語の追加と誤拒否の測定、`test_basis` の表示。ホスト判定（AL-073）との関係 | [AL-072](../evidence/AL-072-repro-forgery.md), [AL-073](../evidence/AL-073-host-judged-repro.md) | tests/unit/test_repro_only_in_process.py, test_patching_introspection.py, test_host_repro_*.py | ADR-026（採用） |
 | AL-076 独立再レビュー（AL-052〜075） | 重大な未解決なし | 重大なバイパスなし。M1・M2・L1〜L5 が AL-079・AL-080 で対応済みか | [AL-076](../evidence/AL-076-independent-rereview.md) | — | — |
+| AL-082 独立再レビュー（AL-077・079〜081） | 重大な未解決なし | F1〜F4・I1〜I5 が AL-084〜086 で対応済みか | [AL-082](../evidence/AL-082-independent-rereview.md) | — | — |
+| AL-084 差分の行区切りと全角の禁止語 | 単独 CR・制御文字の拒否、ハンク外の保持 | 検証器・適用器・LineMap の行の定義の一致、NFKC での禁止語検査 | [AL-084](../evidence/AL-084-cr-nfkc.md) | tests/unit/test_patch_line_breaks.py, test_patch_line_endings_property.py, tests/integration/test_verify_line_breaks.py | — |
+| AL-085 Semgrep の飛ばし | 飛ばしたファイルを欠けとして partial に | `paths.scanned` との照合、ADR-030 案 C | [AL-085](../evidence/AL-085-semgrep-skips.md) | tests/contract/test_semgrep_skips.py, tests/integration/test_scan_worker_scanner_gaps.py | ADR-030（採用） |
+| AL-092 Gitleaks・Trivy の飛ばし | 飛ばした対象を欠けとして partial に | 固定設定 `gitleaks-aegis-v1.toml`、Trivy の対象の照合 | [AL-092](../evidence/AL-092-gitleaks-trivy-gaps.md) | tests/contract/test_gitleaks_trivy_gaps.py, tests/integration/test_scan_worker_gitleaks_trivy_gaps.py | — |
 | AL-079 差分の検証と適用の一致 | M1・M2 の再現を拒否、件数の違う候補を verified にしない | 検証器と適用器の共通の解析、正規化で変わるパスの拒否、ハンクの行数の厳密な照合、固定テストの件数一致。ADR-029（フィクスチャの `@@` の数字の修正、試験の主張は不変） | [AL-079](../evidence/AL-079-patch-consistency.md) | tests/unit/test_patch_consistency.py, test_patch_consistency_property.py, tests/security/test_fixed_test_counts.py | ADR-029（採用） |
 
 ## 3. レビュー前に確認すること（2026-12-02 時点）
 1. **独立レビュー**: AL-030（〜11-30）、AL-054（AL-034〜051、9cba4bd）は実施済みで、AL-054 の指摘は AL-056〜060・063・068 で修正済み。
-   それらの修正を含む AL-052〜075 は **AL-076 で独立に再レビュー済み**（重大なバイパスなし、指摘は AL-079・AL-080 で修正）。AL-079・080 の修正そのものの独立レビューは未実施。
+   それらの修正を含む AL-052〜075 は **AL-076 で独立に再レビュー済み**（重大なバイパスなし、指摘は AL-079・AL-080 で修正）。その修正は AL-082 で再レビューし（重大なし）、指摘は AL-084〜086 で修正。AL-083〜086・092 の修正そのものの独立レビューは未実施。
 2. **脅威モデル**: v2 を 2026-12-02 に採用（ADR-024 との矛盾を解消）。§8.1 に G1〜G13 の対応状況。AL-003・AL-053 のレビューで確認する。
 3. **能動検査は API・CLI から呼べない**（ライブラリとテストのみ）。配線する前に AL-076 の結果と AL-058/068/069 の既知の制限を確認する。
 4. ~~AL-027 の「復元と削除テスト合格」が未達~~ → **AL-070 で解消**（ADR-025 採用、受入テスト T20-B01〜B16 合格）。
 5. ~~ダイジェスト固定でないイメージ~~ → **AL-052・AL-074 で解消**（全 `docker run` に `--pull never`）。
 6. **テスト結果の偽装**: 同じプロセス内の偽装は原理的に防げない（AL-057・AL-071）。再現テストだけの verified は unknown（AL-072、ADR-026 Q2 は 2026-12-02 に確定）。外部の指摘はホスト判定の再現テスト（AL-073）でのみ verified になる。
-7. **提案のまま残る ADR が 15 件**（ADR-007〜010, 013〜023）。P0 に関係するのは ADR-007〜010, 013, 015, 016, 020, 022。採用済み: ADR-011, 012, 024〜029。
+7. **提案のまま残る ADR が 15 件**（ADR-007〜010, 013〜023）。P0 に関係するのは ADR-007〜010, 013, 015, 016, 020, 022。採用済み: ADR-011, 012, 024〜032。
