@@ -1,4 +1,4 @@
-"""コマンドライン: aegis init / reset-login / serve / worker。
+"""コマンドライン: aegis init / reset-login / serve / worker / backup。
 
 serve は常に 127.0.0.1 にバインドする（変更するオプションは提供しない）。
 """
@@ -135,6 +135,108 @@ def cmd_worker(data_dir: Path | None, *, once: bool, interval: float, limit: int
         engine.dispose()
 
 
+def cmd_backup_keygen(data_dir: Path | None, out: Path) -> int:
+    from .backup import BackupError, generate_key_file
+
+    settings = load_settings(data_dir)
+    try:
+        key_id = generate_key_file(
+            out, forbidden_roots=(settings.data_dir, *settings.allowed_roots)
+        )
+    except BackupError as e:
+        print(f"鍵を作りませんでした（{e.code}）: {e.message}", file=sys.stderr)
+        return 1
+    print(f"バックアップ鍵を作りました。鍵 ID: {key_id}")
+    print("注意: この鍵を失うとバックアップは復元できません（回復手段はありません）。")
+    print(
+        "鍵の控えはバックアップとは別の場所（パスワードマネージャー・オフライン媒体など）に保管し、"
+    )
+    print("バックアップと同じ媒体・同期フォルダーに置かないでください。")
+    return 0
+
+
+def cmd_backup_create(data_dir: Path | None, out: Path, key: Path | None) -> int:
+    from .backup import BackupError, create_backup
+
+    settings = load_settings(data_dir)
+    key_path = key if key is not None else settings.backup_key_path
+    if key_path is None:
+        print(
+            "バックアップは無効です: 鍵ファイルを --key で指定するか、config.toml の "
+            "backup_key_path に設定してください（`aegis backup keygen --out <path>` で作成）。",
+            file=sys.stderr,
+        )
+        return 1
+    try:
+        r = create_backup(settings, key_path=key_path, out_path=out, now=utc_now())
+    except BackupError as e:
+        print(f"バックアップを中止しました（{e.code}）: {e.message}", file=sys.stderr)
+        return 1
+    print("暗号化バックアップを作成しました。")
+    print(f"  sha256: {r.sha256}")
+    print(f"  bytes: {r.size}")
+    print(f"  key id: {r.key_id}")
+    print(f"  schema: {r.alembic_revision}")
+    print(f"  approved patches: {r.artifact_files}")
+    print(f"  unreferenced artifact files (not included): {r.orphan_artifact_files}")
+    return 0
+
+
+def cmd_backup_restore(src: Path, target: Path, key: Path) -> int:
+    from .backup import BackupError, restore_backup
+
+    try:
+        r = restore_backup(key_path=key, in_path=src, target_dir=target, now=utc_now())
+    except BackupError as e:
+        print(
+            f"復元しませんでした（{e.code}）: {e.message} 復元先には何も残していません。",
+            file=sys.stderr,
+        )
+        return 1
+    print("復元しました。")
+    print(f"  backup sha256: {r.backup_sha256}")
+    print(f"  key id: {r.key_id}")
+    print(f"  schema: {r.alembic_revision}")
+    print(f"  approved patches: {r.artifact_files}")
+    print(f"  revoked login sessions: {r.sessions_revoked}")
+    print("次の手順: config.toml（allowed_roots など）を設定し、")
+    print("`aegis --data-dir <dir> reset-login` でログイン秘密を再発行してください")
+    print("（バックアップ時点の秘密のハッシュが復元されています）。")
+    return 0
+
+
+def _add_backup_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    b = sub.add_parser("backup", help="管理 DB の暗号化バックアップと復元（ADR-025）")
+    bsub = b.add_subparsers(dest="backup_cmd", required=True)
+    k = bsub.add_parser("keygen", help="256 ビットの鍵ファイルを作成（0600・上書きしない）")
+    k.add_argument("--out", type=Path, required=True, help="鍵ファイルの出力先")
+    c = bsub.add_parser("create", help="DB と承認済み差分を暗号化して保存（手動のみ）")
+    c.add_argument(
+        "--out", type=Path, required=True, help="出力先（データディレクトリ・許可ルートの外）"
+    )
+    c.add_argument(
+        "--key", type=Path, default=None, help="鍵ファイル（既定は config の backup_key_path）"
+    )
+    r = bsub.add_parser("restore", help="空のデータディレクトリへ復元")
+    r.add_argument(
+        "--from", "--in", dest="src", type=Path, required=True, help="バックアップファイル"
+    )
+    r.add_argument(
+        "--data-dir", dest="restore_dir", type=Path, required=True, help="復元先（空または未作成）"
+    )
+    r.add_argument("--key", type=Path, required=True, help="鍵ファイル")
+
+
+def _run_backup(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    if args.backup_cmd == "keygen":
+        return cmd_backup_keygen(args.data_dir, args.out)
+    if args.backup_cmd == "create":
+        return cmd_backup_create(args.data_dir, args.out, args.key)
+    if args.data_dir is not None:
+        parser.error("restore: specify the target with `backup restore --data-dir`")
+    return cmd_backup_restore(args.src, args.restore_dir, args.key)
+
+
 def main(argv: list[str] | None = None) -> int:
     from .logging_redaction import install_log_redaction
 
@@ -151,7 +253,10 @@ def main(argv: list[str] | None = None) -> int:
     w.add_argument("--once", action="store_true", help="1 回処理して終了")
     w.add_argument("--interval", type=float, default=5.0, help="繰り返し間隔（秒）")
     w.add_argument("--limit", type=int, default=10, help="1 回に処理する最大件数")
+    _add_backup_parser(sub)
     args = parser.parse_args(argv)
+    if args.cmd == "backup":
+        return _run_backup(parser, args)
     if args.cmd == "worker":
         if args.interval <= 0 or args.limit < 1:
             parser.error("--interval must be > 0 and --limit >= 1")
