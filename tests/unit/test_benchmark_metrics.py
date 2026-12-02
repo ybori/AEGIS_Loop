@@ -310,6 +310,9 @@ def test_select_second_independent_sets() -> None:
     assert truth == B.CVE3_TRUTH and len(targets) >= 30
     targets, truth = B._select("cve4")
     assert truth == B.CVE4_TRUTH and 10 <= len(targets) <= 15
+    targets, truth = B._select("cve5")  # AL-097 で配線
+    assert truth == B.CVE5_TRUTH == CVE5_TRUTH and len(targets) == 18
+    assert B.CVE5_TARGETS == CVE5_TARGETS
     assert set(B.SET_NAMES) == {
         "dev",
         "heldout",
@@ -319,8 +322,9 @@ def test_select_second_independent_sets() -> None:
         "realcode2",
         "cve3",
         "cve4",
+        "cve5",
     }
-    assert "cve3" in B.ADVISORY_SETS and "cve4" in B.ADVISORY_SETS
+    assert "cve3" in B.ADVISORY_SETS and "cve4" in B.ADVISORY_SETS and "cve5" in B.ADVISORY_SETS
     try:
         B._select("nope")
     except ValueError:
@@ -507,7 +511,7 @@ def test_cve4_files_are_well_formed() -> None:
     assert {t.advisory for t in truths} == set(advisories)  # 全アドバイザリに正解がある
 
 
-# cve5（AL-096）は benchmark_oss.py にまだ配線していない（最初に使う Issue で配線する）。
+# cve5（AL-096）は AL-097 で benchmark_oss.py に配線した（B.CVE5_TARGETS・B.CVE5_TRUTH と同じ）。
 CVE5_TARGETS = B.ROOT / "config" / "benchmark" / "cve5-targets.json"
 CVE5_TRUTH = B.ROOT / "config" / "benchmark" / "ground-truth-cve5.json"
 
