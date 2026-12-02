@@ -413,12 +413,28 @@ def docker_container_lab(binary: str = "docker", timeout: int = 30) -> Iterator[
 
 # --- 利用者提供の対象イメージ（自己所有アプリの隔離複製）をラボで起動（AL-034 / ADR-024） ---
 
-_IMAGE_REF = re.compile(r"^[a-z0-9][a-z0-9._/:@-]{0,254}$")
+# AL-068（§8 G3・AL-054 L-2）: 対象イメージはダイジェスト参照だけ。
+#   [registry[:port]/]name[/name...]@sha256:<64 桁の小文字 hex>
+# タグ（暗黙の latest を含む）・タグ＋ダイジェスト・大文字・短い/長いダイジェストは拒否する。
+# fullmatch で照合する（`$` は末尾の改行を通すため使わない）。
+_IMAGE_COMPONENT = r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*"
+_IMAGE_REF = re.compile(
+    r"(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*(?::[0-9]{1,5})?/)?"
+    rf"{_IMAGE_COMPONENT}(?:/{_IMAGE_COMPONENT})*@sha256:[0-9a-f]{{64}}"
+)
+_IMAGE_REF_MAX = 255
 _CONTAINER_PATH = re.compile(r"^/[A-Za-z0-9._/-]{0,255}$")
 
 
 class AppLabError(ValueError):
     """対象イメージ・起動設定が不正（ラボを起動しない）。"""
+
+
+class AppLabImageUnavailableError(AppLabError):
+    """対象イメージがローカルに無い（AL-068）。
+
+    取得はしない（`--pull never`）ので、起動前に失敗させる。
+    """
 
 
 class AppLabNotReadyError(RuntimeError):
@@ -464,25 +480,96 @@ class AppLab:
         )
 
 
+def _checked_snapshot_root(snapshot_root: str | Path) -> Path:
+    """マウント元の許可範囲（この実行のスナップショット・作業領域）を検証し、解決後のパスを返す。
+
+    呼び出し側（製品）が実行ごとに作った作業領域を明示的に渡す。ここで推測はしない。
+    根そのものが相対・`..` 入り・シンボリックリンク・ディレクトリ以外、またはファイルシステムの根・
+    ホームとその祖先なら拒否する（誤って広い範囲を許可しない）。
+    """
+
+    raw = Path(snapshot_root)
+    if not raw.is_absolute() or ".." in raw.parts or raw.is_symlink():
+        raise AppLabError("snapshot_root must be an absolute, non-symlink directory path")
+    try:
+        root = raw.resolve(strict=True)
+    except (OSError, RuntimeError) as e:
+        raise AppLabError("snapshot_root must exist") from e
+    if not root.is_dir():
+        raise AppLabError("snapshot_root must be a directory")
+    try:
+        home = Path.home().resolve()
+    except (OSError, RuntimeError):
+        home = None
+    if root == Path(root.anchor) or (home is not None and (root == home or root in home.parents)):
+        raise AppLabError("snapshot_root is too broad")
+    return root
+
+
 def _validate_app_launch(
-    image: str, port: int, command: Sequence[str], mounts: Sequence[tuple[str, str]]
+    image: str,
+    port: int,
+    command: Sequence[str],
+    mounts: Sequence[tuple[str, str]],
+    snapshot_root: str | Path | None = None,
 ) -> list[str]:
-    if not _IMAGE_REF.match(image):
-        raise AppLabError("invalid image reference")
+    if (
+        not isinstance(image, str)
+        or len(image) > _IMAGE_REF_MAX
+        or _IMAGE_REF.fullmatch(image) is None
+    ):
+        # AL-068: タグ指定は取得元で差し替えられうる。ダイジェスト参照だけを受け付ける。
+        raise AppLabError("invalid image reference (digest reference name@sha256:<hex> required)")
     if not 1 <= int(port) <= 65535:
         raise AppLabError("invalid port")
     for part in command:
         if not isinstance(part, str) or "\x00" in part or len(part) > 4096:
             raise AppLabError("invalid command element")
+    root = _checked_snapshot_root(snapshot_root) if snapshot_root is not None else None
+    if mounts and root is None:
+        raise AppLabError("mounts require snapshot_root (the run's snapshot work area)")
     args: list[str] = []
     for host_path, container_path in mounts:
+        if not isinstance(host_path, str) or "\x00" in host_path:
+            raise AppLabError("invalid mount source")
         hp = Path(host_path)
-        if not hp.is_absolute() or not hp.exists():
-            raise AppLabError("mount source must be an existing absolute path")
-        if ":" in str(hp) or not _CONTAINER_PATH.match(container_path):
+        if not hp.is_absolute() or ".." in hp.parts:
+            raise AppLabError("mount source must be an absolute path without '..'")
+        try:
+            # シンボリックリンク（途中の要素を含む）を解決した実体で判定する（AL-068）。
+            real = hp.resolve(strict=True)
+        except (OSError, RuntimeError) as e:
+            raise AppLabError("mount source must exist") from e
+        if root is None or (real != root and root not in real.parents):
+            raise AppLabError("mount source must be inside snapshot_root")
+        if not (real.is_dir() or real.is_file()):
+            # ソケット（docker.sock 等）・FIFO・デバイスは渡さない
+            raise AppLabError("mount source must be a directory or regular file")
+        if ":" in str(real) or "," in str(real) or not _CONTAINER_PATH.match(container_path):
             raise AppLabError("invalid mount path")
-        args += ["-v", f"{hp}:{container_path}:ro"]  # 読み取り専用のみ
+        args += ["-v", f"{real}:{container_path}:ro"]  # 読み取り専用のみ・判定した実体を渡す
     return args
+
+
+def _require_local_image(binary: str, image: str, timeout: int) -> None:
+    """対象イメージがローカルにあることを起動前に確かめる（AL-068）。無ければ取得せずに失敗する。"""
+
+    try:
+        proc = subprocess.run(  # noqa: S603 - 固定テンプレート（image は検証済みのダイジェスト参照）
+            [binary, "image", "inspect", "--format", "{{.Id}}", image],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as e:
+        raise AppLabImageUnavailableError(
+            "cannot confirm the target image is present locally (docker unavailable)"
+        ) from e
+    if proc.returncode != 0:
+        raise AppLabImageUnavailableError(
+            "target image is not present locally; it is never pulled (load it by digest first)"
+        )
 
 
 @contextmanager
@@ -492,6 +579,7 @@ def docker_app_lab(
     *,
     command: Sequence[str] = (),
     mounts: Sequence[tuple[str, str]] = (),
+    snapshot_root: str | Path | None = None,
     binary: str = "docker",
     timeout: int = 30,
     ready_timeout: float = 20.0,
@@ -501,6 +589,11 @@ def docker_app_lab(
     - 対象は外部・ホスト・メタデータへ到達できない。検査器は対象の netns にだけ参加する。
     - ビルドはしない（任意の Dockerfile・ビルド手順は実行しない）。起動はイメージの既定エントリ
       ポイント、または呼び出し側の固定コマンド。マウントは読み取り専用のみ。
+    - AL-068: 対象イメージはダイジェスト参照（`name@sha256:<64 hex>`）だけ。起動前に
+      `docker image inspect` でローカルにあることを確かめ、無ければ `AppLabImageUnavailableError`
+      （取得しない）。起動は `--pull never`。
+    - AL-068: マウント元は `snapshot_root`（呼び出し側がこの実行のために作ったスナップショット・
+      作業領域）の配下だけ。シンボリックリンクを解決した実体で判定し、その実体をマウントする。
     - 非 root・権限なし・読み取り専用ルート・資源上限。終了時に必ず破棄する。
     - 順序（AL-058、ADR-024 追記）: 対象は固定の隔離設定（`--network none` 等）で先に起動し、
       その netns を測る。渡した `AppLab` の利用者（連続検査・再検証）は、送信の束の前ごとに
@@ -508,13 +601,16 @@ def docker_app_lab(
       `AppLab.run_probes()` で送る。
     """
 
-    mount_args = _validate_app_launch(image, port, command, mounts)
+    mount_args = _validate_app_launch(image, port, command, mounts, snapshot_root)
+    _require_local_image(binary, image, timeout)
     name = f"aegis-app-target-{secrets.token_hex(8)}"
     start = [
         binary,
         "run",
         "-d",
         "--rm",
+        "--pull",
+        "never",  # AL-068: 未取得でもレジストリから取得しない
         "--name",
         name,
         "--network",
