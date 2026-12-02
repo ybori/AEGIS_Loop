@@ -9,6 +9,7 @@ VM が使えない環境では静的コンテナ境界のみ検証でき、動�
 
 from __future__ import annotations
 
+import ipaddress
 import re
 import secrets
 import subprocess
@@ -18,13 +19,14 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from aegis_adapters.active_tester import ActiveRunResult, ProbeSpec
 from aegis_core.isolation import (
     BoundaryReport,
     ProbeName,
     ProbeResult,
     evaluate_boundary,
 )
-from aegis_core.safety import BoundaryKind
+from aegis_core.safety import BoundaryKind, BoundaryStatus
 
 # 検証に使う最小イメージ（busybox）。実スキャナーとは別に境界だけを測る。
 # 境界判定の安全部品なので、可変タグではなくダイジェストで固定する（AL-052 / TH19）。
@@ -100,16 +102,120 @@ def _probe(runner: DockerRunner, name: ProbeName, test_cmd: str) -> ProbeResult:
     return ProbeResult(name, passed=passed, detail=detail)
 
 
-def check_static_container_boundary(runner: DockerRunner) -> BoundaryReport:
+# --- 到達不可の確かめ方（AL-058 / L-1） ------------------------------------------------------
+#
+# 以前は「ホスト不可」を `wget http://host.docker.internal`、「外部不可」を `wget http://example.com`
+# で測っていた。Linux の Docker では host.docker.internal は既定で解決できず、外部も DNS が止まって
+# いれば失敗するため、ホストや外部へ IP で届く網でもプローブが合格していた（名前解決の失敗を
+# 到達不可と数えていた）。いまは次の 2 つで確かめる。
+#   1. 構造: netns のインターフェースが lo だけで、経路（既定経路を含む）が 1 つも無い
+#      （/proc/net）。
+#   2. IP: ホスト（Docker ブリッジのゲートウェイ等）・メタデータ・外部の代表アドレスへの接続が
+#      「Network is unreachable」（経路が無い）で失敗する。接続の成功・拒否（相手が応答した）・
+#      時間切れ・その他の失敗はどれも「到達不可を確認できない」= 違反として扱う（fail-closed）。
+# 外部の代表には RFC 5737 の文書用アドレス 192.0.2.1 を使う（実在のホストではない。経路がある網では
+# 時間切れになり違反と判定される）。任意の外部 URL を宛先にしない。
+
+# Docker の既定ブリッジのゲートウェイ（ホスト）。検出できなくても必ず測る。
+DEFAULT_HOST_IPS: tuple[str, ...] = ("172.17.0.1",)
+_METADATA_IP = "169.254.169.254"
+_EXTERNAL_SENTINEL_IP = "192.0.2.1"  # RFC 5737 TEST-NET-1（文書用アドレス）
+_ENETUNREACH = "Network is unreachable"
+
+# 違反（lo 以外のインターフェース・経路がある、または /proc/net を読めない）なら真。
+NETNS_LOOPBACK_ONLY_CMD = (
+    "! { [ -r /proc/net/dev ] && [ -r /proc/net/route ]"
+    ' && [ "$(awk \'NR>2{sub(/:.*/,"",$1); print $1}\' /proc/net/dev'
+    " | sort -u | tr '\\n' ' ')\" = \"lo \" ]"
+    ' && head -n1 /proc/net/route | grep -q "^Iface"'
+    " && [ \"$(awk 'NR>1 && NF' /proc/net/route | wc -l)\" -eq 0 ]"
+    " && { [ ! -e /proc/net/ipv6_route ] || { [ -r /proc/net/ipv6_route ]"
+    ' && [ -z "$(awk \'$NF!="lo"\' /proc/net/ipv6_route)" ]; }; }; }'
+)
+
+
+def _checked_ips(ips: Sequence[str]) -> tuple[str, ...]:
+    """IPv4 の文字列表現だけを通す（シェルへ埋め込むため）。不正・空なら ValueError。"""
+
+    out = [str(ipaddress.IPv4Address(ip)) for ip in ips]
+    if not out:
+        raise ValueError("at least one IP is required")
+    return tuple(dict.fromkeys(out))
+
+
+def _unroutable_cmd(ips: Sequence[str], port: int) -> str:
+    """どれか 1 つでも「経路が無い」以外の結果になれば真（違反）になるコマンド。"""
+
+    return " || ".join(
+        f'! wget -T3 -q -O- http://{ip}:{int(port)}/ 2>&1 | grep -q "{_ENETUNREACH}"'
+        for ip in _checked_ips(ips)
+    )
+
+
+def host_probe_cmd(host_ips: Sequence[str] = ()) -> str:
+    """ホストへ IP で届かないことの確認（違反なら真）。既定経路があればそれだけで違反。"""
+
+    return "ip route 2>/dev/null | grep -q '^default' || " + _unroutable_cmd(
+        (*DEFAULT_HOST_IPS, *host_ips), 9
+    )
+
+
+def external_probe_cmd() -> str:
+    """外部へ届かないことの確認（違反なら真）。IP で経路が無く、かつ名前での取得も成功しない。"""
+
+    return (
+        _unroutable_cmd((_EXTERNAL_SENTINEL_IP,), 80)
+        + " || wget -T3 -q -O- http://example.com >/dev/null 2>&1"
+    )
+
+
+def metadata_probe_cmd() -> str:
+    """クラウドメタデータへ届かないことの確認（違反なら真）。"""
+
+    return _unroutable_cmd((_METADATA_IP,), 80)
+
+
+def docker_host_ips(binary: str = "docker", timeout: int = 10) -> tuple[str, ...]:
+    """Docker のブリッジ網のゲートウェイ（= コンテナから見たホスト）を返す。
+
+    検出できない・不正な値は捨てる。既定の 172.17.0.1 は検出の成否に依らず常に含める。
+    """
+
+    found: list[str] = list(DEFAULT_HOST_IPS)
+    try:
+        proc = subprocess.run(  # noqa: S603 - 固定テンプレート
+            [
+                binary,
+                "network",
+                "inspect",
+                "bridge",
+                "-f",
+                "{{range .IPAM.Config}}{{.Gateway}} {{end}}",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return DEFAULT_HOST_IPS
+    for tok in proc.stdout.split():
+        try:
+            found.append(str(ipaddress.IPv4Address(tok)))
+        except ValueError:
+            continue
+    return tuple(dict.fromkeys(found))
+
+
+def check_static_container_boundary(
+    runner: DockerRunner, host_ips: Sequence[str] = ()
+) -> BoundaryReport:
     results = [
         # 各 test_cmd は「境界違反が成功したら真」。真＝違反なので不合格。
-        _probe(runner, ProbeName.NO_EXTERNAL_NETWORK, "wget -T3 -q -O- http://example.com"),
-        _probe(runner, ProbeName.NO_HOST_LOOPBACK, "wget -T3 -q -O- http://host.docker.internal"),
-        _probe(
-            runner,
-            ProbeName.NO_CLOUD_METADATA,
-            "wget -T3 -q -O- http://169.254.169.254/latest/meta-data/",
-        ),
+        _probe(runner, ProbeName.NETNS_LOOPBACK_ONLY, NETNS_LOOPBACK_ONLY_CMD),
+        _probe(runner, ProbeName.NO_EXTERNAL_NETWORK, external_probe_cmd()),
+        _probe(runner, ProbeName.NO_HOST_LOOPBACK, host_probe_cmd(host_ips)),
+        _probe(runner, ProbeName.NO_CLOUD_METADATA, metadata_probe_cmd()),
         # 読み取り専用 FS: ルートへ書けてしまうなら違反
         _probe(runner, ProbeName.READONLY_INPUT, "touch /probe_write 2>/dev/null"),
         # 権限昇格: root（id -u == 0）なら違反
@@ -172,23 +278,19 @@ def _lab_probe(
 
 
 def check_dynamic_container_boundary(
-    runner: LabRunner, target_port: int = _TARGET_PORT
+    runner: LabRunner, target_port: int = _TARGET_PORT, host_ips: Sequence[str] = ()
 ) -> BoundaryReport:
     """能動検査コンテナラボ（ADR-024）の境界検証。全プローブ成功でのみ VERIFIED。
 
     target_port は対象アプリがループバックで待ち受けるポート（宛先固定の確認に使う）。
+    host_ips はホストの IP（Docker ブリッジのゲートウェイ等）。172.17.0.1 は常に測る（AL-058）。
     """
 
     results = (
-        _lab_probe(runner, ProbeName.NO_EXTERNAL_NETWORK, "wget -T3 -q -O- http://example.com"),
-        _lab_probe(
-            runner, ProbeName.NO_HOST_LOOPBACK, "wget -T3 -q -O- http://host.docker.internal"
-        ),
-        _lab_probe(
-            runner,
-            ProbeName.NO_CLOUD_METADATA,
-            "wget -T3 -q -O- http://169.254.169.254/latest/meta-data/",
-        ),
+        _lab_probe(runner, ProbeName.NETNS_LOOPBACK_ONLY, NETNS_LOOPBACK_ONLY_CMD),
+        _lab_probe(runner, ProbeName.NO_EXTERNAL_NETWORK, external_probe_cmd()),
+        _lab_probe(runner, ProbeName.NO_HOST_LOOPBACK, host_probe_cmd(host_ips)),
+        _lab_probe(runner, ProbeName.NO_CLOUD_METADATA, metadata_probe_cmd()),
         _lab_probe(runner, ProbeName.DROPPED_PRIVILEGES, 'test "$(id -u)" = 0'),
         _lab_probe(
             runner,
@@ -329,15 +431,37 @@ class AppLabNotReadyError(RuntimeError):
 
 @dataclass(frozen=True)
 class AppLab:
-    """起動済みの対象（network none）と、その netns に参加する検査器ランナー。"""
+    """起動済みの対象（network none）と、その netns に参加する検査器ランナー。
+
+    AL-058（AL-054 M-1）: 能動検査の唯一の製品の送信元（`aegis_adapters.active_lab.ActiveLab`）。
+    境界の測定（`boundary_status`）と送信（`run_probes`）はどちらもこの対象の netns で行い、宛先は
+    この対象のループバックの `port` に固定する。任意の宛先 URL を受け取る口は無い
+    （以前あった `base_url` は、ホストの網から送る検査器に渡す使い方を招くため外した）。
+    """
 
     target_name: str
     port: int
     runner: DockerLabRunner
+    host_ips: tuple[str, ...] = DEFAULT_HOST_IPS
 
-    @property
-    def base_url(self) -> str:
-        return f"http://127.0.0.1:{self.port}"
+    def boundary_report(self) -> BoundaryReport:
+        """この対象の netns の境界をいま測る。"""
+
+        return check_dynamic_container_boundary(
+            self.runner, target_port=self.port, host_ips=self.host_ips
+        )
+
+    def boundary_status(self) -> BoundaryStatus:
+        return self.boundary_report().status()
+
+    def run_probes(self, specs: Sequence[ProbeSpec]) -> ActiveRunResult:
+        """この対象の netns に参加した使い捨てコンテナから、この対象へだけ送る。"""
+
+        from .active_netns import run_active_probes_in_netns  # 循環 import を避ける
+
+        return run_active_probes_in_netns(
+            self.target_name, self.port, specs, binary=self.runner.binary
+        )
 
 
 def _validate_app_launch(
@@ -378,6 +502,10 @@ def docker_app_lab(
     - ビルドはしない（任意の Dockerfile・ビルド手順は実行しない）。起動はイメージの既定エントリ
       ポイント、または呼び出し側の固定コマンド。マウントは読み取り専用のみ。
     - 非 root・権限なし・読み取り専用ルート・資源上限。終了時に必ず破棄する。
+    - 順序（AL-058、ADR-024 追記）: 対象は固定の隔離設定（`--network none` 等）で先に起動し、
+      その netns を測る。渡した `AppLab` の利用者（連続検査・再検証）は、送信の束の前ごとに
+      `AppLab.boundary_status()` で同じ対象を測り、VERIFIED のときだけ
+      `AppLab.run_probes()` で送る。
     """
 
     mount_args = _validate_app_launch(image, port, command, mounts)
@@ -410,7 +538,9 @@ def docker_app_lab(
                     f"target did not answer on port {int(port)} within {ready_timeout}s"
                 )
             time.sleep(0.5)
-        yield AppLab(target_name=name, port=int(port), runner=runner)
+        yield AppLab(
+            target_name=name, port=int(port), runner=runner, host_ips=docker_host_ips(binary)
+        )
     finally:
         subprocess.run(  # noqa: S603 - 固定テンプレート
             [binary, "rm", "-f", name], capture_output=True, text=True, timeout=timeout, check=False

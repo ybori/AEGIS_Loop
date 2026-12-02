@@ -35,12 +35,27 @@ class CampaignVerdict(StrEnum):
     STOP = "stop"
 
 
+# AL-058（M-2）: 停止条件（境界の再測定・送信上限・停止要求・時間・ポリシー失効・リース）を確かめる
+# 間隔の送信数。1 回の判定のあとに送るのは高々この数で、送信上限の残りでさらに切る。
+# 隔離ラボでの送信は使い捨てコンテナ 1 つで束ねて行うため、送信ごとの判定（コンテナ 1 つ/送信）
+# ではなく上限付きの束にしている。
+# 呼び出し側が大きな値を渡しても MAX_SENDS_PER_CHECK で頭打ちにする。
+DEFAULT_SENDS_PER_CHECK = 10
+MAX_SENDS_PER_CHECK = 25
+
+
 @dataclass(frozen=True)
 class CampaignLimits:
     max_iterations: int
     max_total_requests: int
     max_runtime_sec: int = DEFAULT_MAX_RUNTIME_SEC
     max_log_bytes: int = DEFAULT_MAX_LOG_BYTES
+    sends_per_check: int = DEFAULT_SENDS_PER_CHECK
+
+    def effective_sends_per_check(self) -> int:
+        """1 回の判定のあとに送ってよい最大数（1 以上 MAX_SENDS_PER_CHECK 以下に丸める）。"""
+
+        return max(1, min(int(self.sends_per_check), MAX_SENDS_PER_CHECK))
 
 
 @dataclass(frozen=True)
@@ -70,12 +85,19 @@ def campaign_step(
     *,
     unattended_enabled: bool,
     now: datetime | None = None,
+    lease_held: bool = True,
 ) -> CampaignDecision:
-    """次の反復を実行してよいか。停止理由が一つでもあれば STOP（全理由を列挙）。"""
+    """次の送信の束を実行してよいか。停止理由が一つでもあれば STOP（全理由を列挙）。
+
+    AL-058: 反復の前だけでなく、送信の束（高々 limits.effective_sends_per_check() 件）の
+    前ごとに呼ぶ。lease_held が偽（排他リースを失った・期限切れ）なら CAMPAIGN_LEASE_HELD で止める。
+    """
 
     reasons: list[Reason] = []
     if not unattended_enabled:
         reasons.append(Reason.UNATTENDED_DISABLED)
+    if not lease_held:
+        reasons.append(Reason.CAMPAIGN_LEASE_HELD)
     if limits.max_iterations <= 0 or progress.iterations_done >= limits.max_iterations:
         reasons.append(Reason.ITERATION_LIMIT)
     if limits.max_total_requests <= 0 or progress.requests_sent >= limits.max_total_requests:
@@ -118,9 +140,13 @@ class LeaseError(Exception):
 
 
 def acquire_lease(active: Mapping[str, str], target_id: str, run_key: str) -> dict[str, str]:
-    """対象ごとの排他リースを取り、更新後の active を返す。
+    """対象ごとのリース表を変換し、更新後の表を返す（純粋関数）。
 
     同じ run_key の再取得は冪等（同じ map を返す）。別キーが保持中なら LeaseError。
+
+    注意（AL-058 / AL-054 M-3）: これは表の変換で、排他（ロック）ではない。渡した表は更新されず、
+    同じ表を見る 2 つの呼び出しは互いの保持を見られない。実行の排他には
+    aegis_api.active_lease.TargetLeaseStore（プロセス・スレッドをまたぐ原子的なリース）を使う。
     """
 
     held = active.get(target_id)

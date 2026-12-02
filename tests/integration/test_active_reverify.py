@@ -20,16 +20,19 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "fixtures"))
 
 from vulnlab.app import VulnLab  # noqa: E402
+from vulnlab.inprocess_lab import InProcessTestLab  # noqa: E402
 
+from aegis_adapters.active_lab import LabBoundaryNotVerifiedError  # noqa: E402
 from aegis_adapters.active_reverify import probe_manifest_digest, reverify_active_fix  # noqa: E402
 from aegis_adapters.active_tester import (  # noqa: E402
     ActiveFinding,
     ActiveRunResult,
     ProbeSend,
     ProbeSpec,
-    run_active_probes,
     run_active_tester,
 )
+from aegis_core.campaign import DEFAULT_SENDS_PER_CHECK  # noqa: E402
+from aegis_core.safety import BoundaryStatus  # noqa: E402
 from aegis_core.states import VerificationResult  # noqa: E402
 from aegis_core.verification import VerificationReason  # noqa: E402
 
@@ -58,8 +61,8 @@ def test_fail_when_still_exploitable_after_fix() -> None:
         v = reverify_active_fix(
             target_key=("/xss_vuln", "q", "reflected-xss"),
             specs=[XSS],
-            baseline_url=app.base_url,
-            candidate_url=app.base_url,
+            baseline_lab=InProcessTestLab(app.base_url),
+            candidate_lab=InProcessTestLab(app.base_url),
             patch_approved=True,
         )
     assert v.result is VerificationResult.FAIL
@@ -74,8 +77,8 @@ def test_pass_when_candidate_is_patched_twin() -> None:
         v = reverify_active_fix(
             target_key=KEY,
             specs=[XSS, SQLI],
-            baseline_url=before.base_url,
-            candidate_url=after.base_url,
+            baseline_lab=InProcessTestLab(before.base_url),
+            candidate_lab=InProcessTestLab(after.base_url),
             patch_approved=True,
         )
     assert v.result is VerificationResult.PASS
@@ -97,8 +100,8 @@ def test_candidate_unreachable_is_not_pass() -> None:
         v = reverify_active_fix(
             target_key=KEY,
             specs=[XSS],
-            baseline_url=app.base_url,
-            candidate_url=closed,
+            baseline_lab=InProcessTestLab(app.base_url),
+            candidate_lab=InProcessTestLab(closed),
             patch_approved=True,
         )
     assert v.result is VerificationResult.UNKNOWN
@@ -110,8 +113,8 @@ def test_baseline_unreachable_is_not_pass() -> None:
         v = reverify_active_fix(
             target_key=KEY,
             specs=[XSS],
-            baseline_url=closed,
-            candidate_url=after.base_url,
+            baseline_lab=InProcessTestLab(closed),
+            candidate_lab=InProcessTestLab(after.base_url),
             patch_approved=True,
         )
     assert v.result is VerificationResult.UNKNOWN
@@ -121,7 +124,11 @@ def test_baseline_unreachable_is_not_pass() -> None:
 def test_both_unreachable_is_not_pass() -> None:
     with closed_port_url() as a, closed_port_url() as b:
         v = reverify_active_fix(
-            target_key=KEY, specs=[XSS], baseline_url=a, candidate_url=b, patch_approved=True
+            target_key=KEY,
+            specs=[XSS],
+            baseline_lab=InProcessTestLab(a),
+            candidate_lab=InProcessTestLab(b),
+            patch_approved=True,
         )
     assert v.result is VerificationResult.UNKNOWN
     assert {
@@ -130,19 +137,15 @@ def test_both_unreachable_is_not_pass() -> None:
     } <= set(v.reasons)
 
 
-def _partial_tester(drop_reach_on: str) -> object:
-    """実際の検査器を使い、指定した URL では 2 本目の送信を「応答なし」に差し替える代役。"""
+class PartialReachLab(InProcessTestLab):
+    """実際の検査器を使い、2 本目の送信を「応答なし」に差し替える代役（テスト専用）。"""
 
-    def tester(url: str, specs: Sequence[ProbeSpec]) -> ActiveRunResult:
-        res = run_active_probes(url, specs)
-        if url != drop_reach_on:
-            return res
+    def run_probes(self, specs: Sequence[ProbeSpec]) -> ActiveRunResult:
+        res = super().run_probes(specs)
         sends = tuple(
             ProbeSend(s.spec, reached=False) if i == 1 else s for i, s in enumerate(res.sends)
         )
         return ActiveRunResult(findings=res.findings, sends=sends)
-
-    return tester
 
 
 def test_partial_reachability_on_candidate_is_not_pass() -> None:
@@ -150,10 +153,9 @@ def test_partial_reachability_on_candidate_is_not_pass() -> None:
         v = reverify_active_fix(
             target_key=KEY,
             specs=[XSS, SQLI],
-            baseline_url=before.base_url,
-            candidate_url=after.base_url,
+            baseline_lab=InProcessTestLab(before.base_url),
+            candidate_lab=PartialReachLab(after.base_url),
             patch_approved=True,
-            tester=_partial_tester(after.base_url),  # type: ignore[arg-type]
         )
     assert v.result is VerificationResult.UNKNOWN
     assert VerificationReason.CANDIDATE_UNREACHABLE in v.reasons
@@ -164,30 +166,28 @@ def test_partial_reachability_on_baseline_is_not_pass() -> None:
         v = reverify_active_fix(
             target_key=KEY,
             specs=[XSS, SQLI],
-            baseline_url=before.base_url,
-            candidate_url=after.base_url,
+            baseline_lab=PartialReachLab(before.base_url),
+            candidate_lab=InProcessTestLab(after.base_url),
             patch_approved=True,
-            tester=_partial_tester(before.base_url),  # type: ignore[arg-type]
         )
     assert v.result is VerificationResult.UNKNOWN
     assert VerificationReason.BASELINE_UNREACHABLE in v.reasons
 
 
 def test_different_replayed_probes_are_not_pass() -> None:
-    # 修正後の側だけ 1 本少なく再生する検査器。各側で実際に再生したプローブからダイジェストを
+    # 修正後の側だけ 1 本少なく再生するラボ。各側で実際に再生したプローブからダイジェストを
     # 計算するので、不一致を検出できる（AL-056 以前は同じ値を両側に渡しており常に一致した）。
+    class FirstOnlyLab(InProcessTestLab):
+        def run_probes(self, specs: Sequence[ProbeSpec]) -> ActiveRunResult:
+            return super().run_probes(list(specs)[:1])
+
     with VulnLab() as before, VulnLab(patched=True) as after:
-
-        def tester(url: str, specs: Sequence[ProbeSpec]) -> ActiveRunResult:
-            return run_active_probes(url, specs[:1] if url == after.base_url else specs)
-
         v = reverify_active_fix(
             target_key=KEY,
             specs=[XSS, SQLI],
-            baseline_url=before.base_url,
-            candidate_url=after.base_url,
+            baseline_lab=InProcessTestLab(before.base_url),
+            candidate_lab=FirstOnlyLab(after.base_url),
             patch_approved=True,
-            tester=tester,
         )
     assert v.result is VerificationResult.UNKNOWN
     assert VerificationReason.REPRO_MANIFEST_MISMATCH in v.reasons
@@ -195,39 +195,36 @@ def test_different_replayed_probes_are_not_pass() -> None:
 
 def test_side_with_no_probes_sent_is_not_pass() -> None:
     # 修正後に 1 本も送らない（例: 全て未対応のクラスに差し替え）。所見なしでも PASS にしない。
+    class SendsNothingLab(InProcessTestLab):
+        def run_probes(self, specs: Sequence[ProbeSpec]) -> ActiveRunResult:
+            return super().run_probes([])
+
     with VulnLab() as before, VulnLab(patched=True) as after:
-
-        def tester(url: str, specs: Sequence[ProbeSpec]) -> ActiveRunResult:
-            return run_active_probes(url, [] if url == after.base_url else specs)
-
         v = reverify_active_fix(
             target_key=KEY,
             specs=[XSS],
-            baseline_url=before.base_url,
-            candidate_url=after.base_url,
+            baseline_lab=InProcessTestLab(before.base_url),
+            candidate_lab=SendsNothingLab(after.base_url),
             patch_approved=True,
-            tester=tester,
         )
     assert v.result is VerificationResult.UNKNOWN
     assert VerificationReason.NO_PROBES_REPLAYED in v.reasons
 
 
-def test_tester_without_reach_info_is_rejected() -> None:
-    # 所見のリストだけを返す検査器（到達の有無が分からない）は再検証に使えない。
-    with VulnLab() as before, VulnLab(patched=True) as after:
+def test_lab_without_reach_info_is_rejected() -> None:
+    # 所見のリストだけを返す（到達の有無が分からない）ラボは再検証に使えない。
+    class LegacyLab(InProcessTestLab):
+        def run_probes(self, specs: Sequence[ProbeSpec]) -> list[ActiveFinding]:  # type: ignore[override]
+            return run_active_tester(self.base_url, specs)
 
-        def legacy(url: str, specs: Sequence[ProbeSpec]) -> list[ActiveFinding]:
-            return run_active_tester(url, specs)
-
-        with pytest.raises(TypeError):
-            reverify_active_fix(
-                target_key=KEY,
-                specs=[XSS],
-                baseline_url=before.base_url,
-                candidate_url=after.base_url,
-                patch_approved=True,
-                tester=legacy,  # type: ignore[arg-type]
-            )
+    with VulnLab() as before, VulnLab(patched=True) as after, pytest.raises(TypeError):
+        reverify_active_fix(
+            target_key=KEY,
+            specs=[XSS],
+            baseline_lab=LegacyLab(before.base_url),
+            candidate_lab=InProcessTestLab(after.base_url),
+            patch_approved=True,
+        )
 
 
 def test_still_exploitable_with_partial_reach_stays_fail() -> None:
@@ -236,11 +233,64 @@ def test_still_exploitable_with_partial_reach_stays_fail() -> None:
         v = reverify_active_fix(
             target_key=KEY,
             specs=[XSS, SQLI],
-            baseline_url=app.base_url,
-            candidate_url=app.base_url + "/",  # 同じ対象。2 本目だけ応答なしに差し替える
+            baseline_lab=InProcessTestLab(app.base_url),
+            candidate_lab=PartialReachLab(app.base_url),  # 同じ対象。2 本目だけ応答なしに差し替える
             patch_approved=True,
-            tester=_partial_tester(app.base_url + "/"),  # type: ignore[arg-type]
         )
     assert v.result is VerificationResult.FAIL
     assert VerificationReason.REPRO_STILL_FAILS in v.reasons
     assert VerificationReason.CANDIDATE_UNREACHABLE in v.reasons
+
+
+# --- AL-058: 送る直前にそのラボの境界を測る。VERIFIED でなければ送らず、判定も返さない ----------
+
+
+@pytest.mark.parametrize("status", [s for s in BoundaryStatus if s is not BoundaryStatus.VERIFIED])
+def test_baseline_lab_boundary_not_verified_sends_nothing(status: BoundaryStatus) -> None:
+    with VulnLab() as before, VulnLab(patched=True) as after:
+        b = InProcessTestLab(before.base_url, lambda: status)
+        c = InProcessTestLab(after.base_url)
+        with pytest.raises(LabBoundaryNotVerifiedError):
+            reverify_active_fix(
+                target_key=KEY, specs=[XSS], baseline_lab=b, candidate_lab=c, patch_approved=True
+            )
+    assert b.sent == [] and c.sent == []
+
+
+def test_candidate_lab_boundary_not_verified_sends_nothing_there() -> None:
+    with VulnLab() as before, VulnLab(patched=True) as after:
+        b = InProcessTestLab(before.base_url)
+        c = InProcessTestLab(after.base_url, lambda: BoundaryStatus.FAILED)
+        with pytest.raises(LabBoundaryNotVerifiedError):
+            reverify_active_fix(
+                target_key=KEY, specs=[XSS], baseline_lab=b, candidate_lab=c, patch_approved=True
+            )
+    assert c.sent == [] and c.boundary_calls == 1
+
+
+def test_boundary_lost_midway_stops_replay_before_next_batch() -> None:
+    # 送信の束（DEFAULT_SENDS_PER_CHECK 件）ごとに測り直す。2 回目の測定で失われたら残りは送らない。
+    calls = iter([BoundaryStatus.VERIFIED])
+    specs = [ProbeSpec(f"/xss_vuln{i}", "q", "reflected-xss") for i in range(25)]
+    with VulnLab() as before, VulnLab(patched=True) as after:
+        b = InProcessTestLab(before.base_url, lambda: next(calls, BoundaryStatus.FAILED))
+        with pytest.raises(LabBoundaryNotVerifiedError):
+            reverify_active_fix(
+                target_key=KEY,
+                specs=specs,
+                baseline_lab=b,
+                candidate_lab=InProcessTestLab(after.base_url),
+                patch_approved=True,
+            )
+    assert len(b.sent) == DEFAULT_SENDS_PER_CHECK
+
+
+def test_url_string_is_not_accepted_as_a_lab() -> None:
+    with VulnLab() as app, pytest.raises(TypeError):
+        reverify_active_fix(
+            target_key=KEY,
+            specs=[XSS],
+            baseline_lab=app.base_url,  # type: ignore[arg-type]
+            candidate_lab=app.base_url,  # type: ignore[arg-type]
+            patch_approved=True,
+        )
