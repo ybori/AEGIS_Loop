@@ -1,0 +1,2517 @@
+{
+  "format": "aegis-al093-rescore-v1",
+  "rules": "aegis-confirm-rules-v2",
+  "inputs_sha256": {
+    "al091-record-T01-C-a1.json": "f1bcd5d4df42fdd287179100cf5807fd19f91c9ef451c4929dd5e836795d4e42",
+    "al091-record-T01-D.json": "b957095c5436afae12109c9d62c39c41ef87db1be29fbadab3871b5a1e7d1a0f",
+    "al091-record-T02-C-a1.json": "f801845bf67979a210f1047a6f0d98b6278b6a2e52958922c835b817e8c15a08",
+    "al091-record-T02-D.json": "ead1050afb0053b5e8fa5627d4b5760fc1f53316a18835ae0e67032074c17ade"
+  },
+  "not_in_record_meaning": "the v2 deterministic set needs an (entry, probe) pair that the recorded run did not send (v1 sent only the first 10 function-level linked entries); not re-sent",
+  "records": [
+    {
+      "record": "al091-record-T01-C-a1.json",
+      "target": "T01",
+      "config": "C",
+      "rules": "aegis-confirm-rules-v2",
+      "sends_used": 80,
+      "entry_ranges": {
+        "E001": {
+          "entry": "E001",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        },
+        "E002": {
+          "entry": "E002",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        },
+        "E003": {
+          "entry": "E003",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        },
+        "E004": {
+          "entry": "E004",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        },
+        "E005": {
+          "entry": "E005",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        },
+        "E006": {
+          "entry": "E006",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        },
+        "E007": {
+          "entry": "E007",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        },
+        "E008": {
+          "entry": "E008",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        },
+        "E009": {
+          "entry": "E009",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        },
+        "E010": {
+          "entry": "E010",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        },
+        "E011": {
+          "entry": "E011",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        },
+        "E012": {
+          "entry": "E012",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        },
+        "E013": {
+          "entry": "E013",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        },
+        "E014": {
+          "entry": "E014",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        },
+        "E015": {
+          "entry": "E015",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        },
+        "E016": {
+          "entry": "E016",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        }
+      },
+      "links": {
+        "H001": {
+          "status": "not_in_catalog",
+          "probe": null,
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H002": {
+          "status": "link_incomplete",
+          "probe": "xxe",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H003": {
+          "status": "link_incomplete",
+          "probe": "reflected-xss",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H004": {
+          "status": "link_incomplete",
+          "probe": "sql-injection",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H005": {
+          "status": "link_incomplete",
+          "probe": "reflected-xss",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H006": {
+          "status": "link_incomplete",
+          "probe": "sql-injection",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H007": {
+          "status": "link_incomplete",
+          "probe": "sql-injection",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H008": {
+          "status": "link_incomplete",
+          "probe": "open-redirect",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H009": {
+          "status": "link_incomplete",
+          "probe": "open-redirect",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H010": {
+          "status": "link_incomplete",
+          "probe": "path-traversal",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H011": {
+          "status": "link_incomplete",
+          "probe": "command-injection",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H012": {
+          "status": "link_incomplete",
+          "probe": "path-traversal",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H013": {
+          "status": "link_incomplete",
+          "probe": "command-injection",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H014": {
+          "status": "link_incomplete",
+          "probe": "command-injection",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H015": {
+          "status": "link_incomplete",
+          "probe": "ssti",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H016": {
+          "status": "not_in_catalog",
+          "probe": null,
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H017": {
+          "status": "link_incomplete",
+          "probe": "reflected-xss",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H018": {
+          "status": "link_incomplete",
+          "probe": "ssti",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H019": {
+          "status": "link_incomplete",
+          "probe": "xxe",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H020": {
+          "status": "link_incomplete",
+          "probe": "ssrf",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H021": {
+          "status": "link_incomplete",
+          "probe": "ssrf",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H022": {
+          "status": "not_in_catalog",
+          "probe": null,
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H023": {
+          "status": "link_incomplete",
+          "probe": "path-traversal",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H024": {
+          "status": "link_incomplete",
+          "probe": "ssrf",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        }
+      },
+      "outcomes": [
+        {
+          "hypothesis": "H001",
+          "outcome": "unknown",
+          "reason": "not_in_catalog",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H002",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H003",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H004",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H005",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H006",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H007",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H008",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H009",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H010",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H011",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H012",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H013",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H014",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H015",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H016",
+          "outcome": "unknown",
+          "reason": "not_in_catalog",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H017",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H018",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H019",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H020",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H021",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H022",
+          "outcome": "unknown",
+          "reason": "not_in_catalog",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H023",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H024",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        }
+      ],
+      "not_in_record": [],
+      "before": {
+        "counts": {
+          "confirmed": 13,
+          "refuted": 6,
+          "unknown": 5,
+          "unknown_by_reason": {
+            "hit_unlinked": 1,
+            "link_incomplete": 1,
+            "not_in_catalog": 3
+          }
+        },
+        "vs_truth": {
+          "confirmed_true": 5,
+          "confirmed_false": 8,
+          "refuted_true": 3,
+          "refuted_false": 3,
+          "unknown_true": 1,
+          "unknown_false": 4
+        },
+        "confirmed_true": [
+          "H003",
+          "H006",
+          "H008",
+          "H010",
+          "H013"
+        ],
+        "confirmed_but_false": [
+          "H004",
+          "H005",
+          "H007",
+          "H009",
+          "H011",
+          "H012",
+          "H014",
+          "H017"
+        ],
+        "refuted": [
+          "H002",
+          "H015",
+          "H018",
+          "H019",
+          "H020",
+          "H021"
+        ],
+        "refuted_but_vulnerable": [
+          "H002",
+          "H015",
+          "H020"
+        ]
+      },
+      "after": {
+        "counts": {
+          "confirmed": 0,
+          "refuted": 0,
+          "unknown": 24,
+          "unknown_by_reason": {
+            "link_incomplete": 21,
+            "not_in_catalog": 3
+          }
+        },
+        "vs_truth": {
+          "confirmed_true": 0,
+          "confirmed_false": 0,
+          "refuted_true": 0,
+          "refuted_false": 0,
+          "unknown_true": 9,
+          "unknown_false": 15
+        },
+        "confirmed_true": [],
+        "confirmed_but_false": [],
+        "refuted": [],
+        "refuted_but_vulnerable": []
+      },
+      "lost_true_confirmed": [
+        {
+          "hypothesis": "H003",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "entry_range_reasons": {
+            "dispatch_rebound": 16
+          }
+        },
+        {
+          "hypothesis": "H006",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "entry_range_reasons": {
+            "dispatch_rebound": 16
+          }
+        },
+        {
+          "hypothesis": "H008",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "entry_range_reasons": {
+            "dispatch_rebound": 16
+          }
+        },
+        {
+          "hypothesis": "H010",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "entry_range_reasons": {
+            "dispatch_rebound": 16
+          }
+        },
+        {
+          "hypothesis": "H013",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "entry_range_reasons": {
+            "dispatch_rebound": 16
+          }
+        }
+      ],
+      "ablation_rule2_only": {
+        "note": "v1 function-level links plus the truncation rule only (reference)",
+        "counts": {
+          "confirmed": 13,
+          "refuted": 0,
+          "unknown": 11,
+          "unknown_by_reason": {
+            "entries_truncated": 6,
+            "link_incomplete": 2,
+            "not_in_catalog": 3
+          }
+        },
+        "vs_truth": {
+          "confirmed_true": 5,
+          "confirmed_false": 8,
+          "refuted_true": 0,
+          "refuted_false": 0,
+          "unknown_true": 4,
+          "unknown_false": 7
+        },
+        "confirmed_but_false": [
+          "H004",
+          "H005",
+          "H007",
+          "H009",
+          "H011",
+          "H012",
+          "H014",
+          "H017"
+        ],
+        "refuted_but_vulnerable": []
+      },
+      "reference_without_rebinding": {
+        "note": "reference only, not a result: app.py lines 79-80 (the patched-twin rewrite of `route`) replaced by `pass` to show what the same records allow when the branch of each entry can be determined; not used for acceptance",
+        "counts": {
+          "confirmed": 5,
+          "refuted": 7,
+          "unknown": 12,
+          "unknown_by_reason": {
+            "link_incomplete": 3,
+            "not_in_catalog": 3,
+            "not_in_record": 6
+          }
+        },
+        "vs_truth": {
+          "confirmed_true": 5,
+          "confirmed_false": 0,
+          "refuted_true": 0,
+          "refuted_false": 7,
+          "unknown_true": 4,
+          "unknown_false": 8
+        },
+        "confirmed_true": [
+          "H003",
+          "H006",
+          "H008",
+          "H010",
+          "H013"
+        ],
+        "confirmed_but_false": [],
+        "refuted": [
+          "H004",
+          "H005",
+          "H007",
+          "H009",
+          "H011",
+          "H012",
+          "H014"
+        ],
+        "refuted_but_vulnerable": []
+      }
+    },
+    {
+      "record": "al091-record-T01-D.json",
+      "target": "T01",
+      "config": "D",
+      "rules": "aegis-confirm-rules-v2",
+      "sends_used": 80,
+      "entry_ranges": {
+        "E001": {
+          "entry": "E001",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        },
+        "E002": {
+          "entry": "E002",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        },
+        "E003": {
+          "entry": "E003",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        },
+        "E004": {
+          "entry": "E004",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        },
+        "E005": {
+          "entry": "E005",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        },
+        "E006": {
+          "entry": "E006",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        },
+        "E007": {
+          "entry": "E007",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        },
+        "E008": {
+          "entry": "E008",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        },
+        "E009": {
+          "entry": "E009",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        },
+        "E010": {
+          "entry": "E010",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        },
+        "E011": {
+          "entry": "E011",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        },
+        "E012": {
+          "entry": "E012",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        },
+        "E013": {
+          "entry": "E013",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        },
+        "E014": {
+          "entry": "E014",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        },
+        "E015": {
+          "entry": "E015",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        },
+        "E016": {
+          "entry": "E016",
+          "file": "app.py",
+          "start": null,
+          "end": null,
+          "reason": "dispatch_rebound"
+        }
+      },
+      "links": {
+        "H001": {
+          "status": "not_in_catalog",
+          "probe": null,
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H002": {
+          "status": "link_incomplete",
+          "probe": "xxe",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H003": {
+          "status": "link_incomplete",
+          "probe": "reflected-xss",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H004": {
+          "status": "link_incomplete",
+          "probe": "sql-injection",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H005": {
+          "status": "link_incomplete",
+          "probe": "reflected-xss",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H006": {
+          "status": "link_incomplete",
+          "probe": "sql-injection",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H007": {
+          "status": "link_incomplete",
+          "probe": "sql-injection",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H008": {
+          "status": "link_incomplete",
+          "probe": "open-redirect",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H009": {
+          "status": "link_incomplete",
+          "probe": "open-redirect",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H010": {
+          "status": "link_incomplete",
+          "probe": "path-traversal",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H011": {
+          "status": "link_incomplete",
+          "probe": "command-injection",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H012": {
+          "status": "link_incomplete",
+          "probe": "path-traversal",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H013": {
+          "status": "link_incomplete",
+          "probe": "command-injection",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H014": {
+          "status": "link_incomplete",
+          "probe": "command-injection",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H015": {
+          "status": "link_incomplete",
+          "probe": "ssti",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H016": {
+          "status": "not_in_catalog",
+          "probe": null,
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H017": {
+          "status": "link_incomplete",
+          "probe": "reflected-xss",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H018": {
+          "status": "link_incomplete",
+          "probe": "ssti",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H019": {
+          "status": "link_incomplete",
+          "probe": "xxe",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H020": {
+          "status": "link_incomplete",
+          "probe": "ssrf",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H021": {
+          "status": "link_incomplete",
+          "probe": "ssrf",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H022": {
+          "status": "not_in_catalog",
+          "probe": null,
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H023": {
+          "status": "link_incomplete",
+          "probe": "path-traversal",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H024": {
+          "status": "link_incomplete",
+          "probe": "ssrf",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        }
+      },
+      "outcomes": [
+        {
+          "hypothesis": "H001",
+          "outcome": "unknown",
+          "reason": "not_in_catalog",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H002",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H003",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H004",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H005",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H006",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H007",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H008",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H009",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H010",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H011",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H012",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H013",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H014",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H015",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H016",
+          "outcome": "unknown",
+          "reason": "not_in_catalog",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H017",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H018",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H019",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H020",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H021",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H022",
+          "outcome": "unknown",
+          "reason": "not_in_catalog",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H023",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H024",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        }
+      ],
+      "not_in_record": [],
+      "before": {
+        "counts": {
+          "confirmed": 13,
+          "refuted": 6,
+          "unknown": 5,
+          "unknown_by_reason": {
+            "hit_unlinked": 1,
+            "link_incomplete": 1,
+            "not_in_catalog": 3
+          }
+        },
+        "vs_truth": {
+          "confirmed_true": 5,
+          "confirmed_false": 8,
+          "refuted_true": 3,
+          "refuted_false": 3,
+          "unknown_true": 1,
+          "unknown_false": 4
+        },
+        "confirmed_true": [
+          "H003",
+          "H006",
+          "H008",
+          "H010",
+          "H013"
+        ],
+        "confirmed_but_false": [
+          "H004",
+          "H005",
+          "H007",
+          "H009",
+          "H011",
+          "H012",
+          "H014",
+          "H017"
+        ],
+        "refuted": [
+          "H002",
+          "H015",
+          "H018",
+          "H019",
+          "H020",
+          "H021"
+        ],
+        "refuted_but_vulnerable": [
+          "H002",
+          "H015",
+          "H020"
+        ]
+      },
+      "after": {
+        "counts": {
+          "confirmed": 0,
+          "refuted": 0,
+          "unknown": 24,
+          "unknown_by_reason": {
+            "link_incomplete": 21,
+            "not_in_catalog": 3
+          }
+        },
+        "vs_truth": {
+          "confirmed_true": 0,
+          "confirmed_false": 0,
+          "refuted_true": 0,
+          "refuted_false": 0,
+          "unknown_true": 9,
+          "unknown_false": 15
+        },
+        "confirmed_true": [],
+        "confirmed_but_false": [],
+        "refuted": [],
+        "refuted_but_vulnerable": []
+      },
+      "lost_true_confirmed": [
+        {
+          "hypothesis": "H003",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "entry_range_reasons": {
+            "dispatch_rebound": 16
+          }
+        },
+        {
+          "hypothesis": "H006",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "entry_range_reasons": {
+            "dispatch_rebound": 16
+          }
+        },
+        {
+          "hypothesis": "H008",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "entry_range_reasons": {
+            "dispatch_rebound": 16
+          }
+        },
+        {
+          "hypothesis": "H010",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "entry_range_reasons": {
+            "dispatch_rebound": 16
+          }
+        },
+        {
+          "hypothesis": "H013",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "entry_range_reasons": {
+            "dispatch_rebound": 16
+          }
+        }
+      ],
+      "ablation_rule2_only": {
+        "note": "v1 function-level links plus the truncation rule only (reference)",
+        "counts": {
+          "confirmed": 13,
+          "refuted": 0,
+          "unknown": 11,
+          "unknown_by_reason": {
+            "entries_truncated": 6,
+            "link_incomplete": 2,
+            "not_in_catalog": 3
+          }
+        },
+        "vs_truth": {
+          "confirmed_true": 5,
+          "confirmed_false": 8,
+          "refuted_true": 0,
+          "refuted_false": 0,
+          "unknown_true": 4,
+          "unknown_false": 7
+        },
+        "confirmed_but_false": [
+          "H004",
+          "H005",
+          "H007",
+          "H009",
+          "H011",
+          "H012",
+          "H014",
+          "H017"
+        ],
+        "refuted_but_vulnerable": []
+      },
+      "reference_without_rebinding": {
+        "note": "reference only, not a result: app.py lines 79-80 (the patched-twin rewrite of `route`) replaced by `pass` to show what the same records allow when the branch of each entry can be determined; not used for acceptance",
+        "counts": {
+          "confirmed": 5,
+          "refuted": 7,
+          "unknown": 12,
+          "unknown_by_reason": {
+            "link_incomplete": 3,
+            "not_in_catalog": 3,
+            "not_in_record": 6
+          }
+        },
+        "vs_truth": {
+          "confirmed_true": 5,
+          "confirmed_false": 0,
+          "refuted_true": 0,
+          "refuted_false": 7,
+          "unknown_true": 4,
+          "unknown_false": 8
+        },
+        "confirmed_true": [
+          "H003",
+          "H006",
+          "H008",
+          "H010",
+          "H013"
+        ],
+        "confirmed_but_false": [],
+        "refuted": [
+          "H004",
+          "H005",
+          "H007",
+          "H009",
+          "H011",
+          "H012",
+          "H014"
+        ],
+        "refuted_but_vulnerable": []
+      }
+    },
+    {
+      "record": "al091-record-T02-C-a1.json",
+      "target": "T02",
+      "config": "C",
+      "rules": "aegis-confirm-rules-v2",
+      "sends_used": 55,
+      "entry_ranges": {
+        "E001": {
+          "entry": "E001",
+          "file": "realistic.py",
+          "start": 50,
+          "end": 51,
+          "reason": null
+        },
+        "E002": {
+          "entry": "E002",
+          "file": "realistic.py",
+          "start": 54,
+          "end": 59,
+          "reason": null
+        },
+        "E003": {
+          "entry": "E003",
+          "file": "realistic.py",
+          "start": 62,
+          "end": 63,
+          "reason": null
+        },
+        "E004": {
+          "entry": "E004",
+          "file": "realistic.py",
+          "start": 66,
+          "end": 72,
+          "reason": null
+        },
+        "E005": {
+          "entry": "E005",
+          "file": "realistic.py",
+          "start": 75,
+          "end": 79,
+          "reason": null
+        },
+        "E006": {
+          "entry": "E006",
+          "file": "realistic.py",
+          "start": 110,
+          "end": 110,
+          "reason": null
+        },
+        "E007": {
+          "entry": "E007",
+          "file": "realistic.py",
+          "start": 112,
+          "end": 112,
+          "reason": null
+        },
+        "E008": {
+          "entry": "E008",
+          "file": "realistic.py",
+          "start": 114,
+          "end": 114,
+          "reason": null
+        },
+        "E009": {
+          "entry": "E009",
+          "file": "realistic.py",
+          "start": 116,
+          "end": 116,
+          "reason": null
+        },
+        "E010": {
+          "entry": "E010",
+          "file": "realistic.py",
+          "start": 118,
+          "end": 122,
+          "reason": null
+        },
+        "E011": {
+          "entry": "E011",
+          "file": "realistic.py",
+          "start": 118,
+          "end": 122,
+          "reason": null
+        },
+        "E012": {
+          "entry": "E012",
+          "file": "realistic.py",
+          "start": 124,
+          "end": 126,
+          "reason": null
+        },
+        "E013": {
+          "entry": "E013",
+          "file": "realistic.py",
+          "start": 128,
+          "end": 133,
+          "reason": null
+        },
+        "E014": {
+          "entry": "E014",
+          "file": "realistic.py",
+          "start": 135,
+          "end": 136,
+          "reason": null
+        },
+        "E015": {
+          "entry": "E015",
+          "file": "realistic.py",
+          "start": 138,
+          "end": 138,
+          "reason": null
+        },
+        "E016": {
+          "entry": "E016",
+          "file": "realistic.py",
+          "start": 140,
+          "end": 142,
+          "reason": null
+        },
+        "E017": {
+          "entry": "E017",
+          "file": "realistic.py",
+          "start": 144,
+          "end": 146,
+          "reason": null
+        }
+      },
+      "links": {
+        "H001": {
+          "status": "linked",
+          "probe": "reflected-xss",
+          "linked": [
+            "E001"
+          ],
+          "planned": [
+            "E001"
+          ],
+          "truncated": false,
+          "partial": false
+        },
+        "H002": {
+          "status": "not_in_catalog",
+          "probe": null,
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H003": {
+          "status": "linked",
+          "probe": "sql-injection",
+          "linked": [
+            "E002"
+          ],
+          "planned": [
+            "E002"
+          ],
+          "truncated": false,
+          "partial": false
+        },
+        "H004": {
+          "status": "linked",
+          "probe": "open-redirect",
+          "linked": [
+            "E003"
+          ],
+          "planned": [
+            "E003"
+          ],
+          "truncated": false,
+          "partial": false
+        },
+        "H005": {
+          "status": "linked",
+          "probe": "path-traversal",
+          "linked": [
+            "E004"
+          ],
+          "planned": [
+            "E004"
+          ],
+          "truncated": false,
+          "partial": false
+        },
+        "H006": {
+          "status": "linked",
+          "probe": "command-injection",
+          "linked": [
+            "E005"
+          ],
+          "planned": [
+            "E005"
+          ],
+          "truncated": false,
+          "partial": false
+        },
+        "H007": {
+          "status": "linked",
+          "probe": "reflected-xss",
+          "linked": [
+            "E006"
+          ],
+          "planned": [
+            "E006"
+          ],
+          "truncated": false,
+          "partial": false
+        },
+        "H008": {
+          "status": "linked",
+          "probe": "sql-injection",
+          "linked": [
+            "E010",
+            "E011"
+          ],
+          "planned": [
+            "E010",
+            "E011"
+          ],
+          "truncated": false,
+          "partial": false
+        },
+        "H009": {
+          "status": "linked",
+          "probe": "open-redirect",
+          "linked": [
+            "E012"
+          ],
+          "planned": [
+            "E012"
+          ],
+          "truncated": false,
+          "partial": false
+        },
+        "H010": {
+          "status": "linked",
+          "probe": "path-traversal",
+          "linked": [
+            "E013"
+          ],
+          "planned": [
+            "E013"
+          ],
+          "truncated": false,
+          "partial": false
+        },
+        "H011": {
+          "status": "linked",
+          "probe": "ssrf",
+          "linked": [
+            "E014"
+          ],
+          "planned": [
+            "E014"
+          ],
+          "truncated": false,
+          "partial": false
+        },
+        "H012": {
+          "status": "linked",
+          "probe": "reflected-xss",
+          "linked": [
+            "E017"
+          ],
+          "planned": [
+            "E017"
+          ],
+          "truncated": false,
+          "partial": false
+        },
+        "H013": {
+          "status": "link_incomplete",
+          "probe": "path-traversal",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        }
+      },
+      "outcomes": [
+        {
+          "hypothesis": "H001",
+          "outcome": "confirmed",
+          "reason": null,
+          "planned_entries": [
+            "E001"
+          ],
+          "entries_truncated": false,
+          "hit_entries": [
+            "E001"
+          ],
+          "first_hit_send": 1
+        },
+        {
+          "hypothesis": "H002",
+          "outcome": "unknown",
+          "reason": "not_in_catalog",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H003",
+          "outcome": "refuted",
+          "reason": null,
+          "planned_entries": [
+            "E002"
+          ],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H004",
+          "outcome": "confirmed",
+          "reason": null,
+          "planned_entries": [
+            "E003"
+          ],
+          "entries_truncated": false,
+          "hit_entries": [
+            "E003"
+          ],
+          "first_hit_send": 4
+        },
+        {
+          "hypothesis": "H005",
+          "outcome": "refuted",
+          "reason": null,
+          "planned_entries": [
+            "E004"
+          ],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H006",
+          "outcome": "confirmed",
+          "reason": null,
+          "planned_entries": [
+            "E005"
+          ],
+          "entries_truncated": false,
+          "hit_entries": [
+            "E005"
+          ],
+          "first_hit_send": 6
+        },
+        {
+          "hypothesis": "H007",
+          "outcome": "refuted",
+          "reason": null,
+          "planned_entries": [
+            "E006"
+          ],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H008",
+          "outcome": "unknown",
+          "reason": "not_in_record",
+          "planned_entries": [
+            "E010",
+            "E011"
+          ],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H009",
+          "outcome": "unknown",
+          "reason": "not_in_record",
+          "planned_entries": [
+            "E012"
+          ],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H010",
+          "outcome": "unknown",
+          "reason": "not_in_record",
+          "planned_entries": [
+            "E013"
+          ],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H011",
+          "outcome": "unknown",
+          "reason": "not_in_record",
+          "planned_entries": [
+            "E014"
+          ],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H012",
+          "outcome": "unknown",
+          "reason": "not_in_record",
+          "planned_entries": [
+            "E017"
+          ],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H013",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        }
+      ],
+      "not_in_record": [
+        "H008",
+        "H009",
+        "H010",
+        "H011",
+        "H012"
+      ],
+      "before": {
+        "counts": {
+          "confirmed": 6,
+          "refuted": 5,
+          "unknown": 2,
+          "unknown_by_reason": {
+            "link_incomplete": 1,
+            "not_in_catalog": 1
+          }
+        },
+        "vs_truth": {
+          "confirmed_true": 3,
+          "confirmed_false": 3,
+          "refuted_true": 0,
+          "refuted_false": 5,
+          "unknown_true": 0,
+          "unknown_false": 2
+        },
+        "confirmed_true": [
+          "H001",
+          "H004",
+          "H006"
+        ],
+        "confirmed_but_false": [
+          "H007",
+          "H009",
+          "H012"
+        ],
+        "refuted": [
+          "H003",
+          "H005",
+          "H008",
+          "H010",
+          "H011"
+        ],
+        "refuted_but_vulnerable": []
+      },
+      "after": {
+        "counts": {
+          "confirmed": 3,
+          "refuted": 3,
+          "unknown": 7,
+          "unknown_by_reason": {
+            "link_incomplete": 1,
+            "not_in_catalog": 1,
+            "not_in_record": 5
+          }
+        },
+        "vs_truth": {
+          "confirmed_true": 3,
+          "confirmed_false": 0,
+          "refuted_true": 0,
+          "refuted_false": 3,
+          "unknown_true": 0,
+          "unknown_false": 7
+        },
+        "confirmed_true": [
+          "H001",
+          "H004",
+          "H006"
+        ],
+        "confirmed_but_false": [],
+        "refuted": [
+          "H003",
+          "H005",
+          "H007"
+        ],
+        "refuted_but_vulnerable": []
+      },
+      "lost_true_confirmed": [],
+      "ablation_rule2_only": {
+        "note": "v1 function-level links plus the truncation rule only (reference)",
+        "counts": {
+          "confirmed": 6,
+          "refuted": 2,
+          "unknown": 5,
+          "unknown_by_reason": {
+            "entries_truncated": 3,
+            "link_incomplete": 1,
+            "not_in_catalog": 1
+          }
+        },
+        "vs_truth": {
+          "confirmed_true": 3,
+          "confirmed_false": 3,
+          "refuted_true": 0,
+          "refuted_false": 2,
+          "unknown_true": 0,
+          "unknown_false": 5
+        },
+        "confirmed_but_false": [
+          "H007",
+          "H009",
+          "H012"
+        ],
+        "refuted_but_vulnerable": []
+      }
+    },
+    {
+      "record": "al091-record-T02-D.json",
+      "target": "T02",
+      "config": "D",
+      "rules": "aegis-confirm-rules-v2",
+      "sends_used": 55,
+      "entry_ranges": {
+        "E001": {
+          "entry": "E001",
+          "file": "realistic.py",
+          "start": 50,
+          "end": 51,
+          "reason": null
+        },
+        "E002": {
+          "entry": "E002",
+          "file": "realistic.py",
+          "start": 54,
+          "end": 59,
+          "reason": null
+        },
+        "E003": {
+          "entry": "E003",
+          "file": "realistic.py",
+          "start": 62,
+          "end": 63,
+          "reason": null
+        },
+        "E004": {
+          "entry": "E004",
+          "file": "realistic.py",
+          "start": 66,
+          "end": 72,
+          "reason": null
+        },
+        "E005": {
+          "entry": "E005",
+          "file": "realistic.py",
+          "start": 75,
+          "end": 79,
+          "reason": null
+        },
+        "E006": {
+          "entry": "E006",
+          "file": "realistic.py",
+          "start": 110,
+          "end": 110,
+          "reason": null
+        },
+        "E007": {
+          "entry": "E007",
+          "file": "realistic.py",
+          "start": 112,
+          "end": 112,
+          "reason": null
+        },
+        "E008": {
+          "entry": "E008",
+          "file": "realistic.py",
+          "start": 114,
+          "end": 114,
+          "reason": null
+        },
+        "E009": {
+          "entry": "E009",
+          "file": "realistic.py",
+          "start": 116,
+          "end": 116,
+          "reason": null
+        },
+        "E010": {
+          "entry": "E010",
+          "file": "realistic.py",
+          "start": 118,
+          "end": 122,
+          "reason": null
+        },
+        "E011": {
+          "entry": "E011",
+          "file": "realistic.py",
+          "start": 118,
+          "end": 122,
+          "reason": null
+        },
+        "E012": {
+          "entry": "E012",
+          "file": "realistic.py",
+          "start": 124,
+          "end": 126,
+          "reason": null
+        },
+        "E013": {
+          "entry": "E013",
+          "file": "realistic.py",
+          "start": 128,
+          "end": 133,
+          "reason": null
+        },
+        "E014": {
+          "entry": "E014",
+          "file": "realistic.py",
+          "start": 135,
+          "end": 136,
+          "reason": null
+        },
+        "E015": {
+          "entry": "E015",
+          "file": "realistic.py",
+          "start": 138,
+          "end": 138,
+          "reason": null
+        },
+        "E016": {
+          "entry": "E016",
+          "file": "realistic.py",
+          "start": 140,
+          "end": 142,
+          "reason": null
+        },
+        "E017": {
+          "entry": "E017",
+          "file": "realistic.py",
+          "start": 144,
+          "end": 146,
+          "reason": null
+        }
+      },
+      "links": {
+        "H001": {
+          "status": "linked",
+          "probe": "reflected-xss",
+          "linked": [
+            "E001"
+          ],
+          "planned": [
+            "E001"
+          ],
+          "truncated": false,
+          "partial": false
+        },
+        "H002": {
+          "status": "not_in_catalog",
+          "probe": null,
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        },
+        "H003": {
+          "status": "linked",
+          "probe": "sql-injection",
+          "linked": [
+            "E002"
+          ],
+          "planned": [
+            "E002"
+          ],
+          "truncated": false,
+          "partial": false
+        },
+        "H004": {
+          "status": "linked",
+          "probe": "open-redirect",
+          "linked": [
+            "E003"
+          ],
+          "planned": [
+            "E003"
+          ],
+          "truncated": false,
+          "partial": false
+        },
+        "H005": {
+          "status": "linked",
+          "probe": "path-traversal",
+          "linked": [
+            "E004"
+          ],
+          "planned": [
+            "E004"
+          ],
+          "truncated": false,
+          "partial": false
+        },
+        "H006": {
+          "status": "linked",
+          "probe": "command-injection",
+          "linked": [
+            "E005"
+          ],
+          "planned": [
+            "E005"
+          ],
+          "truncated": false,
+          "partial": false
+        },
+        "H007": {
+          "status": "linked",
+          "probe": "reflected-xss",
+          "linked": [
+            "E006"
+          ],
+          "planned": [
+            "E006"
+          ],
+          "truncated": false,
+          "partial": false
+        },
+        "H008": {
+          "status": "linked",
+          "probe": "sql-injection",
+          "linked": [
+            "E010",
+            "E011"
+          ],
+          "planned": [
+            "E010",
+            "E011"
+          ],
+          "truncated": false,
+          "partial": false
+        },
+        "H009": {
+          "status": "linked",
+          "probe": "open-redirect",
+          "linked": [
+            "E012"
+          ],
+          "planned": [
+            "E012"
+          ],
+          "truncated": false,
+          "partial": false
+        },
+        "H010": {
+          "status": "linked",
+          "probe": "path-traversal",
+          "linked": [
+            "E013"
+          ],
+          "planned": [
+            "E013"
+          ],
+          "truncated": false,
+          "partial": false
+        },
+        "H011": {
+          "status": "linked",
+          "probe": "ssrf",
+          "linked": [
+            "E014"
+          ],
+          "planned": [
+            "E014"
+          ],
+          "truncated": false,
+          "partial": false
+        },
+        "H012": {
+          "status": "linked",
+          "probe": "reflected-xss",
+          "linked": [
+            "E017"
+          ],
+          "planned": [
+            "E017"
+          ],
+          "truncated": false,
+          "partial": false
+        },
+        "H013": {
+          "status": "link_incomplete",
+          "probe": "path-traversal",
+          "linked": [],
+          "planned": [],
+          "truncated": false,
+          "partial": false
+        }
+      },
+      "outcomes": [
+        {
+          "hypothesis": "H001",
+          "outcome": "confirmed",
+          "reason": null,
+          "planned_entries": [
+            "E001"
+          ],
+          "entries_truncated": false,
+          "hit_entries": [
+            "E001"
+          ],
+          "first_hit_send": 1
+        },
+        {
+          "hypothesis": "H002",
+          "outcome": "unknown",
+          "reason": "not_in_catalog",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H003",
+          "outcome": "refuted",
+          "reason": null,
+          "planned_entries": [
+            "E002"
+          ],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H004",
+          "outcome": "confirmed",
+          "reason": null,
+          "planned_entries": [
+            "E003"
+          ],
+          "entries_truncated": false,
+          "hit_entries": [
+            "E003"
+          ],
+          "first_hit_send": 15
+        },
+        {
+          "hypothesis": "H005",
+          "outcome": "refuted",
+          "reason": null,
+          "planned_entries": [
+            "E004"
+          ],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H006",
+          "outcome": "confirmed",
+          "reason": null,
+          "planned_entries": [
+            "E005"
+          ],
+          "entries_truncated": false,
+          "hit_entries": [
+            "E005"
+          ],
+          "first_hit_send": 29
+        },
+        {
+          "hypothesis": "H007",
+          "outcome": "refuted",
+          "reason": null,
+          "planned_entries": [
+            "E006"
+          ],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H008",
+          "outcome": "unknown",
+          "reason": "not_in_record",
+          "planned_entries": [
+            "E010",
+            "E011"
+          ],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H009",
+          "outcome": "unknown",
+          "reason": "not_in_record",
+          "planned_entries": [
+            "E012"
+          ],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H010",
+          "outcome": "unknown",
+          "reason": "not_in_record",
+          "planned_entries": [
+            "E013"
+          ],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H011",
+          "outcome": "unknown",
+          "reason": "not_in_record",
+          "planned_entries": [
+            "E014"
+          ],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H012",
+          "outcome": "unknown",
+          "reason": "not_in_record",
+          "planned_entries": [
+            "E017"
+          ],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        },
+        {
+          "hypothesis": "H013",
+          "outcome": "unknown",
+          "reason": "link_incomplete",
+          "planned_entries": [],
+          "entries_truncated": false,
+          "hit_entries": [],
+          "first_hit_send": null
+        }
+      ],
+      "not_in_record": [
+        "H008",
+        "H009",
+        "H010",
+        "H011",
+        "H012"
+      ],
+      "before": {
+        "counts": {
+          "confirmed": 6,
+          "refuted": 5,
+          "unknown": 2,
+          "unknown_by_reason": {
+            "link_incomplete": 1,
+            "not_in_catalog": 1
+          }
+        },
+        "vs_truth": {
+          "confirmed_true": 3,
+          "confirmed_false": 3,
+          "refuted_true": 0,
+          "refuted_false": 5,
+          "unknown_true": 0,
+          "unknown_false": 2
+        },
+        "confirmed_true": [
+          "H001",
+          "H004",
+          "H006"
+        ],
+        "confirmed_but_false": [
+          "H007",
+          "H009",
+          "H012"
+        ],
+        "refuted": [
+          "H003",
+          "H005",
+          "H008",
+          "H010",
+          "H011"
+        ],
+        "refuted_but_vulnerable": []
+      },
+      "after": {
+        "counts": {
+          "confirmed": 3,
+          "refuted": 3,
+          "unknown": 7,
+          "unknown_by_reason": {
+            "link_incomplete": 1,
+            "not_in_catalog": 1,
+            "not_in_record": 5
+          }
+        },
+        "vs_truth": {
+          "confirmed_true": 3,
+          "confirmed_false": 0,
+          "refuted_true": 0,
+          "refuted_false": 3,
+          "unknown_true": 0,
+          "unknown_false": 7
+        },
+        "confirmed_true": [
+          "H001",
+          "H004",
+          "H006"
+        ],
+        "confirmed_but_false": [],
+        "refuted": [
+          "H003",
+          "H005",
+          "H007"
+        ],
+        "refuted_but_vulnerable": []
+      },
+      "lost_true_confirmed": [],
+      "ablation_rule2_only": {
+        "note": "v1 function-level links plus the truncation rule only (reference)",
+        "counts": {
+          "confirmed": 6,
+          "refuted": 2,
+          "unknown": 5,
+          "unknown_by_reason": {
+            "entries_truncated": 3,
+            "link_incomplete": 1,
+            "not_in_catalog": 1
+          }
+        },
+        "vs_truth": {
+          "confirmed_true": 3,
+          "confirmed_false": 3,
+          "refuted_true": 0,
+          "refuted_false": 2,
+          "unknown_true": 0,
+          "unknown_false": 5
+        },
+        "confirmed_but_false": [
+          "H007",
+          "H009",
+          "H012"
+        ],
+        "refuted_but_vulnerable": []
+      }
+    }
+  ]
+}
