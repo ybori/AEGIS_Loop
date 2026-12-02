@@ -86,7 +86,10 @@ _PYTHON_FLAGS: tuple[str, ...] = ("-I", "-B")
 # unittest の探索は /input を先頭に挿し直さない。
 # 結果行は json を使わず、対象コードが動く前に取り出した書き込み関数と文字列の書式だけで作る
 # （対象コードが json.dumps 等のモジュール属性を差し替えても結果が変わらない）。合言葉は
-# 関数内の局所変数だけに置き、`__main__` の大域変数として読めないようにする。
+# 関数内の局所変数だけに置き、`__main__` の大域変数には置かない。ただし同じプロセスで動く
+# 対象コードはフレームをたどれば局所変数も読める（秘匿ではない。ADR-026 の既知事項・AL-076 L1）。
+# 偽の結果行は、差分の禁止語（多層防御）と元との件数の一致（compare_test_runs）で狭めるだけで、
+# 防ぎきれない（ADR-026 で受容した残リスク）。
 _WRAPPER_TEMPLATE = (
     "import os, site, sys, unittest\n"
     "def _aegis():\n"
@@ -700,12 +703,17 @@ def repro_run_stats(runner: object, snapshot_root: Path) -> WrapperResult | None
 def compare_test_runs(
     base: TestOutcome, cand: TestOutcome, base_stats: TestStats | None, cand_stats: TestStats | None
 ) -> TestOutcome:
-    """両側が合格でも、候補の実行件数が減る・スキップが増えるなら候補を不合格とする。"""
+    """両側が合格でも、候補の実行件数・スキップ件数が元と違えば候補を不合格とする。
+
+    固定テストは元と候補でマニフェストが一致する（同じテスト）ため、件数は一致するはず。
+    多い側も拒否する（AL-079 / AL-076 L1: 偽の結果行は件数を自由に書けるため、`ran=99` 等の
+    多い件数を受け入れると合格の根拠にならない）。
+    """
 
     if base is not TestOutcome.PASSED or cand is not TestOutcome.PASSED:
         return cand
     if base_stats is None or cand_stats is None:
         return cand  # 件数を記録しないランナー（テスト用の代役など）は従来どおり
-    if cand_stats.ran < base_stats.ran or cand_stats.skipped > base_stats.skipped:
+    if cand_stats.ran != base_stats.ran or cand_stats.skipped != base_stats.skipped:
         return TestOutcome.FAILED
     return cand
