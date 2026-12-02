@@ -11,6 +11,8 @@
   「未検出だから安全」とは決して判断しない（AL-013 受入基準）。
 - 依存定義ファイルのうち Trivy が読まなかったもの（解析できない・読まない名前）は
   ``coverage_gaps`` に数えて partial にする（AL-092。検査不能を合格にしない）。
+  pip の requirements の ``-r``・``-c``（``--requirement``・``--constraint``）の先のファイルも、
+  Trivy は読まないので欠け（``include_not_followed``）に数える（AL-099 / AL-094 F4）。
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import posixpath
 import re
 import subprocess
 from collections.abc import Callable
@@ -384,16 +387,107 @@ def _reported_targets(report: dict[str, object]) -> set[str]:
     return targets
 
 
+# AL-099（AL-094 F4）: pip の requirements で別のファイルを読み込む指定。Trivy 0.76.2 は先の
+# ファイルを読まない（実測: docs/evidence/AL-099-snapshot-collisions.md）
+_INCLUDE_OPTIONS = frozenset({"-r", "-c", "--requirement", "--constraint"})
+_INCLUDE_LONG_PREFIXES = ("--requirement=", "--constraint=")
+_PIP_COMMENT = re.compile(r"(?:^|\s)#.*")
+
+
+def _include_refs(text: str) -> list[str | None]:
+    """requirements の各行の -r・-c の参照（値が無いものは None）。中身は解釈しない。
+
+    pip の書き方（行末の ``\\`` で次の行に続く・行頭か空白の後の ``#`` から行末はコメント・
+    ``-r file``・``-rfile``・``--requirement file``・``--requirement=file``。``-c`` も同じ）を
+    数える。
+    """
+
+    logical: list[str] = []
+    pending = ""
+    for line in text.splitlines():
+        if line.endswith("\\"):
+            pending += line[:-1]
+            continue
+        logical.append(pending + line)
+        pending = ""
+    if pending:
+        logical.append(pending)
+    refs: list[str | None] = []
+    for line in logical:
+        tokens = _PIP_COMMENT.sub("", line).split()
+        for i, tok in enumerate(tokens):
+            if tok in _INCLUDE_OPTIONS:
+                refs.append(tokens[i + 1] if i + 1 < len(tokens) else None)
+            elif tok.startswith(_INCLUDE_LONG_PREFIXES):
+                refs.append(tok.split("=", 1)[1] or None)
+            elif tok[:2] in ("-r", "-c") and len(tok) > 2:
+                refs.append(tok[2:])
+    return refs
+
+
+def _resolve_include(including: str, ref: str) -> str | None:
+    """参照を、読み込む側のファイルからの相対パスとしてスナップショット内の位置にする。
+
+    URL・絶対パス・スナップショットの外を指すものは None（Trivy も AEGIS も読めない）。
+    """
+
+    if "://" in ref or ref.startswith(("/", "file:")):
+        return None
+    rel = posixpath.normpath(posixpath.join(posixpath.dirname(including), ref.replace("\\", "/")))
+    if rel in (".", "..") or rel.startswith("../"):
+        return None
+    return rel
+
+
+def _include_gaps(
+    root: Path, recognized: set[str], unsupported: set[str], reported: set[str]
+) -> int:
+    """requirements の -r・-c の先で Trivy が読まないファイルの数（AL-099）。
+
+    Trivy が自分で読む名前（Results に出る requirements.txt 等）の先と、既に別の理由
+    （unsupported_name・not_parsed）で数えたファイルは数えない。先のファイルの -r・-c も辿る。
+    存在しない・解決できない参照も、依存の一部が読まれていないので 1 件と数える。
+    """
+
+    files = coverage.snapshot_files(root)
+    queue = sorted(
+        {r for r in recognized if r.rsplit("/", 1)[-1] == "requirements.txt"} | unsupported
+    )
+    visited = set(queue)
+    missing: set[tuple[str, ...]] = set()
+    while queue:
+        rel = queue.pop()
+        text = (root / rel).read_bytes().decode("utf-8", "replace")
+        for ref in _include_refs(text):
+            target = None if ref is None else _resolve_include(rel, ref)
+            if target is None:
+                missing.add(("unresolved", rel, ref or ""))
+                continue
+            if target in reported or target in recognized or target in unsupported:
+                continue
+            if files.get(target) == 0:
+                continue  # 中身の無いファイル（依存が無い）
+            missing.add(("file", target))
+            if target in files and target not in visited:
+                visited.add(target)
+                queue.append(target)
+    return len(missing)
+
+
 def _dependency_gaps(report: dict[str, object], root: Path) -> dict[str, int]:
     """依存定義ファイルのうち Trivy が読まなかったものを理由ごとに数える（パスは返さない）。"""
 
     recognized, unsupported = _dependency_files(root)
+    reported = _reported_targets(report)
     counts: dict[str, int] = {}
     if unsupported:
         counts[coverage.REASON_UNSUPPORTED_NAME] = len(unsupported)
-    missing = recognized - _reported_targets(report)
+    missing = recognized - reported
     if missing:
         counts[coverage.REASON_NOT_PARSED] = len(missing)
+    included = _include_gaps(root, recognized, unsupported, reported)
+    if included:
+        counts[coverage.REASON_INCLUDE_NOT_FOLLOWED] = included
     return counts
 
 

@@ -22,10 +22,21 @@ Gitleaks は検査したファイルの一覧を出さない。AEGIS の固定�
   ``<対象>/.gitleaksignore`` は ``--gitleaks-ignore-path`` に依らず必ず読み、指摘を消せる。
   どちらもスナップショットの書き出しで除外されるが、置かれていれば多重防御として
   ``control_file`` の欠けにする。
+
+AL-099（AL-094 I5・F3）:
+
+- UTF-16・UTF-32 のテキスト: Gitleaks の規則は ASCII のバイト列に当たるので、1 文字ごとに NUL を
+  挟む符号化の秘密値は検出されない（実測。BOM の有無・エンディアンに依らない）。``wide_encoding`` の
+  欠けにする。
+- 読み込みの区切り（``read_boundaries``）: ``sources/file.go`` の ``fileFragments`` と
+  ``sources/common.go`` の ``readUntilSafeBoundary`` の写し。断片ごとに規則を当てるので、区切りが
+  行の途中に来ると、区切りをまたぐ秘密値は検出されない（実測。改行の無い長い行だけでなく、空行の無い
+  大きなファイルでも起こる）。
 """
 
 from __future__ import annotations
 
+import re
 import struct
 from pathlib import Path
 
@@ -207,11 +218,127 @@ def skipped_as_binary(path: Path) -> bool:
                     return False
 
 
+# --- AL-099: UTF-16・UTF-32 のテキスト（I5） ------------------------------------------
+
+# ASCII の秘密値を UTF-16・UTF-32 で書くと 1 文字ごとに NUL を含む。Gitleaks の規則が当たる最短の
+# 値（8 文字以上）より NUL が少なければ、ASCII の秘密値を含みえないので数えない
+_MIN_NULS = 8
+_TEXT_RATIO = 0.95  # 復号した文字のうち、表示できる文字・空白の割合の下限
+_PARITY_RATIO = 0.9  # BOM の無い UTF-16: NUL が偶奇の一方に偏る割合の下限
+_UTF32_BOMS: tuple[tuple[bytes, str], ...] = (
+    (b"\xff\xfe\x00\x00", "utf-32-le"),
+    (b"\x00\x00\xfe\xff", "utf-32-be"),
+)
+_UTF16_BOMS: tuple[tuple[bytes, str], ...] = (
+    (b"\xff\xfe", "utf-16-le"),
+    (b"\xfe\xff", "utf-16-be"),
+)
+
+
+def _text_like(raw: bytes, encoding: str, unit: int) -> bool:
+    body = raw[: len(raw) - len(raw) % unit]
+    try:
+        # UTF-32 は厳密に（範囲外・サロゲートは不正）。UTF-16 は末尾で切れたサロゲートを許す
+        text = body.decode(encoding, "strict" if unit == 4 else "replace")
+    except UnicodeDecodeError:
+        return False
+    if not text:
+        return False
+    ok = sum(1 for ch in text if (ch.isprintable() and ch != "�") or ch in "\t\n\r\x0c")
+    return ok >= _TEXT_RATIO * len(text)
+
+
+def wide_encoding(head: bytes) -> bool:
+    """先頭（最大 HEAD_BYTES）が UTF-16・UTF-32 のテキストか。
+
+    BOM があればその符号化で、無ければ NUL の偏り（UTF-16）・UTF-32 として厳密に復号できるかで
+    候補を決め、復号した文字の大半が表示できる文字なら当たりとする。NUL を含まない（ASCII の秘密値を
+    含みえない）ものと、NUL を含むバイナリ（復号すると表示できない文字が多い）は当たらない。
+    """
+
+    b = head[:HEAD_BYTES]
+    if b.count(0) < _MIN_NULS:
+        return False
+    for bom, enc in _UTF32_BOMS:
+        if b.startswith(bom):
+            return _text_like(b[len(bom) :], enc, 4)
+    for bom, enc in _UTF16_BOMS:
+        if b.startswith(bom):
+            return _text_like(b[len(bom) :], enc, 2)
+    if _text_like(b, "utf-32-le", 4) or _text_like(b, "utf-32-be", 4):
+        return True
+    even, odd = b[0::2].count(0), b[1::2].count(0)
+    if odd >= _PARITY_RATIO * (even + odd):
+        return _text_like(b, "utf-16-le", 2)
+    if even >= _PARITY_RATIO * (even + odd):
+        return _text_like(b, "utf-16-be", 2)
+    return False
+
+
+# --- AL-099: 読み込みの区切り（F3） -----------------------------------------------------
+
+_WHITESPACE = b" \t\r\n"  # sources/common.go の isWhitespace
+# readUntilSafeBoundary が先読みを止める「安全な区切り」: 改行 2 つ（間は空白・タブ・CR だけ）
+_SAFE_BOUNDARY = re.compile(rb"\n[ \t\r]*\n")
+
+
+def read_boundaries(data: bytes) -> list[int]:
+    """Gitleaks 8.30.1 がファイルを断片に分ける位置（断片の終わりのオフセット。末尾は含めない）。
+
+    写した読み方（sources/file.go ``fileFragments``・sources/common.go ``readUntilSafeBoundary``、
+    ``bufio.Reader`` の既定の大きさ 4,096 バイト）:
+
+    1. 読み込み: bufio に残りがあればそれだけを返す。空なら 100,000 バイトを直接読む。
+    2. 読み込んだ分の末尾が、改行 2 つを含む空白の並びなら、そこで区切る。
+    3. そうでなければ 1 バイトずつ先読みし（bufio は 4,096 バイトずつ埋める）、改行 2 つ（間は空白・
+       タブ・CR だけ）で終わるか、先読みが 25,000 バイトに達するか、ファイルの終わりで区切る。
+
+    binary の判定（skipped_as_binary）で読むのをやめたファイルには使わない
+    （呼び出し側が先に判定する）。
+    """
+
+    size = len(data)
+    pos = filled = 0  # 読んだ位置・bufio が埋めた位置（どちらもファイルの先頭からのオフセット）
+    out: list[int] = []
+    while True:
+        start = pos
+        if pos < filled:
+            pos = filled
+        elif pos >= size:
+            break
+        else:
+            pos = filled = min(pos + HEAD_BYTES, size)
+        tail = pos
+        newlines = 0
+        while tail > start and data[tail - 1] in _WHITESPACE:
+            tail -= 1
+            newlines += data[tail] == 0x0A
+        if newlines < 2:
+            limit = min(pos + _MAX_PEEK, size)
+            m = _SAFE_BOUNDARY.search(data, pos - 1, limit)
+            end = m.end() if m else limit
+            if end > filled:
+                filled = min(filled + -(-(end - filled) // _BUFIO_SIZE) * _BUFIO_SIZE, size)
+            pos = end
+        if pos < size:
+            out.append(pos)
+    return out
+
+
+def splits_a_line(data: bytes) -> bool:
+    """Gitleaks の読み込みの区切りが行の途中（直前が改行でない位置）に来るか。
+
+    来れば、その行で区切りをまたぐ秘密値は検出されない（実測）。
+    """
+
+    return any(data[b - 1] != 0x0A for b in read_boundaries(data))
+
+
 def classify(root: Path) -> dict[str, str]:
     """Gitleaks が検査しない（または結果を変えうる）ファイル（相対パス → 理由）。
 
-    理由は coverage の固定の語（control_file・archive・binary）。判定の順は Gitleaks と同じ
-    （名前 → 内容）。空のファイルは数えない。リンクは辿らない。
+    理由は coverage の固定の語（control_file・archive・binary・wide_encoding・long_line）。
+    判定の順は Gitleaks と同じ（名前 → 内容）。空のファイルは数えない。リンクは辿らない。
     """
 
     out: dict[str, str] = {}
@@ -224,7 +351,17 @@ def classify(root: Path) -> dict[str, str]:
             out[rel] = coverage.REASON_ARCHIVE
         elif skipped_as_binary(root / rel):
             out[rel] = coverage.REASON_BINARY
+        elif _head_is_wide(root / rel):
+            out[rel] = coverage.REASON_WIDE_ENCODING
+        elif size > HEAD_BYTES and splits_a_line((root / rel).read_bytes()):
+            # F3: 読み込みの区切りが行の途中に来る（区切りをまたぐ秘密値を検出しない）
+            out[rel] = coverage.REASON_LONG_LINE
     return out
+
+
+def _head_is_wide(path: Path) -> bool:
+    with path.open("rb") as f:
+        return wide_encoding(f.read(HEAD_BYTES))
 
 
 def gap_counts(root: Path) -> dict[str, int]:

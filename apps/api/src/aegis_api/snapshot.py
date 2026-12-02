@@ -9,10 +9,15 @@
 - 名前を UTF-8 として復号できないもの（AL-081）は書き出さずに記録する（検査範囲の欠け）。
 - 符号化の宣言（PEP 263）が utf-8 以外の Python のソース（AL-098）は、書き出したうえで検査範囲の
   欠けとして記録する（record_source_encoding_gaps）。
+- 正規化で値が変わる名前（前後の空白・``\\`` 等）は書き出さずに記録する。正規化の後に同じ場所
+  （または一方が他方の親ディレクトリ）になる名前は、どれも書き出さずに記録する。書き出しでも
+  既存のファイルを上書きせず、ファイルシステムが同じ場所にした名前（大文字小文字を区別しない等）は
+  先に書いた方も消して記録する（AL-094 F2 / AL-099。検査範囲の欠け）。
 """
 
 from __future__ import annotations
 
+import contextlib
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -79,6 +84,12 @@ class SnapshotInfo:
 
 # 名前を UTF-8 として復号できないファイルの理由（AL-081）。設計上の除外ではない＝検査範囲の欠け
 UNREPRESENTABLE_FILENAME = "unrepresentable_filename"
+# AL-099（AL-094 F2）: 正規化（normalize_path）で値が変わる名前。書き出すと別の名前のファイルとして
+# 検査され、Git の木の名前（Python が読み込む名前）と一致しない
+NON_CANONICAL_PATH = "non_canonical_path"
+# AL-099: 書き出し先が別の項目と同じ場所になる名前（正規化の後の重複・ファイルとディレクトリの重複・
+# ファイルシステムによる同一視）。どれが本物かを推測せず、どれも書き出さない
+PATH_COLLISION = "path_collision"
 
 
 @dataclass(frozen=True)
@@ -158,6 +169,91 @@ def _safe_target(dest: Path, rel: str) -> Path:
     return target
 
 
+def _is_control_file(path: str) -> bool:
+    """検査器の制御ファイルか。正規化の前と後の両方の名前（最後の要素）で判定する（AL-099）。"""
+
+    names = {path.rsplit("/", 1)[-1]}
+    with contextlib.suppress(ValueError):  # 正規化できない名前は後で "unsafe path" になる
+        names.add(normalize_path(path).rsplit("/", 1)[-1])
+    return any(n.lower() in SCANNER_CONTROL_FILES for n in names)
+
+
+def _plan_paths(
+    regular: list[tuple[str, str, str]],
+) -> tuple[list[tuple[str, str, str]], list[tuple[str, str]]]:
+    """書き出す候補 (mode, oid, path) を、書き出すものと欠け (path, 理由) に分ける（AL-099）。
+
+    - 正規化の後に同じパスになる項目が 2 つ以上 → どれも PATH_COLLISION（正規化で値が変わらない
+      本物も含めて。どれが本物かを推測しない）。
+    - 書き出す 2 つの項目の一方が他方の親ディレクトリになる（壊れた木の blob と tree の同名）→
+      どちらも PATH_COLLISION。
+    - それ以外で正規化で値が変わる名前 → NON_CANONICAL_PATH。
+    - 正規化できない（絶対パス・親参照）→ 従来どおり "unsafe path"。
+    """
+
+    gaps: list[tuple[str, str]] = []
+    keyed: list[tuple[str, str, str, str]] = []
+    by_norm: dict[str, list[int]] = {}
+    for mode, oid, path in regular:
+        try:
+            norm = normalize_path(path)
+        except ValueError:
+            gaps.append((path, "unsafe path"))
+            continue
+        by_norm.setdefault(norm, []).append(len(keyed))
+        keyed.append((mode, oid, path, norm))
+
+    collided: set[int] = set()
+    for indexes in by_norm.values():
+        if len(indexes) > 1:
+            collided.update(indexes)
+    canonical = {norm for _, _, path, norm in keyed if path == norm}
+    for norm in canonical:
+        parts = norm.split("/")
+        for k in range(1, len(parts)):
+            parent = "/".join(parts[:k])
+            if parent in canonical:
+                collided.update(by_norm[norm])
+                collided.update(by_norm[parent])
+
+    writes: list[tuple[str, str, str]] = []
+    for i, (mode, oid, path, norm) in enumerate(keyed):
+        if i in collided:
+            gaps.append((path, PATH_COLLISION))
+        elif path != norm:
+            gaps.append((path, NON_CANONICAL_PATH))
+        else:
+            writes.append((mode, oid, path))
+    return writes, gaps
+
+
+@dataclass(frozen=True)
+class _Written:
+    path: str
+    target: Path
+    size: int
+    key: tuple[int, int]  # (st_dev, st_ino)
+
+
+def _occupant(
+    dest: Path, target: Path, written: dict[tuple[int, int], _Written]
+) -> _Written | None:
+    """target（またはその親）に既にあって書き出しを妨げた、先に書いたファイルの記録。"""
+
+    root = dest.resolve()
+    for p in (target, *target.parents):
+        if p == root or root not in p.parents:
+            break
+        try:
+            st = p.lstat()
+        except OSError:
+            continue
+        found = written.get((st.st_dev, st.st_ino))
+        if found is not None:
+            return found
+    return None
+
+
 def export_snapshot(repo: Path, rev: str, dest: Path) -> SnapshotInfo:
     """repo の rev（40 桁 SHA）を dest に書き出す。dest は空の新規ディレクトリであること。"""
 
@@ -184,7 +280,7 @@ def export_snapshot(repo: Path, rev: str, dest: Path) -> SnapshotInfo:
             info.skipped.append((path, "symlink"))
         elif mode == "160000" or typ == "commit":
             info.skipped.append((path, "submodule"))
-        elif path.rsplit("/", 1)[-1].lower() in SCANNER_CONTROL_FILES:
+        elif _is_control_file(path):
             info.skipped.append((path, "scanner_control_file"))
         elif not ent.decodable:
             info.skipped.append((path, UNREPRESENTABLE_FILENAME))
@@ -193,7 +289,10 @@ def export_snapshot(repo: Path, rev: str, dest: Path) -> SnapshotInfo:
         else:
             info.skipped.append((path, f"unsupported mode {mode}"))
 
+    regular, path_gaps = _plan_paths(regular)
+    info.skipped.extend(path_gaps)
     blobs = _read_blobs(repo, sorted({oid for _, oid, _ in regular}))
+    written: dict[tuple[int, int], _Written] = {}
     for mode, oid, path in regular:
         data = blobs[oid]
         if len(data) > MAX_FILE_BYTES:
@@ -207,10 +306,30 @@ def export_snapshot(repo: Path, rev: str, dest: Path) -> SnapshotInfo:
         except ValueError:
             info.skipped.append((path, "unsafe path"))
             continue
-        _mkdirs_readable(dest, target.parent)
-        target.write_bytes(data)
+        try:
+            _mkdirs_readable(dest, target.parent)
+            # 既存のファイルを上書きしない・リンクを辿らない（AL-099）
+            fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        except (FileExistsError, NotADirectoryError):
+            # 書き出し先のファイルシステムが、別の名前を同じ場所にした
+            # （大文字小文字を区別しない等）。
+            # 先に書いた方も消し、どちらも欠けにする（どれが本物かを推測しない）
+            prior = _occupant(dest, target, written)
+            if prior is not None:
+                prior.target.unlink()
+                del written[prior.key]
+                info.files.remove(prior.path)
+                info.total_bytes -= prior.size
+                info.skipped.append((prior.path, PATH_COLLISION))
+            info.skipped.append((path, PATH_COLLISION))
+            continue
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            st = os.fstat(f.fileno())
         os.chmod(target, 0o755 if mode == "100755" else 0o644)
-        info.files.append(normalize_path(path))
+        key = (st.st_dev, st.st_ino)
+        written[key] = _Written(path, target, len(data), key)
+        info.files.append(path)  # _plan_paths を通った名前は正規化しても変わらない
         info.total_bytes += len(data)
     record_source_encoding_gaps(info)
     return info
