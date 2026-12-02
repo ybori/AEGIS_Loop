@@ -389,7 +389,7 @@ class OpengrepScanner:
         started = time.monotonic()
         try:
             proc = self._runner.run(_IMAGE_REF, _OPENGREP_ARGS, mounts=mounts)
-        except (OSError, subprocess.SubprocessError):
+        except (OSError, subprocess.SubprocessError, ValueError):  # ValueError: 出力が UTF-8 でない
             return self._result(
                 ScannerRunStatus.ERROR,
                 (),

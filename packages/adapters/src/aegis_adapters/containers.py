@@ -77,7 +77,8 @@ def stop_container(binary: str, name: str, *, timeout: float | None = None) -> s
                 return f"still_present:{(r.stdout or '').strip()[:32]}"
             time.sleep(_RECHECK_INTERVAL)
             _docker(binary, ["rm", "-f", name], timeout)
-    except (OSError, subprocess.SubprocessError) as e:
+    # ValueError: docker の出力が UTF-8 として読めない（text=True の復号失敗、AL-076）
+    except (OSError, subprocess.SubprocessError, ValueError) as e:
         return f"docker_error:{type(e).__name__}"
 
 

@@ -74,3 +74,4 @@ AL-072,テスト結果の偽装への対策（ADR-026 採用分の実装）,P0,M
 AL-073,ホスト側で判定する再現テスト形式の設計と試作（ADR-026 Q4）,P1,M3,AL-072,FR11 NFR01,T11,宣言的な仕様をコンテナで実行しホストで判定する再現テスト形式の設計と試作,偽装攻撃がすべて失敗、移行方針を記録,REVIEW
 AL-074,権限表を実態に合わせる（ADR-027 採用分の実装）,P1,M5,AL-053 AL-071,NFR01 NFR02,T02 T03,permissions.py を宣言と明記、部品の台帳と呼び出し箇所の照合テスト、全 docker run に --pull never,台帳と呼び出し箇所が一致、全 docker run に --pull never,REVIEW
 AL-075,受け入れ設定の分割と取り込みの独立した操作（ADR-028 採用分の実装）,P1,M5,AL-044 AL-053 AL-071,FR04 NFR01 NFR02,T02 T03 T19,受け入れ設定を静的境界とテスト実行に分割、取り込みを import_findings に、fail-closed の移行,2 設定で別々に受け入れ、取り込みは import_findings、旧キーは別名、既存ポリシーでは拒否,REVIEW
+AL-076,対象の出力が UTF-8 として読めないときの検査不能化,P1,M3,AL-038 AL-066 AL-073,FR11 NFR12,T11 T03,テスト実行器・検査器アダプター・境界プローブ・停止処理で text=True の復号失敗（ValueError）を検査不能・ERROR・不合格に倒す,不正なバイトを出力しても例外で止まらず unknown・ERROR・不合格が記録される,REVIEW

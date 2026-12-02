@@ -497,8 +497,11 @@ class ContainerUnittestRunner:
         try:
             # 固定テンプレート、対象やAI出力を引数に使わない。時間切れ・例外ならコンテナを消す。
             proc = run_container(cmd, name, input=nonce + "\n", timeout=self.timeout)
-        except (subprocess.TimeoutExpired, OSError):
-            return None  # 停止の成否に依らず検査不能（停止の失敗はログに残る）
+        except (subprocess.TimeoutExpired, OSError, ValueError):
+            # 停止の成否に依らず検査不能（停止の失敗はログに残る）。ValueError は対象のテストが
+            # UTF-8 として読めないバイトを stdout/stderr に書いた場合（text=True の復号で
+            # UnicodeDecodeError、AL-076）。run_host_repro と同じく例外を上げずに検査不能にする。
+            return None
         return parse_wrapper_result(proc.stdout or "", nonce)
 
 

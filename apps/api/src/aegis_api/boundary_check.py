@@ -116,6 +116,8 @@ def _probe(runner: DockerRunner, name: ProbeName, test_cmd: str) -> ProbeResult:
         proc = runner.run([PROBE_IMAGE, "sh", "-c", shell])
     except subprocess.TimeoutExpired as e:
         return ProbeResult(name, passed=False, detail="probe timed out" + _cleanup_detail(e))
+    except ValueError:  # 出力が UTF-8 として読めない（AL-076）。境界を確認できていないので不合格
+        return ProbeResult(name, passed=False, detail="probe output undecodable")
     out = proc.stdout
     passed = _OK in out and _BAD not in out
     detail = f"rc={proc.returncode}"
@@ -390,6 +392,14 @@ class DockerLabRunner(LabRunner):
                 ProbeName.EGRESS_PINNED_TO_TARGET,
                 passed=False,
                 detail="timeout" + _cleanup_detail(e),
+            )
+        except (
+            ValueError
+        ):  # 出力が UTF-8 として読めない（AL-076）。境界を確認できていないので不合格
+            return ProbeResult(
+                ProbeName.EGRESS_PINNED_TO_TARGET,
+                passed=False,
+                detail="probe output undecodable",
             )
         out = proc.stdout
         passed = _OK in out and _BAD not in out

@@ -217,6 +217,8 @@ class GitleaksScanner:
             return self._error("timeout")
         except OSError as exc:  # docker 不在など
             return self._error(f"exec_error:{type(exc).__name__}")
+        except ValueError:  # 出力が UTF-8 として読めない（text=True の復号失敗、AL-076）
+            return self._error("undecodable_output")
 
         if proc.returncode != 0:
             return self._error(f"nonzero_exit:{proc.returncode}")

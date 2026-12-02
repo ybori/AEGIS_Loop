@@ -378,7 +378,7 @@ class SemgrepScanner:
         ]
         try:
             proc = self._runner.run(_IMAGE_REF, _ANALYZER_ARGS, mounts=mounts)
-        except (OSError, subprocess.SubprocessError):
+        except (OSError, subprocess.SubprocessError, ValueError):  # ValueError: 出力が UTF-8 でない
             return None, ("wrapper pre-pass could not be executed",), ()
         if proc.returncode != 0:
             return None, (f"wrapper pre-pass exited with code {proc.returncode}",), ()
@@ -421,7 +421,7 @@ class SemgrepScanner:
                 extra_config = _GENERATED_IN_CONTAINER
             try:
                 proc = self._runner.run(_IMAGE_REF, _semgrep_args(extra_config), mounts=mounts)
-            except (OSError, subprocess.SubprocessError):
+            except (OSError, subprocess.SubprocessError, ValueError):  # 出力が UTF-8 でない等
                 return self._result(
                     ScannerRunStatus.ERROR,
                     (),

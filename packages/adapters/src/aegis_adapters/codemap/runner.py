@@ -39,7 +39,7 @@ def run_codemap(snapshot_dir: Path, runner: _semgrep.ScannerRunner | None = None
     mounts = [(snapshot_dir, INPUT_MOUNT), (ANALYZER_FILE, ANALYZER_IN_CONTAINER)]
     try:
         proc = r.run(IMAGE_REF, ANALYZER_ARGS, mounts=mounts)
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError, ValueError):  # ValueError: 出力が UTF-8 でない
         return CodeMapRun(None, False, ("code map analysis could not be executed",))
     if proc.returncode != 0:
         return CodeMapRun(None, False, (f"code map analysis exited with code {proc.returncode}",))
