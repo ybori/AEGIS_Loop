@@ -27,7 +27,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import subprocess
 import time
 from collections.abc import Sequence
@@ -43,7 +42,7 @@ from aegis_core.scanning import (
 )
 from aegis_core.states import Confidence, ScannerRunStatus, Severity
 
-from . import opengrep_rules
+from . import coverage, opengrep_rules
 from .base import ScanRequest, validate_result
 from .containers import container_name, run_container
 from .semgrep import ScannerRunner
@@ -59,6 +58,9 @@ _RULES_IN_CONTAINER = "/rules/opengrep-interfile-v1.yml"
 _INPUT_MOUNT = "/input"
 RULE_NAMESPACE = "aegis-interfile"
 _RULE_MARKER = opengrep_rules.RULE_PREFIX
+
+# 1 ファイルの大きさの上限（--max-target-bytes）。超えるファイルは検査されない（partial・too_large）
+_MAX_TARGET_BYTES = 1_000_000
 
 # 既定で有効にするか（ADR-019 の実測に基づく。管理工程でイメージを作る必要があるため既定無効）
 ENABLE_OPENGREP_DEFAULT = False
@@ -80,7 +82,7 @@ _OPENGREP_ARGS: tuple[str, ...] = (
     "--interfile-depth=3",
     # 対象の .semgrepignore と既定の除外（tests/ build/ vendor/ node_modules/ .venv/ 等）を使わない
     "--x-ignore-semgrepignore-files",
-    "--max-target-bytes=1000000",
+    f"--max-target-bytes={_MAX_TARGET_BYTES}",
     # コンテナの上限（2 GiB）より小さい解析の上限。超えると Opengrep 自身が "Out of memory" を
     # errors に出して続行する（→ partial）。指定しないと大きな対象でコンテナごと OOM で
     # 終了した（実測）
@@ -310,18 +312,6 @@ def _rules_digest() -> str:
     return h.hexdigest()
 
 
-def _expected_files(root: Path) -> set[str]:
-    """スナップショット内で検査されるべき .py（シンボリックリンクは辿らない）。"""
-
-    found: set[str] = set()
-    for dirpath, _dirs, files in os.walk(root):
-        for name in files:
-            p = Path(dirpath) / name
-            if name.endswith(".py") and p.is_file() and not p.is_symlink():
-                found.add(p.relative_to(root).as_posix())
-    return found
-
-
 def _scanned_files(paths: object) -> set[str]:
     if not isinstance(paths, dict):
         raise InvalidOutput("paths is not an object")
@@ -359,6 +349,7 @@ class OpengrepScanner:
         duration_ms: int | None = None,
         error_code: str | None = None,
         notes: tuple[str, ...] = (),
+        coverage_gaps: tuple[tuple[str, int], ...] = (),
     ) -> ScannerResult:
         return validate_result(
             ScannerResult(
@@ -378,6 +369,7 @@ class OpengrepScanner:
                 rules_digest=_rules_digest(),
                 error_code=error_code,
                 notes=notes,
+                coverage_gaps=coverage_gaps,
             )
         )
 
@@ -458,8 +450,14 @@ class OpengrepScanner:
         if skipped_rules:
             notes.append(f"{len(skipped_rules)} rules skipped")
             problems = True
-        expected = _expected_files(request.snapshot_dir)
-        unscanned = len(expected - _scanned_files(data.get("paths", {})))
+        # スナップショット内の .py（シンボリックリンクは辿らない）と paths.scanned の突き合わせ
+        # （共通の補助 coverage。AL-085 で Semgrep と共通化し、理由ごとの件数も返す）
+        expected = coverage.target_files(request.snapshot_dir, (".py",))
+        missing = coverage.unscanned(expected, _scanned_files(data.get("paths", {})))
+        unscanned = len(missing)
+        gap_counts = coverage.classify_unscanned(
+            missing, ignored_dirs=frozenset(), max_bytes=_MAX_TARGET_BYTES
+        )
         if unscanned:
             # サイズ上限（1 MB）等で検査されなかったファイルがある
             notes.append(f"{unscanned} Python files were not reported as scanned")
@@ -475,7 +473,13 @@ class OpengrepScanner:
         if len(flows) != len(observations):
             notes.append(f"{len(flows)} flows reported at {len(observations)} locations")
         status = ScannerRunStatus.PARTIAL if problems else ScannerRunStatus.SUCCESS
-        return self._result(status, observations, duration_ms=duration_ms, notes=tuple(notes))
+        return self._result(
+            status,
+            observations,
+            duration_ms=duration_ms,
+            notes=tuple(notes),
+            coverage_gaps=coverage.as_gaps(gap_counts),
+        )
 
 
 def drop_semgrep_duplicates(

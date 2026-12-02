@@ -92,6 +92,10 @@ class ScannerResult:
     db_updated_at: str | None = None  # 脆弱性 DB の鮮度（FR05/T05）
     error_code: str | None = None
     notes: tuple[str, ...] = field(default_factory=tuple)
+    # AL-085: 検査すべきなのに検査器が検査しなかった（黙って飛ばした）ファイルの、理由ごとの件数。
+    # 理由は固定の語（例 excluded_by_default_ignore / too_large / other）。パスは持たない。
+    # 空でなければ、その結果は完全な検査ではない（呼び出し側は completed・verified にしない）。
+    coverage_gaps: tuple[tuple[str, int], ...] = ()
 
     def is_usable(self) -> bool:
         return self.status in (ScannerRunStatus.SUCCESS, ScannerRunStatus.PARTIAL)
