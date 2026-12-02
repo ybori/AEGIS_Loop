@@ -21,7 +21,7 @@ from aegis_core.redaction import redact_text
 from aegis_core.scanning import Category
 from aegis_core.states import FindingStatus, ScannerRunStatus
 
-from .db.models import Finding, Project, Run, ScannerRun
+from .db.models import AuditEvent, Finding, Project, Run, ScannerRun
 
 # AL-078: 動的検査・能動検査を行っていないことの注記（レポートの「既知の制限」と週刊まとめの
 # 「まだ分からないこと」に必ず入る）。理由は事実どおり「製品から起動できない」（能動検査は
@@ -80,6 +80,49 @@ def _not_scanned(scanner_runs: list[ScannerRun]) -> list[str]:
     return out
 
 
+# スナップショットで書き出せなかった理由（snapshot.py の記録）の平易な言い換え
+_GAP_LABELS = {
+    "unrepresentable_filename": "名前を UTF-8 として読めないファイル",
+    "file too large": "大きすぎるファイル",
+    "snapshot size limit": "合計サイズの上限を超えた分のファイル",
+    "submodule": "サブモジュール",
+    "unsafe path": "安全でない場所を指すファイル",
+}
+
+
+def _snapshot_gaps(db: Session, run: Run) -> list[str]:
+    """書き出せなかった（＝どの検査器にも渡していない）ファイルを未検査として示す（AL-081）。
+
+    理由と件数は scan_worker が終端の遷移の監査（coverage_gaps）に残す。監査に無い古い run でも
+    error_code が snapshot_incomplete なら、理由を付けずに未検査であることだけは示す。
+    """
+
+    counts: list[str] = []
+    for ev in db.scalars(
+        select(AuditEvent).where(
+            AuditEvent.action == "run.transition", AuditEvent.entity_id == str(run.id)
+        )
+    ):
+        try:
+            meta = json.loads(ev.metadata_redacted)
+        except ValueError:
+            continue
+        gaps = meta.get("coverage_gaps") if isinstance(meta, dict) else None
+        if isinstance(gaps, list):
+            counts = [g for g in gaps if isinstance(g, str)]
+    if not counts and run.error_code != "snapshot_incomplete":
+        return []
+    parts = []
+    for item in counts:
+        reason, _, n = item.rpartition(":")
+        label = _GAP_LABELS.get(reason, "その他の理由で書き出せなかったもの")
+        parts.append(f"{label} {n} 件")
+    detail = f"（{'、'.join(parts)}）" if parts else ""
+    return [
+        f"対象のコミット: 一部のファイルを検査に含められませんでした{detail}。その分は未検査です。"
+    ]
+
+
 def build_report(
     db: Session, *, run_id: uuid.UUID, lib: ExplanationLibrary, now: datetime
 ) -> Report:
@@ -130,7 +173,7 @@ def build_report(
             for sr in scanner_runs
         ],
         findings=f_summaries,
-        not_scanned=_not_scanned(scanner_runs),
+        not_scanned=_snapshot_gaps(db, run) + _not_scanned(scanner_runs),
         limitations=limitations,
     )
 

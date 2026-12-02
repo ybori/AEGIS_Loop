@@ -41,7 +41,7 @@ from aegis_core.safety import BoundaryKind, BoundaryStatus, Operation, SafetyCon
 from aegis_core.scanning import ScannerKind, ScannerResult
 from aegis_core.states import AuditOutcome, ProjectStatus, RunStatus, ScannerRunStatus
 
-from .db.audit import record_audit
+from .db.audit import Scalar, record_audit
 from .db.models import Policy, Project, Run
 from .gitsafe import GitError
 from .ingest import ingest_result
@@ -110,8 +110,11 @@ def _advance(
     actor: str,
     now: datetime,
     error_code: str | None = None,
+    coverage_gaps: dict[str, int] | None = None,
 ) -> bool:
     """run を src→dst に進める。DB 上の状態が src のままのときだけ更新し、監査と同時に確定する。
+
+    coverage_gaps（書き出せなかったファイルの理由ごとの件数）があれば監査に残す（AL-081）。
 
     他者（停止 API・別ワーカー）が先に状態を変えていたら何もせず False を返す。
     この関数の前に未確定の変更があれば、成功時は一緒に確定し、失敗時は破棄する。
@@ -141,6 +144,14 @@ def _advance(
         db.refresh(run)
         return False
     outcome = AuditOutcome.ERROR if dst is RunStatus.FAILED else AuditOutcome.SUCCESS
+    metadata: dict[str, Scalar | list[Scalar]] = {
+        "from": src.value,
+        "to": dst.value,
+        "error_code": error_code,
+    }
+    if coverage_gaps:
+        # 監査のメタデータはスカラーとその列だけ。理由（固定の語）と件数を "理由:件数" で残す
+        metadata["coverage_gaps"] = [f"{r}:{n}" for r, n in sorted(coverage_gaps.items())]
     record_audit(
         db,
         actor=actor,
@@ -149,7 +160,7 @@ def _advance(
         entity_id=str(run.id),
         outcome=outcome,
         at=now,
-        metadata={"from": src.value, "to": dst.value, "error_code": error_code},
+        metadata=metadata,
     )
     db.commit()
     db.refresh(run)
@@ -334,9 +345,18 @@ def _run_claimed(
         ingested = _ingest_all(db, run, results, now=now)
         final, code = _final_status(ingested)
         if snap_info.coverage_gaps and final is RunStatus.COMPLETED:
-            # 書き出せなかったファイルがある＝未検査の範囲がある。完了扱いにしない
+            # 書き出せなかったファイル（上限超過・名前が UTF-8 でない等）がある＝未検査の範囲が
+            # ある。完了扱いにしない
             final, code = RunStatus.PARTIAL, "snapshot_incomplete"
-        _advance(db, run, final, actor=actor, now=now, error_code=code)
+        _advance(
+            db,
+            run,
+            final,
+            actor=actor,
+            now=now,
+            error_code=code,
+            coverage_gaps=snap_info.coverage_gap_counts(),
+        )
     finally:
         shutil.rmtree(workspace, ignore_errors=True)
 
