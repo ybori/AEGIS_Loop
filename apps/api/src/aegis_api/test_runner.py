@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
+from aegis_adapters.containers import container_name, run_container
 from aegis_core.safety import BoundaryStatus
 from aegis_core.verification import TestOutcome
 
@@ -371,10 +372,14 @@ class ContainerUnittestRunner:
                 f"PYTHONPATH={DEPS_MOUNT}",
             ]
             target_path = f"{_INPUT_MOUNT}:{DEPS_MOUNT}"
+        # AL-066: 時間切れ・例外のときに名前で止めて消すため、推測できない一意の名前を付ける。
+        name = container_name("test")
         cmd = [
             self.binary,
             "run",
             "--rm",
+            "--name",
+            name,
             "-i",
             *_HARDENING,
             *deps,
@@ -392,16 +397,10 @@ class ContainerUnittestRunner:
         ]
         nonce = secrets.token_hex(16)
         try:
-            proc = subprocess.run(  # noqa: S603 - 固定テンプレート、対象やAI出力を引数に使わない
-                cmd,
-                input=nonce + "\n",
-                capture_output=True,
-                text=True,
-                timeout=self.timeout,
-                check=False,
-            )
+            # 固定テンプレート、対象やAI出力を引数に使わない。時間切れ・例外ならコンテナを消す。
+            proc = run_container(cmd, name, input=nonce + "\n", timeout=self.timeout)
         except (subprocess.TimeoutExpired, OSError):
-            return None
+            return None  # 停止の成否に依らず検査不能（停止の失敗はログに残る）
         return parse_wrapper_result(proc.stdout or "", nonce)
 
 

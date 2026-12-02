@@ -1,7 +1,7 @@
 # 脅威モデルと安全ポリシー（AL-003 / 改訂 AL-053）
 
-- 版: **改訂案 v2（2026-12-01、AL-053、人間レビュー待ち）**。v1 = 0.1（2026-11-30、AL-003、人間レビュー前）
-- 本版は案であり、安全境界の記述の確定は人間のレビューで行う（AGENTS.md）。本改訂ではコードを変更していない。
+- 版: **v2（2026-12-01 作成、2026-12-02 採用: 利用者「推奨で進めて」により改訂案 v2 を採用、AL-053）**。v1 = 0.1（2026-11-30、AL-003）
+- 採用後に対応した項目は §8.1 の対応状況を参照（AL-056〜AL-070）。未解決の G6・G7 は ADR-027・ADR-028（提案）で扱う。
 - 関連: FR02, FR03, FR19〜FR21, NFR01, NFR02, NFR05, NFR06, NFR12 / T02, T03, T06, T10, T11, T17, T18, T22, T23, T28〜T30 /
   ADR-004, ADR-005, ADR-009, ADR-012, ADR-013, ADR-014, ADR-015, ADR-020, ADR-021, ADR-022, ADR-023, ADR-024
 - 実装（判定）: `packages/core/src/aegis_core/safety.py`（判定）、`permissions.py`（権限表）、`isolation.py`（境界の必須プローブ）、`campaign.py`（無人キャンペーンの停止判定）
@@ -11,8 +11,10 @@
 ## 0. 変更履歴
 | 版 | 日付 | 内容 |
 |---|---|---|
+| v2 採用 | 2026-12-02 | 利用者の判断（推奨案の採用）で改訂案 v2 を採用。§8.1 に対応状況（AL-065〜AL-071 を含む） |
 | 0.1（v1） | 2026-11-30 | AL-003 初版 |
 | 改訂案 v2 | 2026-12-01 | AL-053。下記「v1 からの変更点」 |
+| 改訂案 v2（注記） | 2026-12-02 | AL-067。§8.1 に G1〜G13 の対応状況（対応した Issue・PR と残り）を事実として注記。脅威・対策の記述と版の状態（改訂案、人間レビュー待ち）は変えていない |
 
 ### v1 からの変更点（v2）
 1. **TB3・TH06・TH17 と採用済み ADR-024 の矛盾を解消**。v1 は「専用 VM の境界確認まで動的は常に拒否、コンテナ境界では代替不可」「動的は VM 必須」としていたが、
@@ -238,3 +240,24 @@ AL-053 の作業中に、コードと ADR・安全上の主張の食い違い、
 | G11 | **キャンペーンの上限・排他の粒度**。送信回数の上限は反復の前に判定し、1 反復で `len(specs)`（最大 500）件を送るため上限を超えうる。境界喪失も次の反復の前まで検知しない。排他リースは呼び出し側が渡す写像で、永続化もプロセス間の排他もない | `aegis_core/campaign.py`、`active_campaign.py`、`active_worker.py` | ライブラリのみ | 配線時に DB の排他（既存の run の冪等キー等）と、spec 単位の停止判定を入れる |
 | G12 | **能動検査で「検査できなかった」と「所見なし」を区別しない**。netns 内検査器・プロセス内検査器とも、対象に届かない場合は所見 0 件を返す。キャンペーンの結果は「所見の一覧」で合格を主張しないが、報告で「穴なし」と読まれうる | `active_tester.run_active_tester`、`active_netns.run_active_tester_in_netns` | ライブラリのみ | 送信の成否・到達件数を結果に残す（G2 と同時に） |
 | G13 | **時間切れ時にコンテナを止めない経路がある**。固定テスト実行（`ContainerUnittestRunner._invoke`）と netns 検査器（`run_active_tester_in_netns`）は `subprocess.run(timeout=...)` で docker クライアントを止めるだけで、コンテナに名前を付けて `docker kill` しない（Codex の経路は `docker kill` する）。コンテナが動き続けるかは未実測 | `apps/api/src/aegis_api/test_runner.py`、`active_netns.py`、比較: `model_agent_cli.CodexCliModel` | テスト実行は製品経路（受け入れ時）、検査器はライブラリのみ | 実測したうえで、名前付き起動と時間切れ時の停止を入れる（TH16） |
+
+### 8.1 対応状況（2026-12-02 時点の事実の注記、AL-067）
+上の表（AL-053 時点の記述）は変えずに、その後の Issue・PR で何が変わり何が残るかだけを記す。各行の根拠は該当 Issue の記録。
+「対応済」はライブラリ・製品コードの変更が main に統合済みであることだけを意味し、安全境界の記述としての採否（本書の採用を含む）は人間のレビューで決める。
+作業中（AL-065・AL-066・AL-067）は main に未統合。能動検査は引き続き API・CLI に配線されていない（G1・G2・G4・G11・G12 の「到達性」は「ライブラリのみ」のまま）。
+
+| ID | 対応状況 | 対応（Issue・PR） | 残り（未解決・要判断） |
+|---|---|---|---|
+| G1 | 対応済（ライブラリ） | AL-058（PR #11、AL-054 M-1）: 連続検査・無人実行・再検証は宛先 URL・境界のコールバック・検査器を受け取らず、境界を測ったラボ（`ActiveLab`、製品の実装は `docker_app_lab` が渡す `AppLab`）を 1 つ受け取る。境界の測定と送信は同じ対象の netns から行い、宛先はその対象のループバックの固定ポート。同じプロセス（ホストの網）から送る既定の検査器は製品コードから除いた（代役は tests/ だけ）。ADR-024 に追記 | `ActiveLab` は Protocol で、呼び出し側が自前の実装を書けば渡せる（AL-058 の既知の制限）。API に配線するときは `AppLab` に限定する |
+| G2 | 対応済（ライブラリ） | AL-056（PR #7、AL-054 H-1）: 送信ごとの到達の有無を記録し、修正前・修正後のどちらかに届かない送信がある・1 本も送っていない再検証は PASS にしない（`baseline_unreachable`・`candidate_unreachable`・`no_probes_replayed`、いずれも unknown）。マニフェストのダイジェストは各側で実際に再生したプローブから計算。`docker_app_lab` は応答しない対象を渡さない（`AppLabNotReadyError`） | 応答本文の読み取り中の `http.client.HTTPException` は「届かない」として記録せず例外で終わる（PASS にはならない）。`docker_container_lab` は待ち時間切れでもランナーを渡す（後続のプローブで VERIFIED にならず fail-closed）。いずれも AL-056 の既知の制限 |
+| G3 | 一部対応 | AL-052（PR #5）: 境界プローブ（busybox）・能動検査器（python）・Gitleaks・Trivy のイメージ参照をダイジェスト固定にした | 利用者の対象イメージ（`docker_app_lab`）はタグを受け付け、`--pull never` が無く、マウント元は任意の実在する絶対パス（AL-054 L-2）。AL-052 の範囲を広げるか別 Issue にするかは人間の判断で、未起票 |
+| G4 | 一部対応 | AL-058（PR #11、AL-054 L-1）: 「到達不可」の根拠に名前解決の失敗を使わない。netns のインターフェースが `lo` だけで経路が無いこと（`netns_loopback_only`、静的コンテナ・コンテナラボの境界とも必須）と、ホスト（Docker ブリッジのゲートウェイ）・メタデータ・192.0.2.1 へ IP で接続して経路が無いことで測る。動的境界（コンテナラボ）は送信の束（既定 10 件・最大 25 件）の前ごとに測り直す | 静的境界は起動時（API・CLI のワーカー）に 1 回測るだけで、実行の途中には測らない。再測定の時機の ADR は無い。IPv6 の経路の分岐は実 Docker で未確認（AL-058 の既知の制限） |
+| G5 | 作業中 | AL-065（起票済み・作業中、main に未統合）: 内部の経路が使う名前（`active-test`・`ai-audit`）を外部取り込みで拒否し、外部の指摘の精度・重大度の扱いを明示する | 能動検査の SARIF が URL のパスをファイルの位置に使い、取り込みで「不明なパス」として捨てられうる件は AL-065 の受入基準に無い（扱いは未決） |
+| G6 | 未対応 | — | `permissions.py` に実行主体を加えるか「宣言表であり強制しない」と明記するかは人間の判断。未起票 |
+| G7 | 未対応 | — | `accept_container_test_boundary` が静的境界の測定とテスト実行の受け入れを兼ねる結合、SARIF 取り込みが `START_STATIC_SCAN` を流用する件。ADR での判断が必要。未起票 |
+| G8 | 一部対応（コード側は作業中） | AL-067（作業中、main に未統合）: `safety.py`・`boundary_check.py`・`boundaries.py`・`isolation.py`・`passive_http.py`・`settings.py` のコメント・docstring を ADR-024 と現行コードに合わせた（挙動は変えていない） | ADR-009（状態は提案）の決定 4、ADR-012「既知の制約」、ADR-007 の ZAP の項、AL-007・AL-009・AL-015・AL-030 の証跡、01-requirements の FR19・NFR01、03-testing の T28 の「VM」の記述は人が更新する。利用者に見える出力の文（`reporting.py`・`digest.py` の「隔離 VM 境界が未確認のため実施していません」、`passive_http.py` の notes、`boundary_check.check_dynamic_vm_boundary` の detail）と `config/scanners.lock.json` の ZAP の notes は挙動・データの変更になるため AL-067 では変えていない（[AL-067 の記録](../evidence/AL-067-stale-docs-markers.md)） |
+| G9 | 対応済（AL-067 分は作業中） | AL-056（PR #7）: `test_verify_active_fix.py`・`integration/test_active_reverify.py`・`integration/test_active_campaign.py`・`test_active_plan.py`・`test_active_sarif.py`・`integration/test_active_worker_e2e.py`・`integration/test_active_tester_vulnlab.py` に safety を付与。AL-058（PR #11）: 追加した能動検査の試験はすべて safety。AL-067（作業中）: `test_audit_sarif.py` ほか安全上の約束を守る試験 44 件に safety を付与 | Docker と固定イメージを要する試験（`*_docker.py` 等）は、Docker の無い環境で CI を落とさないため safety を付けない方針（既存）。これらの SKIP は CI では検出されない |
+| G10 | 一部対応 | AL-063（PR #14）: `scripts/ai_audit_bench.py` を評価専用と明記し、モデル呼び出しには `--acknowledge-evaluation-only` を必須にした。対象は固定のベンチマーク集合だけ。承認を実際に送る本文のダイジェストに結び付け、送信本文のパス・slice_id を仮名にした | 製品の API・画面から AI 監査を使う経路は未設計（登録・所有確認・ポリシー・`ai_enabled`・人の承認の設計が要る）。AI 攻撃計画（FR21）のモデル呼び出し経路も無い |
+| G11 | 一部対応 | AL-058（PR #11、AL-054 M-2・M-3）: 停止判定（境界・送信上限・停止要求・時間・ポリシー失効・リース）を送信の束の前ごとに行い、束は送信上限の残りでも切るため送信数は上限を超えない。対象ごとの排他リースはデータディレクトリ配下のファイルロック（`active_lease.TargetLeaseStore`、プロセス・スレッドをまたいで原子的） | 判定は送信ごとではなく束ごと（境界を失ってから送るのは高々 1 束）。AL-058 の受入基準「次の送信の前に止まる」は未完了のまま。リースはローカルの FS 前提（NFS 等は保証しない）。配線時のリースの置き場所は未決 |
+| G12 | 対応済（ライブラリ） | AL-056（PR #7）: 検査器は送信ごとの到達の有無を返し、連続検査の結果に `sends_unreached`・`unreached_specs`・`all_sends_reached` を残す。再検証は届かない送信があれば unknown（G2） | 連続検査は届かなかった送信を記録するだけで、停止条件・SARIF・画面には反映しない。扱いは後続で決める（AL-056 の既知の制限）。所見のリストだけを返す検査器は AL-058 以降ラボの契約（`active_lab.checked_run`）で拒否される |
+| G13 | 作業中 | AL-066（起票済み・作業中、main に未統合）: 名前付きで起動し、時間切れ・例外時にコンテナを止めて残らないことを実 Docker で確かめる | 統合までは上の表の記述のまま（時間切れ後にコンテナが動き続けるかは AL-053 時点で未実測） |

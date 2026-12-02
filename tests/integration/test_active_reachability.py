@@ -31,7 +31,7 @@ from aegis_adapters.active_tester import (  # noqa: E402
     run_active_probes,
     run_active_tester,
 )
-from aegis_api.active_netns import NetnsTesterError, _parse_result, _script  # noqa: E402
+from aegis_api.active_netns import _BOOT, NetnsTesterError, _parse_result, _script  # noqa: E402
 
 pytestmark = pytest.mark.safety
 
@@ -162,16 +162,17 @@ def test_run_active_tester_returns_same_findings() -> None:
 
 
 def _run_script(base_url: str, specs: list[ProbeSpec]) -> str:
+    # AL-069: 製品と同じ固定の起動部で、長さ付きのソースと、各送信の許可（全て 1）を標準入力で渡す。
     marker = "AEGIS_ACTIVE_RESULT_test "
-    proc = subprocess.run(
-        [sys.executable, "-I", "-B", "-"],
-        input=_script(base_url, specs, marker),
+    src = _script(base_url, specs, marker, "AEGIS_ACTIVE_SEND_test ").encode("utf-8")
+    proc = subprocess.run(  # noqa: S603 - 固定の起動部とこのテストのスクリプト
+        [sys.executable, "-I", "-B", "-c", _BOOT],
+        input=b"%d\n" % len(src) + src + b"1\n" * len(specs),
         capture_output=True,
-        text=True,
         timeout=60,
         check=True,
     )
-    return proc.stdout
+    return proc.stdout.decode("utf-8")
 
 
 def test_netns_driver_reports_reach_per_send() -> None:

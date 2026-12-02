@@ -9,6 +9,8 @@ import しない
 境界は実際には測れないため、`boundary` に渡した関数の値をそのまま返す
 （テストが VERIFIED や FAILED を与える）。
 送信の記録（`sent`）と境界の問い合わせ回数（`boundary_calls`）を残す。
+AL-069: 各送信の直前に呼び出し側の `may_send(spec)` を問い、偽なら残りを送らない。`sent` は
+許可された（実際に送った）spec だけ（渡された束ではない）。
 """
 
 from __future__ import annotations
@@ -43,6 +45,13 @@ class InProcessTestLab:
         self.boundary_calls += 1
         return self.boundary()
 
-    def run_probes(self, specs: Sequence[ProbeSpec]) -> ActiveRunResult:
-        self.sent.extend(specs)
-        return run_active_probes(self.base_url, specs)
+    def run_probes(
+        self, specs: Sequence[ProbeSpec], *, may_send: Callable[[ProbeSpec], bool]
+    ) -> ActiveRunResult:
+        def gate(spec: ProbeSpec) -> bool:
+            ok = may_send(spec)
+            if ok:
+                self.sent.append(spec)
+            return ok
+
+        return run_active_probes(self.base_url, specs, may_send=gate)

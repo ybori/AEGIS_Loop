@@ -38,6 +38,7 @@ from aegis_core.scanning import (
 from aegis_core.states import Confidence, ScannerRunStatus, Severity
 
 from .base import ScanRequest, validate_result
+from .containers import container_name, run_container
 from .semgrep import ScannerRunner
 
 # --- 固定版（config/scanners.lock.json を正とする。契約テストで同期を検証） ----------
@@ -170,13 +171,14 @@ class BanditDockerRunner:
         *,
         mounts: Sequence[tuple[Path, str]],
     ) -> CompletedProcess[str]:
-        cmd = [self.binary, "run", "--rm", *_HARDENING]
+        # AL-066: 時間切れ・例外ならコンテナを名前で止めて消す（推測できない一意の名前）。
+        name = container_name("bandit")
+        cmd = [self.binary, "run", "--rm", "--name", name, *_HARDENING]
         for src, dst in mounts:
             cmd += ["-v", f"{src}:{dst}:ro"]
         cmd += [image, *args]
-        return subprocess.run(  # noqa: S603 - 固定テンプレート、対象やAI出力をシェルに渡さない
-            cmd, capture_output=True, text=True, timeout=self.timeout, check=False
-        )
+        # 固定テンプレート、対象やAI出力をシェルに渡さない
+        return run_container(cmd, name, timeout=self.timeout)
 
 
 def _strip_mount_prefix(path: str) -> str:

@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import http.server
 import inspect
+import itertools
 import threading
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -95,9 +96,12 @@ class RecordingLab:
         self.boundary_calls += 1
         return self.status
 
-    def run_probes(self, specs: Sequence[ProbeSpec]) -> ActiveRunResult:
-        self.sent.extend(specs)
-        return ActiveRunResult(findings=(), sends=tuple(ProbeSend(s, True) for s in specs))
+    def run_probes(
+        self, specs: Sequence[ProbeSpec], *, may_send: Callable[[ProbeSpec], bool]
+    ) -> ActiveRunResult:
+        done = list(itertools.takewhile(may_send, specs))
+        self.sent.extend(done)
+        return ActiveRunResult(findings=(), sends=tuple(ProbeSend(s, True) for s in done))
 
 
 # --- 入口に任意の宛先・検査器・境界コールバックを渡す口が無い -------------------------------------
@@ -173,7 +177,9 @@ def test_boundary_comes_from_the_lab_that_sends(tmp_path: Path, status: Boundary
 
 def test_campaign_rejects_object_without_lab_methods() -> None:
     class NotALab:
-        def run_probes(self, specs: Sequence[ProbeSpec]) -> ActiveRunResult:  # 境界を測れない
+        def run_probes(  # 境界を測れない
+            self, specs: Sequence[ProbeSpec], *, may_send: Callable[[ProbeSpec], bool]
+        ) -> ActiveRunResult:
             raise AssertionError("must not be called")
 
     with pytest.raises(TypeError):
@@ -220,7 +226,7 @@ def test_app_lab_measures_and_sends_within_the_same_target(
         target_name="aegis-app-target-1", port=18081, runner=FakeRunner("aegis-app-target-1")
     )
     assert lab.boundary_status() is BoundaryStatus.VERIFIED
-    lab.run_probes([ProbeSpec("/x", "q", "reflected-xss")])
+    lab.run_probes([ProbeSpec("/x", "q", "reflected-xss")], may_send=lambda _s: True)
     # 境界の測定は全てこの対象の netns で、宛先固定はこの対象のポートで確かめる。
     assert {t for t, _ in probes} == {"aegis-app-target-1"}
     assert any("127.0.0.1 18081" in c for _, c in probes)

@@ -20,6 +20,11 @@
   ハッシュ形（``rule-<sha256 先頭 32 桁>``）にする。
 - 指紋の位置は (ルール, 正規化パス, 行)。同じ取り込みの中の完全な重複は 1 件にまとめる。
 - 出力の順序は入力の順序に依らず決定的（パス・行・ルール順）。
+- 取り込み元の名前（AL-065 / 脅威モデル §8 G5）: 製品内部の経路が使う名前
+  （``INTERNAL_SOURCE_NAMES``）と製品を名乗る名前は予約名（``RESERVED_SOURCE_NAMES``）。
+  似た表記も含めて ``reserved_source_match`` で判定し、外部の取り込み（API）では拒否する
+  （判定は aegis_api 側）。外部の指摘の確度は ``cap_external_confidence`` で medium 止まりに
+  する。この解析関数自体は文書の値をそのまま返す（どちらの経路でも使うため）。
 """
 
 from __future__ import annotations
@@ -29,7 +34,8 @@ import math
 import re
 import unicodedata
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import Final
 from urllib.parse import unquote_to_bytes
 
 from aegis_core.redaction import high_entropy_tokens, redact_text
@@ -97,9 +103,74 @@ class SarifParse:
 
 
 def namespace_for(source_name: str) -> str:
-    if not SOURCE_NAME.match(source_name):
+    # fullmatch: `$` は末尾の改行の前でも一致するため（"ext\n" を通さない）
+    if not SOURCE_NAME.fullmatch(source_name):
         raise SarifError("invalid source name")
     return NAMESPACE_PREFIX + source_name
+
+
+# --- 取り込み元の名前の予約（AL-065 / 脅威モデル §8 G5） -----------------------------
+
+# 製品内部の経路が SARIF を書き出すときの取り込み元の名前。内部専用の取り込み経路だけが使える。
+#   active-test: 能動検査の確認済み所見（active_sarif.SOURCE_NAME。精度 high・重大度はクラス相当）
+#   ai-audit:    AI 監査の未検証の仮説（audit_sarif.SOURCE_NAME。精度 low・warning 止まり）
+INTERNAL_SOURCE_NAMES: Final = frozenset({"active-test", "ai-audit"})
+# 予約名。内部の名前に加え、内蔵の検査の出どころ（"aegis"）を名乗る名前は誰も取り込めない。
+RESERVED_SOURCE_NAMES: Final = INTERNAL_SOURCE_NAMES | frozenset({"aegis"})
+# 外部の取り込みの確度の上限。AEGIS が確かめていない指摘は「high」を名乗れない。
+EXTERNAL_MAX_CONFIDENCE: Final = Confidence.MEDIUM
+
+_CONFIDENCE_ORDER: Final = {
+    Confidence.UNKNOWN: 0,
+    Confidence.LOW: 1,
+    Confidence.MEDIUM: 2,
+    Confidence.HIGH: 3,
+}
+
+
+def source_name_skeleton(name: str) -> str:
+    """名前の骨格: NFKC で正規化し、casefold し、英数字以外（区切り・空白・記号）をすべて除く。
+
+    例: ``" Active_Test.v2 "`` → ``"activetestv2"``、全角の ``"ＡＩ．ａｕｄｉｔ"`` → ``"aiaudit"``。
+    """
+
+    folded = unicodedata.normalize("NFKC", name).casefold()
+    return "".join(ch for ch in folded if ch.isascii() and ch.isalnum())
+
+
+_RESERVED_SKELETONS: Final = tuple(
+    sorted(((source_name_skeleton(n), n) for n in RESERVED_SOURCE_NAMES), key=lambda p: -len(p[0]))
+)
+
+
+def reserved_source_match(name: str) -> str | None:
+    """予約名（またはその似た表記）なら、該当する予約名を返す。そうでなければ None。
+
+    規則: 名前の骨格（``source_name_skeleton``）が予約名の骨格で始まれば予約名とみなす。
+    大文字小文字・前後の空白・区切り（``-`` ``_`` ``.`` 空白）の違い・区切りの有無・全角、および
+    予約名に続けて版や接尾辞を付けたもの（``active-test.v2``）を同じ名前として扱う。
+    骨格が空の名前（英数字を含まない）は予約名ではない（形式検査で別途拒否される）。
+    """
+
+    skeleton = source_name_skeleton(name)
+    if not skeleton:
+        return None
+    for reserved_skeleton, reserved in _RESERVED_SKELETONS:
+        if skeleton.startswith(reserved_skeleton):
+            return reserved
+    return None
+
+
+def is_reserved_source_name(name: str) -> bool:
+    return reserved_source_match(name) is not None
+
+
+def cap_external_confidence(obs: Observation) -> Observation:
+    """外部の指摘の確度を上限（medium）までに抑える。確度以外（重大度・指紋の材料）は変えない。"""
+
+    if _CONFIDENCE_ORDER[obs.confidence] <= _CONFIDENCE_ORDER[EXTERNAL_MAX_CONFIDENCE]:
+        return obs
+    return replace(obs, confidence=EXTERNAL_MAX_CONFIDENCE)
 
 
 # --- 小道具 ---------------------------------------------------------------------------

@@ -243,6 +243,7 @@ def test_check_constraints(engine: Engine, sql: str, params: dict[str, str]) -> 
             s.execute(text(sql), params)
 
 
+@pytest.mark.safety  # AL-067: 対象外のパス（絶対・親への移動）を DB が拒否する
 @pytest.mark.parametrize(
     "path",
     ["/etc/passwd", "../x", "a/../b", "a/..", "..", "a\\b", ""],
@@ -347,6 +348,7 @@ def test_audit_events_append_only(engine: Engine) -> None:
             conn.rollback()
 
 
+@pytest.mark.safety  # AL-067: 状態の変更と監査記録が片方だけ残らない
 def test_audit_rolls_back_with_state_change(engine: Engine) -> None:
     # 状態更新と監査は同一トランザクション: 片方だけ残らない
     with Session(engine) as s:
@@ -383,6 +385,7 @@ def test_audit_metadata_is_canonical_json(engine: Engine) -> None:
         assert json.loads(e.metadata_redacted)["b"] == 1
 
 
+@pytest.mark.safety  # AL-067: 監査記録に生のバイト列・入れ子・巨大な値を載せない
 @pytest.mark.parametrize("bad", [{"blob": b"raw"}, {"nested": {"k": "v"}}, {"big": "x" * 9000}])
 def test_audit_metadata_rejects_unsafe_values(engine: Engine, bad: dict[str, object]) -> None:
     with Session(engine) as s, pytest.raises((TypeError, ValueError)):

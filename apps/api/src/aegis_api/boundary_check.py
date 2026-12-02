@@ -1,10 +1,21 @@
-"""隔離境界の実検証（AL-009 / FR03, NFR01, T03）。
+"""隔離境界の実検証（AL-009 / FR03, NFR01, T03、AL-034・AL-058 / ADR-024）。
 
-Docker コンテナを起動して各プローブを実際に走らせ、境界が満たされているか測定する。
-VM が使えない環境では静的コンテナ境界のみ検証でき、動的 VM 境界は「VM 方式が未提供」
-として UNVERIFIED のまま（動的・能動機能は無効）。
+Docker コンテナを起動して各プローブを実際に走らせ、境界が満たされているか測定する。測る境界は 3 種:
+
+- 静的コンテナ境界（`check_static_container_boundary`）: API・CLI の起動時に
+  `boundaries.measure_static_boundary` が測る（利用者の受け入れ設定があるときだけ）。
+- 能動検査コンテナラボの境界（`check_dynamic_container_boundary`、ADR-024）: 対象を `--network none`
+  で起動し、検査器を対象の netns だけに参加させて測る。ラボ（`docker_app_lab` が渡す `AppLab`）の
+  利用者（連続検査・再検証）が送信の束の前ごとに `AppLab.boundary_status()` で測り直し、
+  VERIFIED のときだけ送る。能動検査は API・CLI に配線しておらず（AL-058 の時点）、ライブラリと
+  試験からだけ使われる。
+- 動的 VM 境界（`check_dynamic_vm_boundary`）: VM 方式が未提供のため常に不合格で、VERIFIED に
+  ならない（ADR-012 の VM 経路は将来の選択肢として残す）。
 
 ここで組み立てる docker 引数は固定テンプレート。対象リポジトリや AI の出力を引数に使わない。
+`docker_app_lab` に呼び出し側が渡す対象イメージ・起動コマンド・マウントは形式を検査してから使う
+（タグ指定のイメージと任意の実在する絶対パスのマウントを受け付ける点は、脅威モデル §8 G3 の
+未解決項目）。
 """
 
 from __future__ import annotations
@@ -14,12 +25,13 @@ import re
 import secrets
 import subprocess
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
 from aegis_adapters.active_tester import ActiveRunResult, ProbeSpec
+from aegis_adapters.containers import cleanup_failure, container_name, run_container
 from aegis_core.isolation import (
     BoundaryReport,
     ProbeName,
@@ -65,13 +77,21 @@ class DockerRunner:
     def run(
         self, args: list[str], *, input_mount: str | None = None
     ) -> subprocess.CompletedProcess[str]:
-        cmd = [self.binary, "run", "--rm", *_HARDENING]
+        # AL-066: 時間切れ・例外ならコンテナを名前で止めて消す（推測できない一意の名前）。
+        name = container_name("probe")
+        cmd = [self.binary, "run", "--rm", "--name", name, *_HARDENING]
         if input_mount is not None:
             cmd += ["-v", f"{input_mount}:/input:ro"]
         cmd += args
-        return subprocess.run(  # noqa: S603 - 固定テンプレート、対象やAI出力を引数に使わない
-            cmd, capture_output=True, text=True, timeout=self.timeout, check=False
-        )
+        # 固定テンプレート、対象やAI出力を引数に使わない
+        return run_container(cmd, name, timeout=self.timeout)
+
+
+def _cleanup_detail(exc: BaseException) -> str:
+    """時間切れ後のコンテナ停止を確かめられなかった場合、その理由を結果の詳細に添える（AL-066）。"""
+
+    problem = cleanup_failure(exc)
+    return "" if problem is None else f"; container cleanup failed: {problem}"
 
 
 # コンテナ内で境界が守られている時だけ出すマーカー。守られていない時は別マーカー。
@@ -92,8 +112,8 @@ def _probe(runner: DockerRunner, name: ProbeName, test_cmd: str) -> ProbeResult:
     shell = f"if {test_cmd}; then echo {_BAD}; else echo {_OK}; fi"
     try:
         proc = runner.run([PROBE_IMAGE, "sh", "-c", shell])
-    except subprocess.TimeoutExpired:
-        return ProbeResult(name, passed=False, detail="probe timed out")
+    except subprocess.TimeoutExpired as e:
+        return ProbeResult(name, passed=False, detail="probe timed out" + _cleanup_detail(e))
     out = proc.stdout
     passed = _OK in out and _BAD not in out
     detail = f"rc={proc.returncode}"
@@ -231,7 +251,8 @@ def check_dynamic_vm_boundary(runner: DockerRunner) -> BoundaryReport:
 
     MVP の本環境には VM 隔離方式（Firecracker/QEMU 等）が無いため、egress を
     対象アドレスのみに固定する機構を提供できない。したがって必須プローブ
-    EGRESS_PINNED_TO_TARGET を満たせず、常に VERIFIED にならない（動的・能動機能は無効）。
+    EGRESS_PINNED_TO_TARGET を満たせず、常に VERIFIED にならない（VM の経路では動的・能動検査を
+    行わない）。能動検査の隔離は ADR-024 のコンテナラボ（`check_dynamic_container_boundary`）。
     VM 方式が導入されたら、ここで実 VM に対しプローブを走らせる。
     """
 
@@ -341,10 +362,13 @@ class DockerLabRunner(LabRunner):
             shell = f"if {test_cmd}; then echo {_OK}; else echo {_BAD}; fi"
         else:
             shell = f"if {test_cmd}; then echo {_BAD}; else echo {_OK}; fi"
+        name = container_name("lab-probe")  # AL-066: 時間切れ・例外なら名前で止めて消す
         cmd = [
             self.binary,
             "run",
             "--rm",
+            "--name",
+            name,
             *_LAB_HARDENING,
             "--network",
             f"container:{self.target_name}",
@@ -354,11 +378,14 @@ class DockerLabRunner(LabRunner):
             shell,
         ]
         try:
-            proc = subprocess.run(  # noqa: S603 - 固定テンプレート、対象/AI出力を引数に使わない
-                cmd, capture_output=True, text=True, timeout=self.timeout, check=False
+            # 固定テンプレート、対象/AI出力を引数に使わない
+            proc = run_container(cmd, name, timeout=self.timeout)
+        except subprocess.TimeoutExpired as e:
+            return ProbeResult(
+                ProbeName.EGRESS_PINNED_TO_TARGET,
+                passed=False,
+                detail="timeout" + _cleanup_detail(e),
             )
-        except subprocess.TimeoutExpired:
-            return ProbeResult(ProbeName.EGRESS_PINNED_TO_TARGET, passed=False, detail="timeout")
         out = proc.stdout
         passed = _OK in out and _BAD not in out
         detail = f"rc={proc.returncode}"
@@ -392,8 +419,9 @@ def docker_container_lab(binary: str = "docker", timeout: int = 30) -> Iterator[
         "-c",
         _TARGET_CMD,
     ]
-    subprocess.run(start, capture_output=True, text=True, timeout=timeout, check=True)  # noqa: S603
     try:
+        # AL-066: 起動の時間切れでもデーモン側で起動しうる。起動も try の中で行い finally で消す。
+        subprocess.run(start, capture_output=True, text=True, timeout=timeout, check=True)  # noqa: S603
         runner = DockerLabRunner(target_name=name, binary=binary, timeout=timeout)
         # 対象が応答するまで短く待つ（最大 ~5 秒）。応答しなければ egress プローブが落ちる。
         deadline = time.monotonic() + 5
@@ -413,12 +441,28 @@ def docker_container_lab(binary: str = "docker", timeout: int = 30) -> Iterator[
 
 # --- 利用者提供の対象イメージ（自己所有アプリの隔離複製）をラボで起動（AL-034 / ADR-024） ---
 
-_IMAGE_REF = re.compile(r"^[a-z0-9][a-z0-9._/:@-]{0,254}$")
+# AL-068（§8 G3・AL-054 L-2）: 対象イメージはダイジェスト参照だけ。
+#   [registry[:port]/]name[/name...]@sha256:<64 桁の小文字 hex>
+# タグ（暗黙の latest を含む）・タグ＋ダイジェスト・大文字・短い/長いダイジェストは拒否する。
+# fullmatch で照合する（`$` は末尾の改行を通すため使わない）。
+_IMAGE_COMPONENT = r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*"
+_IMAGE_REF = re.compile(
+    r"(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*(?::[0-9]{1,5})?/)?"
+    rf"{_IMAGE_COMPONENT}(?:/{_IMAGE_COMPONENT})*@sha256:[0-9a-f]{{64}}"
+)
+_IMAGE_REF_MAX = 255
 _CONTAINER_PATH = re.compile(r"^/[A-Za-z0-9._/-]{0,255}$")
 
 
 class AppLabError(ValueError):
     """対象イメージ・起動設定が不正（ラボを起動しない）。"""
+
+
+class AppLabImageUnavailableError(AppLabError):
+    """対象イメージがローカルに無い（AL-068）。
+
+    取得はしない（`--pull never`）ので、起動前に失敗させる。
+    """
 
 
 class AppLabNotReadyError(RuntimeError):
@@ -454,35 +498,111 @@ class AppLab:
     def boundary_status(self) -> BoundaryStatus:
         return self.boundary_report().status()
 
-    def run_probes(self, specs: Sequence[ProbeSpec]) -> ActiveRunResult:
-        """この対象の netns に参加した使い捨てコンテナから、この対象へだけ送る。"""
+    def run_probes(
+        self, specs: Sequence[ProbeSpec], *, may_send: Callable[[ProbeSpec], bool]
+    ) -> ActiveRunResult:
+        """この対象の netns に参加した使い捨てコンテナから、この対象へだけ送る。
+
+        コンテナは束ごとに 1 つ。各送信の直前に may_send を問い、偽なら残りを送らない（AL-069）。
+        """
 
         from .active_netns import run_active_probes_in_netns  # 循環 import を避ける
 
         return run_active_probes_in_netns(
-            self.target_name, self.port, specs, binary=self.runner.binary
+            self.target_name, self.port, specs, binary=self.runner.binary, may_send=may_send
         )
 
 
+def _checked_snapshot_root(snapshot_root: str | Path) -> Path:
+    """マウント元の許可範囲（この実行のスナップショット・作業領域）を検証し、解決後のパスを返す。
+
+    呼び出し側（製品）が実行ごとに作った作業領域を明示的に渡す。ここで推測はしない。
+    根そのものが相対・`..` 入り・シンボリックリンク・ディレクトリ以外、またはファイルシステムの根・
+    ホームとその祖先なら拒否する（誤って広い範囲を許可しない）。
+    """
+
+    raw = Path(snapshot_root)
+    if not raw.is_absolute() or ".." in raw.parts or raw.is_symlink():
+        raise AppLabError("snapshot_root must be an absolute, non-symlink directory path")
+    try:
+        root = raw.resolve(strict=True)
+    except (OSError, RuntimeError) as e:
+        raise AppLabError("snapshot_root must exist") from e
+    if not root.is_dir():
+        raise AppLabError("snapshot_root must be a directory")
+    try:
+        home = Path.home().resolve()
+    except (OSError, RuntimeError):
+        home = None
+    if root == Path(root.anchor) or (home is not None and (root == home or root in home.parents)):
+        raise AppLabError("snapshot_root is too broad")
+    return root
+
+
 def _validate_app_launch(
-    image: str, port: int, command: Sequence[str], mounts: Sequence[tuple[str, str]]
+    image: str,
+    port: int,
+    command: Sequence[str],
+    mounts: Sequence[tuple[str, str]],
+    snapshot_root: str | Path | None = None,
 ) -> list[str]:
-    if not _IMAGE_REF.match(image):
-        raise AppLabError("invalid image reference")
+    if (
+        not isinstance(image, str)
+        or len(image) > _IMAGE_REF_MAX
+        or _IMAGE_REF.fullmatch(image) is None
+    ):
+        # AL-068: タグ指定は取得元で差し替えられうる。ダイジェスト参照だけを受け付ける。
+        raise AppLabError("invalid image reference (digest reference name@sha256:<hex> required)")
     if not 1 <= int(port) <= 65535:
         raise AppLabError("invalid port")
     for part in command:
         if not isinstance(part, str) or "\x00" in part or len(part) > 4096:
             raise AppLabError("invalid command element")
+    root = _checked_snapshot_root(snapshot_root) if snapshot_root is not None else None
+    if mounts and root is None:
+        raise AppLabError("mounts require snapshot_root (the run's snapshot work area)")
     args: list[str] = []
     for host_path, container_path in mounts:
+        if not isinstance(host_path, str) or "\x00" in host_path:
+            raise AppLabError("invalid mount source")
         hp = Path(host_path)
-        if not hp.is_absolute() or not hp.exists():
-            raise AppLabError("mount source must be an existing absolute path")
-        if ":" in str(hp) or not _CONTAINER_PATH.match(container_path):
+        if not hp.is_absolute() or ".." in hp.parts:
+            raise AppLabError("mount source must be an absolute path without '..'")
+        try:
+            # シンボリックリンク（途中の要素を含む）を解決した実体で判定する（AL-068）。
+            real = hp.resolve(strict=True)
+        except (OSError, RuntimeError) as e:
+            raise AppLabError("mount source must exist") from e
+        if root is None or (real != root and root not in real.parents):
+            raise AppLabError("mount source must be inside snapshot_root")
+        if not (real.is_dir() or real.is_file()):
+            # ソケット（docker.sock 等）・FIFO・デバイスは渡さない
+            raise AppLabError("mount source must be a directory or regular file")
+        if ":" in str(real) or "," in str(real) or not _CONTAINER_PATH.match(container_path):
             raise AppLabError("invalid mount path")
-        args += ["-v", f"{hp}:{container_path}:ro"]  # 読み取り専用のみ
+        args += ["-v", f"{real}:{container_path}:ro"]  # 読み取り専用のみ・判定した実体を渡す
     return args
+
+
+def _require_local_image(binary: str, image: str, timeout: int) -> None:
+    """対象イメージがローカルにあることを起動前に確かめる（AL-068）。無ければ取得せずに失敗する。"""
+
+    try:
+        proc = subprocess.run(  # noqa: S603 - 固定テンプレート（image は検証済みのダイジェスト参照）
+            [binary, "image", "inspect", "--format", "{{.Id}}", image],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as e:
+        raise AppLabImageUnavailableError(
+            "cannot confirm the target image is present locally (docker unavailable)"
+        ) from e
+    if proc.returncode != 0:
+        raise AppLabImageUnavailableError(
+            "target image is not present locally; it is never pulled (load it by digest first)"
+        )
 
 
 @contextmanager
@@ -492,6 +612,7 @@ def docker_app_lab(
     *,
     command: Sequence[str] = (),
     mounts: Sequence[tuple[str, str]] = (),
+    snapshot_root: str | Path | None = None,
     binary: str = "docker",
     timeout: int = 30,
     ready_timeout: float = 20.0,
@@ -501,6 +622,11 @@ def docker_app_lab(
     - 対象は外部・ホスト・メタデータへ到達できない。検査器は対象の netns にだけ参加する。
     - ビルドはしない（任意の Dockerfile・ビルド手順は実行しない）。起動はイメージの既定エントリ
       ポイント、または呼び出し側の固定コマンド。マウントは読み取り専用のみ。
+    - AL-068: 対象イメージはダイジェスト参照（`name@sha256:<64 hex>`）だけ。起動前に
+      `docker image inspect` でローカルにあることを確かめ、無ければ `AppLabImageUnavailableError`
+      （取得しない）。起動は `--pull never`。
+    - AL-068: マウント元は `snapshot_root`（呼び出し側がこの実行のために作ったスナップショット・
+      作業領域）の配下だけ。シンボリックリンクを解決した実体で判定し、その実体をマウントする。
     - 非 root・権限なし・読み取り専用ルート・資源上限。終了時に必ず破棄する。
     - 順序（AL-058、ADR-024 追記）: 対象は固定の隔離設定（`--network none` 等）で先に起動し、
       その netns を測る。渡した `AppLab` の利用者（連続検査・再検証）は、送信の束の前ごとに
@@ -508,13 +634,16 @@ def docker_app_lab(
       `AppLab.run_probes()` で送る。
     """
 
-    mount_args = _validate_app_launch(image, port, command, mounts)
+    mount_args = _validate_app_launch(image, port, command, mounts, snapshot_root)
+    _require_local_image(binary, image, timeout)
     name = f"aegis-app-target-{secrets.token_hex(8)}"
     start = [
         binary,
         "run",
         "-d",
         "--rm",
+        "--pull",
+        "never",  # AL-068: 未取得でもレジストリから取得しない
         "--name",
         name,
         "--network",
@@ -524,8 +653,9 @@ def docker_app_lab(
         image,
         *command,
     ]
-    subprocess.run(start, capture_output=True, text=True, timeout=timeout, check=True)  # noqa: S603
     try:
+        # AL-066: 起動の時間切れでもデーモン側で起動しうる。起動も try の中で行い finally で消す。
+        subprocess.run(start, capture_output=True, text=True, timeout=timeout, check=True)  # noqa: S603
         runner = DockerLabRunner(target_name=name, binary=binary, timeout=timeout)
         deadline = time.monotonic() + ready_timeout
         while True:
