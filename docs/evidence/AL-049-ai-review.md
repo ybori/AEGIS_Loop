@@ -84,9 +84,12 @@ cve2 の代替切り出しは数百件になりうる。
 3. 計画の確認（送らない）→ 承認して実行:
    ```sh
    uv run python scripts/ai_audit_bench.py --set cve2 --fallback-slicer --out /tmp/ai-cve2.json \
-       --model-config model.toml --max-slices 10 --budget-micros 500000
-   uv run python scripts/ai_audit_bench.py ... --yes
+       --model-config model.toml --max-slices 10 --budget-micros 500000 \
+       --acknowledge-evaluation-only
+   uv run python scripts/ai_audit_bench.py ... --acknowledge-evaluation-only --yes
    ```
+   （2026-12-02 追記、AL-063: 評価専用であることの了承 `--acknowledge-evaluation-only` が必須になり、送る本文の slice_id・パスは仮名になった。
+   表示に仮名の数と送る本文のダイジェストが加わり、承認はその本文に結び付く。[AL-063 の記録](AL-063-audit-send-redaction.md)）
 
 ### B. OpenAI 互換の提供元（ネットワーク秘密）
 1. 利用者が環境のネットワーク秘密として、提供元のホスト（例 `api.openai.com`）に `Authorization: Bearer` の鍵を登録する（プロキシが送信時に付与）。
