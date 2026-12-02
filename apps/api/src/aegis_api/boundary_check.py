@@ -31,6 +31,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from aegis_adapters.active_tester import ActiveRunResult, ProbeSpec
+from aegis_adapters.containers import cleanup_failure, container_name, run_container
 from aegis_core.isolation import (
     BoundaryReport,
     ProbeName,
@@ -76,13 +77,21 @@ class DockerRunner:
     def run(
         self, args: list[str], *, input_mount: str | None = None
     ) -> subprocess.CompletedProcess[str]:
-        cmd = [self.binary, "run", "--rm", *_HARDENING]
+        # AL-066: 時間切れ・例外ならコンテナを名前で止めて消す（推測できない一意の名前）。
+        name = container_name("probe")
+        cmd = [self.binary, "run", "--rm", "--name", name, *_HARDENING]
         if input_mount is not None:
             cmd += ["-v", f"{input_mount}:/input:ro"]
         cmd += args
-        return subprocess.run(  # noqa: S603 - 固定テンプレート、対象やAI出力を引数に使わない
-            cmd, capture_output=True, text=True, timeout=self.timeout, check=False
-        )
+        # 固定テンプレート、対象やAI出力を引数に使わない
+        return run_container(cmd, name, timeout=self.timeout)
+
+
+def _cleanup_detail(exc: BaseException) -> str:
+    """時間切れ後のコンテナ停止を確かめられなかった場合、その理由を結果の詳細に添える（AL-066）。"""
+
+    problem = cleanup_failure(exc)
+    return "" if problem is None else f"; container cleanup failed: {problem}"
 
 
 # コンテナ内で境界が守られている時だけ出すマーカー。守られていない時は別マーカー。
@@ -103,8 +112,8 @@ def _probe(runner: DockerRunner, name: ProbeName, test_cmd: str) -> ProbeResult:
     shell = f"if {test_cmd}; then echo {_BAD}; else echo {_OK}; fi"
     try:
         proc = runner.run([PROBE_IMAGE, "sh", "-c", shell])
-    except subprocess.TimeoutExpired:
-        return ProbeResult(name, passed=False, detail="probe timed out")
+    except subprocess.TimeoutExpired as e:
+        return ProbeResult(name, passed=False, detail="probe timed out" + _cleanup_detail(e))
     out = proc.stdout
     passed = _OK in out and _BAD not in out
     detail = f"rc={proc.returncode}"
@@ -353,10 +362,13 @@ class DockerLabRunner(LabRunner):
             shell = f"if {test_cmd}; then echo {_OK}; else echo {_BAD}; fi"
         else:
             shell = f"if {test_cmd}; then echo {_BAD}; else echo {_OK}; fi"
+        name = container_name("lab-probe")  # AL-066: 時間切れ・例外なら名前で止めて消す
         cmd = [
             self.binary,
             "run",
             "--rm",
+            "--name",
+            name,
             *_LAB_HARDENING,
             "--network",
             f"container:{self.target_name}",
@@ -366,11 +378,14 @@ class DockerLabRunner(LabRunner):
             shell,
         ]
         try:
-            proc = subprocess.run(  # noqa: S603 - 固定テンプレート、対象/AI出力を引数に使わない
-                cmd, capture_output=True, text=True, timeout=self.timeout, check=False
+            # 固定テンプレート、対象/AI出力を引数に使わない
+            proc = run_container(cmd, name, timeout=self.timeout)
+        except subprocess.TimeoutExpired as e:
+            return ProbeResult(
+                ProbeName.EGRESS_PINNED_TO_TARGET,
+                passed=False,
+                detail="timeout" + _cleanup_detail(e),
             )
-        except subprocess.TimeoutExpired:
-            return ProbeResult(ProbeName.EGRESS_PINNED_TO_TARGET, passed=False, detail="timeout")
         out = proc.stdout
         passed = _OK in out and _BAD not in out
         detail = f"rc={proc.returncode}"
@@ -404,8 +419,9 @@ def docker_container_lab(binary: str = "docker", timeout: int = 30) -> Iterator[
         "-c",
         _TARGET_CMD,
     ]
-    subprocess.run(start, capture_output=True, text=True, timeout=timeout, check=True)  # noqa: S603
     try:
+        # AL-066: 起動の時間切れでもデーモン側で起動しうる。起動も try の中で行い finally で消す。
+        subprocess.run(start, capture_output=True, text=True, timeout=timeout, check=True)  # noqa: S603
         runner = DockerLabRunner(target_name=name, binary=binary, timeout=timeout)
         # 対象が応答するまで短く待つ（最大 ~5 秒）。応答しなければ egress プローブが落ちる。
         deadline = time.monotonic() + 5
@@ -632,8 +648,9 @@ def docker_app_lab(
         image,
         *command,
     ]
-    subprocess.run(start, capture_output=True, text=True, timeout=timeout, check=True)  # noqa: S603
     try:
+        # AL-066: 起動の時間切れでもデーモン側で起動しうる。起動も try の中で行い finally で消す。
+        subprocess.run(start, capture_output=True, text=True, timeout=timeout, check=True)  # noqa: S603
         runner = DockerLabRunner(target_name=name, binary=binary, timeout=timeout)
         deadline = time.monotonic() + ready_timeout
         while True:

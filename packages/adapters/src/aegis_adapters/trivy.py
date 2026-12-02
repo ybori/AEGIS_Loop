@@ -34,6 +34,7 @@ from aegis_core.scanning import (
 from aegis_core.states import Confidence, ScannerRunStatus, Severity
 
 from .base import ScanRequest, validate_result
+from .containers import container_name, run_container
 
 # ADR-007 / config/scanners.lock.json で固定。タグ 0.76.2 ではなく lock の image_digest
 # （マルチアーキ index。2026-12-01 に ghcr.io のタグが同じダイジェストを指すことを確認）で実行する
@@ -193,10 +194,14 @@ class DockerTrivyRunner:
     def run(self, snapshot_dir: Path, cache_dir: Path) -> subprocess.CompletedProcess[str]:
         snap = os.path.abspath(snapshot_dir)
         cache = os.path.abspath(cache_dir)
+        # AL-066: 時間切れ・例外ならコンテナを名前で止めて消す（推測できない一意の名前）。
+        name = container_name("trivy")
         cmd = [
             self.binary,
             "run",
             "--rm",
+            "--name",
+            name,
             *_HARDENING,
             "-v",
             f"{snap}:{_SNAPSHOT_MOUNT}:ro",
@@ -205,9 +210,8 @@ class DockerTrivyRunner:
             self.image,
             *_TRIVY_ARGS,
         ]
-        return subprocess.run(  # noqa: S603 - 固定テンプレート、対象やAI出力を引数に使わない
-            cmd, capture_output=True, text=True, timeout=self.timeout, check=False
-        )
+        # 固定テンプレート、対象やAI出力を引数に使わない
+        return run_container(cmd, name, timeout=self.timeout)
 
 
 def fetch_db(cache_dir: Path, *, binary: str = "docker", image: str = TRIVY_IMAGE) -> None:
@@ -221,10 +225,13 @@ def fetch_db(cache_dir: Path, *, binary: str = "docker", image: str = TRIVY_IMAG
     # 検査コンテナ（別ユーザー 65534）が読めるよう、umask に依らず読み取り可能にする。
     os.makedirs(cache, exist_ok=True)
     os.chmod(cache, 0o755)  # noqa: S103 - 脆弱性 DB は秘密ではなく、検査コンテナが読む
+    name = container_name("trivy-db")  # AL-066: 時間切れ・例外なら名前で止めて消す
     cmd = [
         binary,
         "run",
         "--rm",
+        "--name",
+        name,
         "-v",
         f"{cache}:{_CACHE_MOUNT}:rw",
         image,
@@ -233,9 +240,7 @@ def fetch_db(cache_dir: Path, *, binary: str = "docker", image: str = TRIVY_IMAG
         "fs",
         "--download-db-only",
     ]
-    subprocess.run(  # noqa: S603 - 固定テンプレート（管理工程）
-        cmd, capture_output=True, text=True, timeout=600, check=True
-    )
+    run_container(cmd, name, timeout=600, check=True)  # 固定テンプレート（管理工程）
 
 
 # --- アダプター本体 -----------------------------------------------------------------
