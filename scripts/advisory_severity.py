@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""実勧告セット（cve / cve2 / cve3）の各勧告に勧告レコードの深刻度を記録する（AL-061・064）。
+"""実勧告セット（cve〜cve4）の各勧告に勧告レコードの深刻度を記録する（AL-061・064・089）。
 
 検査結果ではない。OSV の PyPI 一括データ（sha256 で照合）から、各勧告の `severity`（CVSS の
 ベクトルと版）と GHSA の `database_specific.severity` をそのまま写す。CVSS v3.0 / v3.1 の基本値は
@@ -11,7 +11,8 @@
     uv run python scripts/advisory_severity.py --set cve --dump all.zip \\
         --downloaded 2026-12-01T23:41Z
 
-一括データの出所（URL・取得日時・バイト数・sha256）は、cve3 では選定に使った `osv_dump` を使う。
+一括データの出所（URL・取得日時・バイト数・sha256）は、cve3・cve4 では選定に使った `osv_dump` を使う
+（cve4 は AL-089 で取得した別の一括データ）。
 cve / cve2 は選定時の一括データ（cve は未記録、cve2 は別の sha256）を今は取得できないため、
 深刻度に使った一括データを `severity_dump` として別に記録する（初回だけ --downloaded が必要）。
 --check は書き換えずに、ファイルの記録が一括データから再計算した値と一致するかだけを確かめる。
@@ -38,6 +39,7 @@ SETS: dict[str, tuple[Path, str]] = {
     "cve": (BENCH / "cve-targets.json", "severity_dump"),
     "cve2": (BENCH / "cve2-targets.json", "severity_dump"),
     "cve3": (BENCH / "cve3-targets.json", "osv_dump"),
+    "cve4": (BENCH / "cve4-targets.json", "osv_dump"),
 }
 SEVERITY_DUMP_NOTE = (
     "OSV dump used only for the per-target severity metadata (AL-064), added after the set was "
