@@ -19,8 +19,9 @@ from .states import VerificationResult
 from .verification import ResultBasis, TestOutcome, VerificationReason
 
 STEP_KEYS = ("isolate", "scan", "tests", "repro", "compare")
-# 判定の根拠ごとの注記（AL-072 / ADR-026 推奨 3）。テストの結果を使わない確認（none）は注記しない
-BASIS_NOTE_KEYS = (ResultBasis.IN_PROCESS.value,)
+# 判定の根拠ごとの注記（AL-072 / ADR-026 推奨 3、AL-073）。
+# テストの結果を使わない確認（none）は注記しない
+BASIS_NOTE_KEYS = (ResultBasis.IN_PROCESS.value, ResultBasis.HOST_JUDGED.value)
 
 
 @dataclass(frozen=True)

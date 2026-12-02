@@ -127,7 +127,8 @@ def test_test_basis(base: SideResult, cand: SideResult, present: bool, basis: Re
 
 
 def test_test_basis_values_are_stable() -> None:
-    assert {b.value for b in ResultBasis} == {"in_process", "none"}
+    # AL-073 で host_judged（ホスト側で判定する再現テスト）を追加
+    assert {b.value for b in ResultBasis} == {"in_process", "host_judged", "none"}
 
 
 # --- 平易な説明文（ADR-011） ----------------------------------------------------------------

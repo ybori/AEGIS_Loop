@@ -358,7 +358,8 @@ class VerifyOut(BaseModel):
     status: str
     result: str
     reasons: list[str]
-    # 判定に使ったテストの結果の根拠: in_process（同じプロセスで動くテスト）/ none（AL-072）
+    # 判定に使ったテストの結果の根拠: in_process（同じプロセスで動くテスト）/ none（AL-072）/
+    # host_judged（ホスト側で判定する再現テスト、AL-073）
     test_basis: str
 
 
@@ -611,7 +612,7 @@ class VerificationDetailOut(BaseModel):
     baseline_run_id: uuid.UUID
     candidate_run_id: uuid.UUID
     repro: ReproOut
-    # 判定に使ったテストの結果の根拠（in_process / none）。記録の無い古い確認は None
+    # 判定に使ったテストの結果の根拠（in_process / host_judged / none）。記録の無い古い確認は None
     test_basis: str | None
     finding: RepairFindingOut
     explanation: VerificationExplanationOut
@@ -711,7 +712,8 @@ def _test_basis(db: DB, repair_id: uuid.UUID, at: datetime) -> str | None:
     """同じ確認で記録した判定の根拠（監査 ``repair.verify`` の ``test_basis``、AL-072）。
 
     確認の記録と同じ時刻の監査だけを見る（``_repro_outcomes`` と同じ）。記録が無い・既知の値以外は
-    None（推測で埋めない）。同じ時刻に複数あれば、注記を出す側（in_process）を優先する。
+    None（推測で埋めない）。同じ時刻に複数あれば、注記を出す側を in_process → host_judged の
+    順に優先する。
     """
 
     events = db.scalars(
@@ -734,8 +736,9 @@ def _test_basis(db: DB, repair_id: uuid.UUID, at: datetime) -> str | None:
         value = meta.get("test_basis") if isinstance(meta, dict) else None
         if isinstance(value, str) and value in known:
             found.add(value)
-    if ResultBasis.IN_PROCESS.value in found:
-        return ResultBasis.IN_PROCESS.value
+    for preferred in (ResultBasis.IN_PROCESS, ResultBasis.HOST_JUDGED):
+        if preferred.value in found:
+            return preferred.value
     return found.pop() if found else None
 
 

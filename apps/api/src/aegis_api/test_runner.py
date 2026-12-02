@@ -14,6 +14,10 @@ AL-042 / ADR-014: 利用者がさらに `accept_test_dependency_install=true` �
 AL-045 / ADR-020 §3: 対象リポジトリの `security_tests/`（人がコミットした再現テスト）を、
 同じ隔離コンテナ・同じ合言葉付き実行スクリプト・同じ依存で別に実行する（`run_repro`）。
 再現テストは「元で失敗し候補で合格」が期待なので、結果の読み方だけが異なる（`repro_outcome`）。
+
+AL-073 / ADR-026 案 G: `security_tests/*.repro.json`（関数単位の宣言的な仕様）があれば、同じ隔離
+コンテナで固定の実行器（`host_repro.EXECUTOR`）を動かし、観測した戻り値・例外の型だけを受け取って
+ホストが期待と比べる（`run_host_repro`）。コンテナの中の「合格」の申告は使わない。
 """
 
 from __future__ import annotations
@@ -30,6 +34,16 @@ from aegis_adapters.containers import container_name, run_container
 from aegis_core.safety import BoundaryStatus
 from aegis_core.verification import TestOutcome
 
+from .host_repro import (
+    EXECUTOR,
+    HostReproRun,
+    SpecError,
+    executor_request,
+    judge,
+    load_specs,
+    parse_executor_output,
+    unknown_run,
+)
 from .test_deps import (
     MAX_DEPS_BYTES,
     MAX_DEPS_FILES,
@@ -302,6 +316,15 @@ class ReproTestRunner(Protocol):
     def run_repro(self, snapshot_root: Path) -> TestOutcome: ...
 
 
+@runtime_checkable
+class HostReproRunner(Protocol):
+    """ホスト側で判定する再現テスト（security_tests/*.repro.json）を実行できるランナー（AL-073）。"""
+
+    def run(self, snapshot_root: Path) -> TestOutcome: ...
+
+    def run_host_repro(self, snapshot_root: Path) -> HostReproRun: ...
+
+
 @dataclass(frozen=True)
 class DisabledTestRunner:
     """テスト実行を行わない（既定）。結果は常に unknown。"""
@@ -313,6 +336,9 @@ class DisabledTestRunner:
 
     def run_repro(self, snapshot_root: Path) -> TestOutcome:
         return TestOutcome.UNKNOWN
+
+    def run_host_repro(self, snapshot_root: Path) -> HostReproRun:
+        return unknown_run("runner_disabled")
 
 
 @dataclass(frozen=True)
@@ -353,6 +379,72 @@ class ContainerUnittestRunner:
         if parsed is not None and outcome is not TestOutcome.UNKNOWN:
             self.repro_stats[str(snapshot_root.resolve())] = parsed
         return outcome
+
+    def run_host_repro(self, snapshot_root: Path) -> HostReproRun:
+        """仕様を検証し、固定の実行器を同じ隔離で動かし、観測をホストで判定する（AL-073）。
+
+        仕様の不正・時間切れ・起動の失敗・非 0 終了・出力の不正は UNKNOWN（合格にしない）。
+        仕様の値はコマンドラインに入れず、標準入力（JSON）だけで渡す。
+        """
+
+        try:
+            spec = load_specs(snapshot_root)
+        except SpecError as e:
+            return unknown_run(f"spec_{e.code}")
+        except OSError:
+            return unknown_run("spec_unreadable")
+        nonce = secrets.token_hex(16)
+        deps: list[str] = []
+        target_path = _INPUT_MOUNT
+        if self.deps_dir is not None:
+            deps = [
+                "-v",
+                f"{self.deps_dir.resolve()}:{DEPS_MOUNT}:ro",
+                "-e",
+                f"PYTHONPATH={DEPS_MOUNT}",
+            ]
+            target_path = f"{_INPUT_MOUNT}:{DEPS_MOUNT}"
+        # AL-066: 時間切れ・例外のときに名前で止めて消す。--pull never: 固定イメージが手元に無ければ
+        # 取得せずに失敗させる（非 0 終了 → UNKNOWN）。起動オプションは固定テストと同じ _HARDENING
+        name = container_name("host-repro")
+        cmd = [
+            self.binary,
+            "run",
+            "--rm",
+            "--name",
+            name,
+            "-i",
+            "--pull",
+            "never",
+            *_HARDENING,
+            *deps,
+            "-e",
+            f"{TARGET_PATH_ENV}={target_path}",
+            "-v",
+            f"{snapshot_root.resolve()}:{_INPUT_MOUNT}:ro",
+            "-w",
+            _INPUT_MOUNT,
+            self.image,
+            "python",
+            *_PYTHON_FLAGS,
+            "-c",
+            EXECUTOR,
+        ]
+        count = len(spec.cases)
+        try:
+            proc = run_container(
+                cmd, name, input=executor_request(spec, nonce), timeout=self.timeout
+            )
+        except subprocess.TimeoutExpired:
+            return unknown_run("timeout", count)
+        except (OSError, ValueError):  # 起動の失敗・出力が文字として読めない
+            return unknown_run("container_error", count)
+        if proc.returncode != 0:
+            return unknown_run("exit_nonzero", count)
+        observations = parse_executor_output(proc.stdout or "", nonce, count)
+        if observations is None:
+            return unknown_run("output_invalid", count)
+        return judge(spec.cases, observations)
 
     def _invoke(self, snapshot_root: Path, wrapper: str) -> WrapperResult | None:
         """固定の実行スクリプトを使い捨てコンテナで実行し、合言葉付きの結果だけを返す。"""
@@ -424,6 +516,11 @@ class PreparedDependencyRunner:
             return TestOutcome.UNKNOWN
         return self.container.run_repro(snapshot_root)
 
+    def run_host_repro(self, snapshot_root: Path) -> HostReproRun:
+        if not self._deps_intact():
+            return unknown_run("dependencies_changed")
+        return self.container.run_host_repro(snapshot_root)
+
     def _deps_intact(self) -> bool:
         try:
             now = inspect_dependencies(
@@ -453,6 +550,9 @@ class DependencyUnittestRunner:
 
     def run_repro(self, snapshot_root: Path) -> TestOutcome:
         return TestOutcome.UNKNOWN  # 準備前は再現テストも実行しない
+
+    def run_host_repro(self, snapshot_root: Path) -> HostReproRun:
+        return unknown_run("not_prepared")
 
     def prepare(self, base_root: Path, deps_dir: Path) -> TestRunner:
         try:
@@ -544,6 +644,14 @@ def run_repro_tests(runner: object, snapshot_root: Path) -> TestOutcome:
     if isinstance(runner, ReproTestRunner):
         return runner.run_repro(snapshot_root)
     return TestOutcome.UNKNOWN
+
+
+def run_host_repro_tests(runner: object, snapshot_root: Path) -> HostReproRun:
+    """ランナーがホスト判定の再現テストに対応していれば実行する。無ければ UNKNOWN（AL-073）。"""
+
+    if isinstance(runner, HostReproRunner):
+        return runner.run_host_repro(snapshot_root)
+    return unknown_run("runner_unsupported")
 
 
 def repro_run_stats(runner: object, snapshot_root: Path) -> WrapperResult | None:
