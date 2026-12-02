@@ -1,7 +1,7 @@
 # P0 人間レビューの手引き（2026-12-01 作成、2026-12-02 更新）
 
-AGENTS.md の Definition of Done は「P0 に未解決項目があれば後続機能を有効化しない」。現在 P0 は 31 件（当初の 17 件＋2026-12-01〜02 に追加した 14 件）。
-31 件すべて REVIEW（実装・テスト済み、または記録済みで人間レビュー待ち）で、DONE は 0 件。本書は人間レビュアーが 1 件ずつ DONE を判断するための手順。
+AGENTS.md の Definition of Done は「P0 に未解決項目があれば後続機能を有効化しない」。現在 P0 は 34 件（当初の 17 件＋2026-12-01〜02 に追加した 17 件）。
+34 件すべて REVIEW（実装・テスト済み、または記録済みで人間レビュー待ち）で、DONE は 0 件。本書は人間レビュアーが 1 件ずつ DONE を判断するための手順。
 **本書はレビューの代わりではない**。issues.csv の status は人間が判断して更新する（エージェントは更新しない）。
 
 ## 1. 進め方
@@ -48,6 +48,9 @@ AGENTS.md の Definition of Done は「P0 に未解決項目があれば後続�
 | AL-084 差分の行区切りと全角の禁止語 | 単独 CR・制御文字の拒否、ハンク外の保持 | 検証器・適用器・LineMap の行の定義の一致、NFKC での禁止語検査 | [AL-084](../evidence/AL-084-cr-nfkc.md) | tests/unit/test_patch_line_breaks.py, test_patch_line_endings_property.py, tests/integration/test_verify_line_breaks.py | — |
 | AL-085 Semgrep の飛ばし | 飛ばしたファイルを欠けとして partial に | `paths.scanned` との照合、ADR-030 案 C | [AL-085](../evidence/AL-085-semgrep-skips.md) | tests/contract/test_semgrep_skips.py, tests/integration/test_scan_worker_scanner_gaps.py | ADR-030（採用） |
 | AL-092 Gitleaks・Trivy の飛ばし | 飛ばした対象を欠けとして partial に | 固定設定 `gitleaks-aegis-v1.toml`、Trivy の対象の照合 | [AL-092](../evidence/AL-092-gitleaks-trivy-gaps.md) | tests/contract/test_gitleaks_trivy_gaps.py, tests/integration/test_scan_worker_gitleaks_trivy_gaps.py | — |
+| AL-094 独立再レビュー（AL-083〜093） | 重大な未解決なし | F1・F2（medium）ほかが AL-098〜100 で対応済みか | [AL-094](../evidence/AL-094-independent-rereview.md) | — | — |
+| AL-098 エンコーディング宣言 | 宣言を変える差分の拒否、utf-8 以外の宣言は欠け | PEP 263 の判定、見えない文字の拒否 | [AL-098](../evidence/AL-098-encoding-cookie.md) | tests/unit/test_patch_encoding_cookie.py, test_source_encoding.py, tests/integration/test_encoding_cookie_e2e.py | — |
+| AL-099 スナップショットの名前の衝突 | 衝突・正規化で変わる名前を欠けに | 書き出しの O_EXCL、Gitleaks・Trivy・Semgrep の残りの飛ばし | [AL-099](../evidence/AL-099-snapshot-collisions.md) | tests/integration/test_snapshot_collisions.py, tests/contract/test_al099_scanner_gaps.py | — |
 | AL-079 差分の検証と適用の一致 | M1・M2 の再現を拒否、件数の違う候補を verified にしない | 検証器と適用器の共通の解析、正規化で変わるパスの拒否、ハンクの行数の厳密な照合、固定テストの件数一致。ADR-029（フィクスチャの `@@` の数字の修正、試験の主張は不変） | [AL-079](../evidence/AL-079-patch-consistency.md) | tests/unit/test_patch_consistency.py, test_patch_consistency_property.py, tests/security/test_fixed_test_counts.py | ADR-029（採用） |
 
 ## 3. レビュー前に確認すること（2026-12-02 時点）
