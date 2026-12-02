@@ -7,6 +7,8 @@
 - パスは正規化し、書き出し先の外に出るもの・.git 配下は拒否する。
 - 1 ファイル・合計サイズの上限を超えたものは書き出さずに記録する。
 - 名前を UTF-8 として復号できないもの（AL-081）は書き出さずに記録する（検査範囲の欠け）。
+- 符号化の宣言（PEP 263）が utf-8 以外の Python のソース（AL-098）は、書き出したうえで検査範囲の
+  欠けとして記録する（record_source_encoding_gaps）。
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from aegis_core.scanning import normalize_path
+from aegis_core.source_encoding import NON_UTF8_ENCODING, non_utf8_python_source
 
 from .gitsafe import GitError, resolve_commit, run_git
 
@@ -209,4 +212,27 @@ def export_snapshot(repo: Path, rev: str, dest: Path) -> SnapshotInfo:
         os.chmod(target, 0o755 if mode == "100755" else 0o644)
         info.files.append(normalize_path(path))
         info.total_bytes += len(data)
+    record_source_encoding_gaps(info)
     return info
+
+
+def record_source_encoding_gaps(info: SnapshotInfo) -> None:
+    """utf-8 以外の宣言を持つ Python のソースを、検査範囲の欠けとして記録する（AL-098）。
+
+    Python は宣言（`raw_unicode_escape`・`utf_7` 等）に従って復号するが、検査器（Semgrep 等）と
+    行の対応は UTF-8 として読むので、検査したコードと実行されるコードが食い違いうる（AL-094 F1）。
+    ファイルは書き出したまま（テストの実行・他の検査器のため）にし、欠け（設計上の除外ではない）
+    に数えて run を completed にしない。判定は先頭の行のバイト列だけを読む（実行・全体の復号を
+    しない）。書き出し先を歩くので、書き出しのパスの扱いに依らない。
+    """
+
+    root = info.root
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames.sort()
+        for name in sorted(filenames):
+            p = Path(dirpath) / name
+            if p.is_symlink() or not p.is_file():
+                continue
+            rel = p.relative_to(root).as_posix()
+            if non_utf8_python_source(p, rel):
+                info.skipped.append((rel, NON_UTF8_ENCODING))
