@@ -128,6 +128,20 @@ _SCANNER_GAP_LABELS = {
     "excluded_by_default": "検査器の既定の除外（tests/・vendor/・build/ 等）に当たるファイル",
     "too_large": "大きすぎるため検査器が飛ばしたファイル",
     "other": "検査したと報告されなかったファイル",
+    # AL-092（Gitleaks）
+    "archive": (
+        "名前から圧縮ファイルと見なされ検査器が開かなかったファイル"
+        "（名前に .zip・.gz・.br・.tar 等を含む）"
+    ),
+    "binary": "先頭の内容から文書・実行形式等のバイナリと見なされ検査器が飛ばしたファイル",
+    "control_file": (
+        "検査器の結果を変えうる設定・除外ファイル（最上位の .gitleaksignore・.gitleaks.toml）"
+    ),
+    # AL-092（Trivy）
+    "unsupported_name": "検査器が読まない名前の依存定義ファイル（requirements-dev.txt 等）",
+    "not_parsed": (
+        "検査器が依存として読んだと報告しなかった依存定義ファイル（解析できない・版の固定が無い等）"
+    ),
 }
 
 
