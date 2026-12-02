@@ -21,7 +21,24 @@ from pathlib import Path
 REASON_DEFAULT_IGNORE = "excluded_by_default"
 REASON_TOO_LARGE = "too_large"
 REASON_OTHER = "other"
-REASONS: tuple[str, ...] = (REASON_DEFAULT_IGNORE, REASON_TOO_LARGE, REASON_OTHER)
+# AL-092: Gitleaks が名前で圧縮ファイルと見なして開かない／先頭の内容で binary と見なして飛ばす／
+# 最上位の制御ファイル（.gitleaksignore・.gitleaks.toml）が結果を変えうる
+REASON_ARCHIVE = "archive"
+REASON_BINARY = "binary"
+REASON_CONTROL_FILE = "control_file"
+# AL-092: Trivy が読まない名前の依存定義（requirements-dev.txt 等）／読む名前なのに Results に出ない
+REASON_UNSUPPORTED_NAME = "unsupported_name"
+REASON_NOT_PARSED = "not_parsed"
+REASONS: tuple[str, ...] = (
+    REASON_DEFAULT_IGNORE,
+    REASON_TOO_LARGE,
+    REASON_OTHER,
+    REASON_ARCHIVE,
+    REASON_BINARY,
+    REASON_CONTROL_FILE,
+    REASON_UNSUPPORTED_NAME,
+    REASON_NOT_PARSED,
+)
 
 # Semgrep 1.187.0（固定イメージ）が既定で検査しないディレクトリ名（どの深さでも。
 # 大文字小文字を区別）。対象に .semgrepignore が無いときの組み込みの除外。
@@ -61,6 +78,15 @@ def target_files(root: Path, suffixes: tuple[str, ...]) -> dict[str, int]:
             if name.endswith(suffixes) and p.is_file() and not p.is_symlink():
                 found[p.relative_to(root).as_posix()] = p.stat().st_size
     return found
+
+
+def snapshot_files(root: Path) -> dict[str, int]:
+    """スナップショット内の全ての通常ファイル（相対パス → バイト数）。リンクは辿らない。
+
+    AL-092（Gitleaks・Trivy の突き合わせ）で使う。
+    """
+
+    return target_files(root, ("",))
 
 
 def classify_unscanned(
