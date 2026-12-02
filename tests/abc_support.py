@@ -57,14 +57,22 @@ def target_input(name: str, snap: Path, in_scope: Callable[[str], bool] | None =
 
 
 def build_fixture_packets(
-    out: Path, *, max_chars: int | None = None, max_lines: int | None = None
+    out: Path,
+    *,
+    max_chars: int | None = None,
+    max_lines: int | None = None,
+    experiment: str | None = None,
 ) -> dict[str, Any]:
+    """AL-090（既定）または AL-097（``experiment="al097"``）のパケットをフィクスチャから作る。"""
+
     P = load_script("abc_packets")
-    kw: dict[str, int] = {}
+    kw: dict[str, Any] = {}
     if max_chars is not None:
         kw["max_chars"] = max_chars
     if max_lines is not None:
         kw["max_lines"] = max_lines
+    if experiment is not None:
+        kw["experiment"] = experiment
     tis = [target_input(SHOP, CODEGRAPH), target_input(LAB, VULNLAB)]
     manifest: dict[str, Any] = P.build(
         tis, out, set_name="fixture", targets_file_sha256="0" * 64, **kw

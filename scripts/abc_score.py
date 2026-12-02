@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""AL-090: 構成 A・B・C の査読結果を、事前に固定した定義で採点する（AI は呼ばない）。
+"""AL-090 / AL-097: 構成 A・B・C（A・B・B2・D）の査読結果を、事前に固定した定義で採点する。
 
-事前登録: docs/evidence/AL-090-prereg.md（定義・しきい値・失敗の扱いはそこに書いたとおり。事前登録の
-コミットの後は変えない）。**cve4 では、全構成の査読が終わり runlog.json が揃うまで実行しない**
+事前登録: docs/evidence/AL-090-prereg.md・AL-097-prereg.md（定義・しきい値・失敗の扱い・判定の規則は
+そこに書いたとおり。事前登録のコミットの後は変えない）。AI は呼ばない。
+**凍結セット（cve4・cve5）では、全構成の査読が終わり runlog.json が揃うまで実行しない**
 （--range-only は凍結セットでは拒否する。範囲に正解が入るかは、査読の後にだけ数える）。
+構成の一覧はマニフェストの ``config_order``（無ければ A・B・C）。
 
 入力（abc_packets.py の --out）:
 - manifest.json、private/ranges.json（分担ごとに見せた行の範囲）、private/aliases.json
@@ -50,8 +52,13 @@ from aegis_adapters.audit_review import (  # noqa: E402
 )
 from aegis_adapters.codemap.model import CodeMap, parse_codemap  # noqa: E402
 
-CONFIGS = ("A", "B", "C")
-FROZEN_SETS = ("cve4",)  # 範囲だけの採点（--range-only）を拒否するセット
+CONFIGS = ("A", "B", "C")  # AL-090 のマニフェスト（config_order が無い）の構成
+FROZEN_SETS = ("cve4", "cve5")  # 範囲だけの採点（--range-only）を拒否するセット
+# AL-097 の判定の規則（事前登録 §8）: B と B2（同じパケットの独立な 2 回）の差を、実行ごとのぶれの
+# 見積もりとする。2 つの構成の差は、|差| > max(ぶれ, NOISE_FLOOR) のときだけ「ぶれを超える」とする。
+NOISE_FLOOR = 1
+NOISE_PAIR = ("B", "B2")
+CONTRASTS = (("D", "B"), ("B", "A"), ("D", "A"))
 HEADLINE_MIN_CONFIDENCE = "med"  # 製品の既定（audit_sarif の min_confidence="med"）
 THRESHOLDS: dict[str, tuple[str, ...]] = {
     "low": ("low", "med", "high"),  # 全件
@@ -242,6 +249,12 @@ class Packets:
         ]
 
 
+def configs_of(manifest: Mapping[str, Any]) -> tuple[str, ...]:
+    """マニフェストの構成の並び（AL-097 は config_order、AL-090 は A・B・C）。"""
+
+    return tuple(str(c) for c in manifest.get("config_order", CONFIGS))
+
+
 def load_packets(root: Path, set_name: str) -> Packets:
     manifest = _load(root / "manifest.json")
     if manifest.get("set") != set_name:
@@ -251,7 +264,7 @@ def load_packets(root: Path, set_name: str) -> Packets:
     for n, t in texts.items():
         if _sha(t) != manifest["private_sha256"][n]:
             raise ScoreRefused(f"private/{n} does not match the manifest")
-    for cfg in CONFIGS:
+    for cfg in configs_of(manifest):
         c = manifest["configs"][cfg]
         d = root / cfg
         for name, key in (
@@ -277,7 +290,11 @@ def check_output(p: Packets, cfg: str, shard: str, attempt: int) -> str:
     親が再実行（1 回まで）を決めるために使う。返すのは件数と、捨てた項目の理由別の数だけ。
     """
 
-    if cfg not in CONFIGS or not _SHARD.fullmatch(shard) or shard not in p.ranges[cfg]:
+    if (
+        cfg not in configs_of(p.manifest)
+        or not _SHARD.fullmatch(shard)
+        or shard not in p.ranges[cfg]
+    ):
         raise ScoreRefused("unknown config or shard")
     if not 1 <= attempt <= MAX_ATTEMPTS:
         raise ScoreRefused(f"attempt must be 1..{MAX_ATTEMPTS}")
@@ -445,6 +462,7 @@ def recall_block(
     scores: Mapping[str, float | None],
     covered: set[tuple[str, str, int, str, str]],
     cross: set[tuple[str, str, int, str, str]],
+    subsets: Mapping[str, set[str]] | None = None,
 ) -> dict[str, Any]:
     res = bo.match(findings, truths)
     ar = bo.advisory_recall(res)
@@ -455,7 +473,7 @@ def recall_block(
     cov_adv = {k[4] for k in covered}
     cross_truths = [t for t in truths if _key(t) in cross]
     cross_adv = sorted({t.advisory for t in cross_truths})
-    return {
+    out: dict[str, Any] = {
         "advisory": {
             **_frac(len(detected), len(advs)),
             "detectable": _frac(len(det_advs & detected), len(det_advs)),
@@ -484,6 +502,20 @@ def recall_block(
         "unmatched_findings": len(res.fp),
         "duplicates": len(res.duplicates),
     }
+    if subsets is not None:
+        # データセットのラベルによる勧告の部分集合（AL-097: cve5 の cross_file・X2 など）
+        out["advisory_subsets"] = {
+            name: {
+                "advisories": _frac(len(advs & detected), len(advs)),
+                "locations": _frac(
+                    sum(1 for _f, t in res.tp if t.advisory in advs),
+                    sum(1 for t in truths if t.advisory in advs),
+                ),
+                "detected": sorted(advs & detected),
+            }
+            for name, advs in sorted(subsets.items())
+        }
+    return out
 
 
 def cost_block(p: Packets, cfg: str, results: Mapping[str, ShardResult]) -> dict[str, Any]:
@@ -550,13 +582,93 @@ def cross_file_keys(p: Packets, truths: Sequence[bo.Truth]) -> set[tuple[str, st
     return {_key(t) for t in truths if is_cross_file(maps.get(t.target), t.path, t.line)}
 
 
+def dataset_subsets(targets_json: Mapping[str, Any]) -> dict[str, set[str]] | None:
+    """対象の JSON の ``cross_file`` ラベル（cve5、benchmark-independent5.md 規則 8）から、
+    勧告の部分集合を作る。
+
+    ``dataset_cross_file``: X1 または X2（cve5 では 12）、``dataset_x2_flow``: X2（入口と正解が別の
+    ファイル、7）、``dataset_not_cross_file``: どちらでもない（6）。ラベルの無いセットでは None。
+    """
+
+    entries = targets_json.get("targets", [])
+    if not entries or not all(isinstance(e.get("cross_file"), dict) for e in entries):
+        return None
+    out: dict[str, set[str]] = {
+        "dataset_cross_file": set(),
+        "dataset_x2_flow": set(),
+        "dataset_not_cross_file": set(),
+    }
+    for e in entries:
+        cf = e["cross_file"]
+        adv = str(e["advisory"])
+        if cf["flag"]:
+            out["dataset_cross_file"].add(adv)
+        else:
+            out["dataset_not_cross_file"].add(adv)
+        if cf["x2_flow"]:
+            out["dataset_x2_flow"].add(adv)
+    return out
+
+
+def _detected(block: Mapping[str, Any], subset: str | None) -> set[str]:
+    if subset is None:
+        return set(block["advisory"]["detected"])
+    return set(block["advisory_subsets"][subset]["detected"])
+
+
+def decision(result: Mapping[str, Any]) -> dict[str, Any] | None:
+    """AL-097 の事前登録の判定の規則（§8）を、見出しのしきい値（med）の勧告単位の検出数に当てる。
+
+    ぶれ = |B − B2|（同じ集合の中の検出数の差）。対比（D−B・B−A・D−A）の差が
+    max(ぶれ, NOISE_FLOOR) を超えるときだけ ``beyond_noise``。部分集合ごとに、その部分集合の中の
+    ぶれで判定する。B2 が無ければ None（AL-090 の結果には当てない）。
+    """
+
+    cfgs = result["configs"]
+    if not all(c in cfgs for c in NOISE_PAIR):
+        return None
+    first = next(iter(cfgs.values()))["headline"]
+    scopes: list[str | None] = [None, *sorted(first.get("advisory_subsets", {}))]
+    out: dict[str, Any] = {
+        "rule": "beyond_noise iff |diff| > max(|B - B2|, 1) (detected advisories at med)",
+        "scopes": {},
+    }
+    for scope in scopes:
+        name = scope or "all"
+        det = {c: _detected(v["headline"], scope) for c, v in cfgs.items()}
+        b, b2 = NOISE_PAIR
+        noise = abs(len(det[b]) - len(det[b2]))
+        threshold = max(noise, NOISE_FLOOR)
+        entry: dict[str, Any] = {
+            "detected": {c: len(v) for c, v in det.items()},
+            "noise_B_vs_B2": noise,
+            "discordant_B_vs_B2": len(det[b] ^ det[b2]),
+            "threshold": threshold,
+            "contrasts": {},
+        }
+        for x, y in CONTRASTS:
+            if x not in det or y not in det:
+                continue
+            diff = len(det[x]) - len(det[y])
+            entry["contrasts"][f"{x}-{y}"] = {
+                "diff": diff,
+                "only_" + x: sorted(det[x] - det[y]),
+                "only_" + y: sorted(det[y] - det[x]),
+                "beyond_noise": abs(diff) > threshold,
+            }
+        out["scopes"][name] = entry
+    return out
+
+
 def score(
     p: Packets,
     truths: Sequence[bo.Truth],
     targets: Mapping[str, bo.Target],
     scores: Mapping[str, float | None],
-    configs: Sequence[str] = CONFIGS,
+    configs: Sequence[str] | None = None,
+    subsets: Mapping[str, set[str]] | None = None,
 ) -> dict[str, Any]:
+    configs = configs_of(p.manifest) if configs is None else configs
     cross = cross_file_keys(p, truths)
     out: dict[str, Any] = {
         "headline_min_confidence": HEADLINE_MIN_CONFIDENCE,
@@ -567,6 +679,14 @@ def score(
         "cross_file_advisories": len({k[4] for k in cross}),
         "configs": {},
     }
+    if subsets is not None:
+        out["advisory_subsets"] = {
+            name: {
+                "advisories": len(advs),
+                "truths": sum(1 for t in truths if t.advisory in advs),
+            }
+            for name, advs in sorted(subsets.items())
+        }
     for cfg in configs:
         results = load_shard_results(p, cfg)
         all_ranges = [r for s in sorted(p.ranges[cfg]) for r in p.shown_real(cfg, s)]
@@ -593,7 +713,9 @@ def score(
                 f = bo.Finding(h.target, h.path, h.line, h.cls, f"ai:{cfg}/{h.cls}", "ai")
                 findings.append((f, h.confidence))
         by_threshold = {
-            th: recall_block([f for f, c in findings if c in confs], truths, scores, covered, cross)
+            th: recall_block(
+                [f for f, c in findings if c in confs], truths, scores, covered, cross, subsets
+            )
             for th, confs in THRESHOLDS.items()
         }
         out["configs"][cfg] = {
@@ -611,6 +733,9 @@ def score(
             "precision": precision_by_confidence(findings, truths),
             "cost": cost_block(p, cfg, results),
         }
+    rule = decision(out)
+    if rule is not None:
+        out["decision"] = rule
     return out
 
 
@@ -620,7 +745,7 @@ def range_only(p: Packets, truths: Sequence[bo.Truth]) -> dict[str, Any]:
         "advisories": len(_advisories(truths)),
         "configs": {},
     }
-    for cfg in CONFIGS:
+    for cfg in configs_of(p.manifest):
         ranges = [r for s in sorted(p.ranges[cfg]) for r in p.shown_real(cfg, s)]
         cov = range_coverage(truths, ranges)
         c = p.manifest["configs"][cfg]
@@ -685,11 +810,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "cve2": bo.CVE2_TARGETS,
                     "cve3": bo.CVE3_TARGETS,
                     "cve4": bo.CVE4_TARGETS,
+                    "cve5": bo.CVE5_TARGETS,
                 }[args.set]
             )
             meta = er.advisory_meta(tj)
             scores = {a: m["v3_score"] for a, m in meta.items()}
-            result = score(p, truths, {t.name: t for t in targets}, scores)
+            result = score(
+                p, truths, {t.name: t for t in targets}, scores, subsets=dataset_subsets(tj)
+            )
     except ScoreRefused as e:
         print(f"REFUSED: {e}", file=sys.stderr)
         return 2
@@ -709,6 +837,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(
                 f"{cfg}: advisories {h['advisory']['k']}/{h['advisory']['n']} (min_confidence=med)"
             )
+    if "decision" in result:
+        for scope, ent in result["decision"]["scopes"].items():
+            verdicts = ", ".join(
+                f"{k} {c['diff']:+d} ({'beyond noise' if c['beyond_noise'] else 'within noise'})"
+                for k, c in ent["contrasts"].items()
+            )
+            print(f"{scope}: noise |B-B2| = {ent['noise_B_vs_B2']}; {verdicts}")
     return 0
 
 
