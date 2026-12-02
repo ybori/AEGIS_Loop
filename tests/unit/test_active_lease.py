@@ -93,7 +93,8 @@ def _audit(store: TargetLeaseStore, lab: object, run_key: str):  # type: ignore[
         make_ctx=_ctx,
         clock=lambda: NOW,
         leases=store,
-        plan_candidates=[{"path": "/x", "param": "q", "class": "reflected-xss"}],
+        # ADR-032 / AL-091: AI の計画は id の組だけ（E001 = endpoints[0] = /x）
+        plan_candidates=[{"entry": "E001", "probe": "reflected-xss"}],
     )
 
 

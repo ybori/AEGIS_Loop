@@ -4,7 +4,13 @@ from __future__ import annotations
 
 import pytest
 
-from aegis_adapters.active_plan import MAX_SPECS, enumerate_specs, plan_to_specs
+from aegis_adapters.active_plan import (
+    MAX_SPECS,
+    enumerate_specs,
+    ids_to_specs,
+    plan_to_specs,
+    registered_entry_ids,
+)
 
 pytestmark = pytest.mark.safety
 
@@ -41,3 +47,41 @@ def test_enumerate_is_full_grid() -> None:
 
     specs = enumerate_specs([("/a", "q"), ("/b", "id")])
     assert len(specs) == 2 * len(ACTIVE_CLASSES)  # 2 箇所 × 全クラス
+
+
+# --- ADR-032 / AL-091: AI 由来の候補は id の組だけ -----------------------------------------
+
+_EPS = [("/x", "q"), ("/y", "id")]
+
+
+def test_ai_candidates_are_ids_only() -> None:
+    assert registered_entry_ids(_EPS) == {"E001": ("/x", "q"), "E002": ("/y", "id")}
+    specs = ids_to_specs(
+        [{"entry": "E002", "probe": "sql-injection"}, {"entry": "E002", "probe": "sql-injection"}],
+        _EPS,
+    )
+    assert [(s.path, s.param, s.cls) for s in specs] == [("/y", "id", "sql-injection")]
+
+
+@pytest.mark.parametrize(
+    "cand",
+    [
+        {"path": "/x", "param": "q", "class": "reflected-xss"},  # 案 B の形
+        {"entry": "/x", "probe": "reflected-xss"},
+        {"entry": "http://evil/x", "probe": "reflected-xss"},
+        {"entry": "E003", "probe": "reflected-xss"},  # 未登録
+        {"entry": "E001", "probe": "rce-magic"},
+        {"entry": "E001", "probe": "reflected-xss", "path": "/admin"},
+        {"entry": "E001", "probe": "reflected-xss", "payload": "<svg>"},
+        {"entry": 1, "probe": "reflected-xss"},
+        "E001 reflected-xss",
+    ],
+)
+def test_ai_candidates_with_strings_are_dropped(cand: object) -> None:
+    assert ids_to_specs([cand], _EPS) == []
+
+
+def test_unregistrable_endpoint_gets_no_id() -> None:
+    eps = [("http://evil/x", "q"), ("/ok", "q")]
+    assert registered_entry_ids(eps) == {"E002": ("/ok", "q")}
+    assert ids_to_specs([{"entry": "E001", "probe": "reflected-xss"}], eps) == []
