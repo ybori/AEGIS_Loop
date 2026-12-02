@@ -903,12 +903,19 @@ def _unit_items(
     used_c = used_l = 0
     for x, text in rows:
         cost = len(f"{x}: {text}") + 1
-        if parts[-1] and (used_c + cost > budget_chars or used_l + 1 > budget_lines):
+        # AL-097 の段 2 で直した点: module 単位の範囲の切れ目ごとに描画される「     ...」の行
+        # （9 文字・1 行）も部分の大きさに数える（数えないと、切れ目の多い大きな module 単位で
+        # 1 部分だけで分担の上限を超え得た。cve3・cve4 の AL-090 の出力は変わらないことを確認済み）
+        gap = 9 if parts[-1] and x != parts[-1][-1][0] + 1 else 0
+        if parts[-1] and (
+            used_c + cost + gap > budget_chars or used_l + 1 + (gap > 0) > budget_lines
+        ):
             parts.append([])
             used_c = used_l = 0
+            gap = 0
         parts[-1].append((x, text))
-        used_c += cost
-        used_l += 1
+        used_c += cost + gap
+        used_l += 1 + (gap > 0)
     items: list[Item] = []
     for k, part in enumerate(parts, 1):
         header = [

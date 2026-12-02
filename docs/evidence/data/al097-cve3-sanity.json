@@ -59,7 +59,7 @@
   "cve4": "abc_packets.py --set cve4 (al090) manifest equals docs/evidence/data/al090-manifest.json except builder_sha256"
  },
  "b_shards_if_packed_alone": 407,
- "builder_sha256": "814abbdaf5b61c4248b46b9cf79a026e8a04112ec28e718c451d262565fff538",
+ "builder_sha256": "a0816fb0ecc75fdc96e110e844c2709266c468c838f149cccef5e710bd6c54a0",
  "configs": {
   "A": {
    "chars_presented_one_attempt_each": 6802345,

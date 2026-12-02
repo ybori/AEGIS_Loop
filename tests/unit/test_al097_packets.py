@@ -378,3 +378,31 @@ def test_cve5_is_wired_into_the_benchmark_sets() -> None:
     assert P.PREREGISTERED_EXPERIMENT["cve5"] == "al097"
     S = load_script("abc_score")
     assert "cve5" in S.FROZEN_SETS
+
+
+@pytest.mark.parametrize("experiment", ["al090", "al097"])
+def test_module_units_with_many_gaps_stay_within_the_shard_limits(
+    tmp_path: Path, experiment: str
+) -> None:
+    """切れ目（「     ...」の行）の多い module 単位でも、1 部分が分担の上限を超えない。"""
+
+    snap = copy_fixture(CODEGRAPH, tmp_path / "snap")
+    body = "".join(f"X_{i} = {i}\n\n\ndef f_{i}():\n    return X_{i}\n\n\n" for i in range(150))
+    (snap / "shop" / "many.py").write_text(body, encoding="utf-8")
+    out = tmp_path / "p"
+    m = P.build(
+        [target_input(SHOP, snap)],
+        out,
+        set_name="fixture",
+        targets_file_sha256="0" * 64,
+        max_chars=15_000,
+        max_lines=200,
+        experiment=experiment,
+    )
+    for cfg in ("B", "D") if experiment == "al097" else ("B", "C"):
+        for e in m["configs"][cfg]["shard_files"]:
+            assert e["lines"] <= 200 and e["chars"] <= 15_000
+    rec = m["per_target"]["T01"]["BD" if experiment == "al097" else "BC"]
+    assert rec["lines_covered_exactly_once"] == rec["lines_in_scope"]
+    text = "".join((out / "B" / e["file"]).read_text() for e in m["configs"]["B"]["shard_files"])
+    assert re.search(r"\| module \| F[0-9]{3}\.py:[^|]+\| part 2 of ", text)
