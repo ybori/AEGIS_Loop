@@ -7,17 +7,23 @@
   unknown（``entries_truncated``）にする。
 
 合成のソース（試験の中で書く）と代役のラボだけを使う。Docker・ネットワーク・AI は使わない。
+
+AL-095: v1 は製品のパッケージから除いた。v1 との対比は、評価用の v1 の写し
+（scripts/al091_rules_v1.py）で行う。
 """
 
 from __future__ import annotations
 
 import ast
+import importlib.util
 import itertools
 import json
+import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -41,6 +47,23 @@ pytestmark = pytest.mark.safety
 
 ROOT = Path(__file__).resolve().parents[2]
 NOW = datetime(2026, 12, 2, 12, 0, tzinfo=UTC)
+
+
+def _rules_v1() -> ModuleType:
+    """評価用の v1 の写し（scripts/ にだけある。製品のパッケージからは呼べない）。"""
+
+    name = "al091_rules_v1"
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+V1 = _rules_v1()
 
 # 1 つの関数がすべての経路を振り分ける（AL-091 の T01・T02 と同じ形）
 DISPATCH = """\
@@ -139,7 +162,7 @@ def test_hypothesis_links_only_to_the_entry_whose_branch_holds_it(tmp_path: Path
     for hid in ("H004", "H005", "H006"):
         assert links[hid].status == AC.LINK_INCOMPLETE and links[hid].linked == ()
     # 対比: AL-091 の規則（v1、関数の単位）は、振り分け関数の中の仮説を全入口に結び付けていた
-    v1 = AC.link_hypotheses(hyps, entries, app.graph)
+    v1 = V1.link_hypotheses(hyps, entries, app.graph)
     assert v1["H001"].linked == ("E001", "E002", "E003", "E004")
 
 
@@ -220,7 +243,7 @@ def test_undetermined_range_never_falls_back_to_function_level(
     n_lines = len(source.splitlines())
     hyps = _hyps(range(2, n_lines + 1))
     links = AC.link_hypotheses_by_branch(hyps, entries, app.graph, ranges)
-    v1 = AC.link_hypotheses(hyps, entries, app.graph)
+    v1 = V1.link_hypotheses(hyps, entries, app.graph)
     assert any(v1[h].status == AC.LINKED for h in v1)
     for link in links.values():
         assert link.linked == () and link.planned == ()
@@ -350,7 +373,7 @@ def test_truncated_entries_are_unknown_not_refuted(tmp_path: Path) -> None:
     lab = ScriptedLab()
     plan, ex = _execute(links, entries, lab)
     assert len(lab.sent) == 10 and ProbeSpec("/p11", "q", "reflected-xss") not in lab.sent
-    assert AC.classify(hyps, links, plan, ex)["H001"].outcome == AC.REFUTED
+    assert V1.classify(hyps, links, plan, ex)["H001"].outcome == AC.REFUTED
     out = AC.classify_by_branch(hyps, links, plan, ex)["H001"]
     assert (out.outcome, out.reason) == (AC.UNKNOWN, "entries_truncated")
     assert out.entries_truncated is True
