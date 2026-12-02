@@ -28,6 +28,7 @@ from aegis_adapters.active_tester import (
     ProbeSend,
     ProbeSpec,
 )
+from aegis_adapters.containers import cleanup_failure, container_name, run_container
 
 from .boundary_check import _LAB_HARDENING
 
@@ -118,10 +119,14 @@ def run_active_probes_in_netns(
 
     marker = f"AEGIS_ACTIVE_RESULT_{secrets.token_hex(8)} "
     script = _script(f"http://127.0.0.1:{int(port)}", specs, marker)
+    # AL-066: 時間切れ・例外のときに名前で止めて消すため、推測できない一意の名前を付ける。
+    name = container_name("tester")
     cmd = [
         binary,
         "run",
         "--rm",
+        "--name",
+        name,
         "-i",
         *_LAB_HARDENING,
         "--network",
@@ -132,11 +137,12 @@ def run_active_probes_in_netns(
         "-",
     ]
     try:
-        proc = subprocess.run(  # noqa: S603 - 固定テンプレート。対象/AI 出力を引数に使わない
-            cmd, input=script, capture_output=True, text=True, timeout=timeout, check=False
-        )
+        # 固定テンプレート。対象/AI 出力を引数に使わない。時間切れ・例外ならコンテナを止めて消す。
+        proc = run_container(cmd, name, input=script, timeout=timeout)
     except subprocess.TimeoutExpired as e:
-        raise NetnsTesterError("tester timed out") from e
+        problem = cleanup_failure(e)
+        detail = "" if problem is None else f"; container cleanup failed: {problem}"
+        raise NetnsTesterError(f"tester timed out{detail}") from e
     result = _parse_result(proc.stdout, marker)
     if result is None:
         raise NetnsTesterError(f"no result from tester (rc={proc.returncode})")

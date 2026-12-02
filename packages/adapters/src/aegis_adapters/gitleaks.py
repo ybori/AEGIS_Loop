@@ -31,6 +31,7 @@ from aegis_core.scanning import (
 from aegis_core.states import Confidence, ScannerRunStatus, Severity
 
 from .base import ScanRequest, validate_result
+from .containers import container_name, run_container
 
 # 固定版（config/scanners.lock.json を正とする）。タグ v8.30.1 ではなく lock の image_digest
 # （マルチアーキ index。2026-12-01 に docker.io のタグが同じダイジェストを指すことを確認）で実行する
@@ -117,14 +118,15 @@ class GitleaksDockerRunner:
     def run(
         self, args: list[str], *, input_mount: str | None = None
     ) -> subprocess.CompletedProcess[str]:
-        cmd = [self.binary, "run", "--rm", *_HARDENING]
+        # AL-066: 時間切れ・例外ならコンテナを名前で止めて消す（推測できない一意の名前）。
+        name = container_name("gitleaks")
+        cmd = [self.binary, "run", "--rm", "--name", name, *_HARDENING]
         cmd += ["-e", f"GITLEAKS_CONFIG_TOML={GITLEAKS_FIXED_CONFIG}"]
         if input_mount is not None:
             cmd += ["-v", f"{input_mount}:/input:ro"]
         cmd += [self.image, *args]
-        return subprocess.run(  # noqa: S603 - 固定テンプレート、対象やAI出力を引数に使わない
-            cmd, capture_output=True, text=True, timeout=self.timeout, check=False
-        )
+        # 固定テンプレート、対象やAI出力を引数に使わない
+        return run_container(cmd, name, timeout=self.timeout)
 
 
 def _confidence(entropy: object) -> Confidence:
