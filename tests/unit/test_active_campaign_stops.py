@@ -3,6 +3,11 @@
 以前は停止判定が反復の前にだけあり、1 反復で全 spec（最大 500）を送り切っていた。
 実測（修正前）: max_total_requests=1・500 spec → 500 件送信。反復の途中で境界を FAILED
 にしても残り 50 件を送信。
+
+AL-069: 停止要求・時間・ポリシー失効・リースは送信ごと（ラボが各送信の直前に問う may_send）に
+確かめるようになった。境界の再測定は束ごとのまま。束ごとの停止を前提にしていた 3 件
+（停止要求・ポリシー失効・リース喪失）は、次の送信の前に止まることを確かめる形に強めた。
+詳細は tests/unit/test_active_stop_granularity.py。
 """
 
 from __future__ import annotations
@@ -69,12 +74,18 @@ class CountingLab:
         self.boundary_calls += 1
         return self.boundary()
 
-    def run_probes(self, specs: Sequence[ProbeSpec]) -> ActiveRunResult:
+    def run_probes(
+        self, specs: Sequence[ProbeSpec], *, may_send: Callable[[ProbeSpec], bool]
+    ) -> ActiveRunResult:
         self.batches.append(len(specs))
+        done: list[ProbeSpec] = []
         for s in specs:
+            if not may_send(s):
+                break
             self.on_send(len(self.sent))
             self.sent.append(s)
-        return ActiveRunResult(findings=(), sends=tuple(ProbeSend(s, True) for s in specs))
+            done.append(s)
+        return ActiveRunResult(findings=(), sends=tuple(ProbeSend(s, True) for s in done))
 
 
 def _specs(n: int) -> list[ProbeSpec]:
@@ -152,11 +163,11 @@ def test_boundary_lost_during_a_batch_bounds_sends_after_loss() -> None:
     assert Reason.BOUNDARY_NOT_VERIFIED in res.stop_reasons
 
 
-def test_cancel_mid_iteration_stops_before_next_batch() -> None:
+def test_cancel_mid_iteration_stops_before_next_send() -> None:
     flag = {"cancel": False}
 
     def on_send(n: int) -> None:
-        if n == 12:  # 2 束目の途中で停止要求
+        if n == 12:  # 2 束目の途中（13 本目の送信中）で停止要求
             flag["cancel"] = True
 
     lab = CountingLab(on_send=on_send)
@@ -166,13 +177,14 @@ def test_cancel_mid_iteration_stops_before_next_batch() -> None:
         CampaignLimits(max_iterations=10, max_total_requests=10_000),
         cancel=lambda: flag["cancel"],
     )
-    assert len(lab.sent) == 2 * DEFAULT_SENDS_PER_CHECK
+    # AL-058 では次の束の前に止まり 20 本だった。AL-069 では 14 本目の前に止まる。
+    assert len(lab.sent) == 13
     assert Reason.CANCEL_REQUESTED in res.stop_reasons
 
 
-def test_policy_expiry_mid_iteration_stops_before_next_batch() -> None:
-    # 束の前ごとに時計が 25 分進む。3 回目の判定（50 分）までは有効、ポリシーの期限（60 分）を
-    # 過ぎた 4 回目の判定（75 分）で、反復の途中でも止まる。
+def test_policy_expiry_mid_iteration_stops_before_next_send() -> None:
+    # 時計を読むごとに 25 分進む。読むのは開始（0 分）・束の前（25 分）・各送信の前。
+    # 1 本目の前（50 分）は有効、ポリシーの期限（60 分）を過ぎた 2 本目の前（75 分）で止まる。
     ticks = itertools.count()
     clock = lambda: NOW + timedelta(minutes=25 * next(ticks))  # noqa: E731
     lab = CountingLab()
@@ -183,10 +195,11 @@ def test_policy_expiry_mid_iteration_stops_before_next_batch() -> None:
         clock=clock,
     )
     assert Reason.POLICY_EXPIRED in res.stop_reasons
-    assert len(lab.sent) == 2 * DEFAULT_SENDS_PER_CHECK  # 判定 1 回目は開始時刻の取得の後
+    # AL-058 では束の前にだけ時計を読み 20 本送れた。AL-069 では期限を過ぎた次の送信の前に止まる。
+    assert len(lab.sent) == 1
 
 
-def test_lease_lost_stops_before_next_batch() -> None:
+def test_lease_lost_stops_before_next_send() -> None:
     held = {"v": True}
 
     def on_send(n: int) -> None:
@@ -200,7 +213,8 @@ def test_lease_lost_stops_before_next_batch() -> None:
         CampaignLimits(max_iterations=10, max_total_requests=10_000),
         lease_held=lambda: held["v"],
     )
-    assert len(lab.sent) == DEFAULT_SENDS_PER_CHECK
+    # 4 本目の送信中に失う。AL-058 では束の残りも送り 10 本、AL-069 では 5 本目の前に止まる。
+    assert len(lab.sent) == 4
     assert Reason.CAMPAIGN_LEASE_HELD in res.stop_reasons
 
 
@@ -228,7 +242,9 @@ def test_boundary_measured_before_every_batch() -> None:
 
 def test_lab_reporting_unrequested_sends_is_rejected() -> None:
     class Liar(CountingLab):
-        def run_probes(self, specs: Sequence[ProbeSpec]) -> ActiveRunResult:
+        def run_probes(
+            self, specs: Sequence[ProbeSpec], *, may_send: Callable[[ProbeSpec], bool]
+        ) -> ActiveRunResult:
             extra = ProbeSpec("/other", "q", "reflected-xss")
             return ActiveRunResult(findings=(), sends=(ProbeSend(extra, True),))
 
@@ -238,8 +254,11 @@ def test_lab_reporting_unrequested_sends_is_rejected() -> None:
 
 def test_lab_reporting_more_sends_than_requested_is_rejected() -> None:
     class Over(CountingLab):
-        def run_probes(self, specs: Sequence[ProbeSpec]) -> ActiveRunResult:
-            sends = tuple(ProbeSend(s, True) for s in list(specs) * 2)
+        def run_probes(
+            self, specs: Sequence[ProbeSpec], *, may_send: Callable[[ProbeSpec], bool]
+        ) -> ActiveRunResult:
+            granted = [s for s in specs if may_send(s)]
+            sends = tuple(ProbeSend(s, True) for s in granted * 2)
             return ActiveRunResult(findings=(), sends=sends)
 
     with pytest.raises(LabContractError):

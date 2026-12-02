@@ -16,11 +16,12 @@ from __future__ import annotations
 import ast
 import dataclasses
 import inspect
+import io
 import json
 import re
 import subprocess
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 
@@ -239,11 +240,43 @@ def test_container_lab_runs_pinned_probe_image(capture: _Capture) -> None:
     assert all(boundary_check.PROBE_IMAGE in c for c in runs)
 
 
-def test_active_tester_runs_pinned_image(capture: _Capture) -> None:
+class _FakePopen:
+    """subprocess.Popen の差し替え（AL-069: 検査器は送信ごとの許可を標準入力で受けるため Popen）。
+
+    argv を記録し、何も出力せずに終わる（結果行が無い）。
+    """
+
+    calls: ClassVar[list[list[str]]] = []
+
+    def __init__(self, cmd: list[str], *args: object, **kwargs: object) -> None:
+        _FakePopen.calls.append(list(cmd))
+        self.stdin = io.BytesIO()
+        self.stdout = io.BytesIO(b"")
+        self.returncode = 0
+
+    def poll(self) -> int:
+        return 0
+
+    def wait(self, timeout: float | None = None) -> int:
+        return 0
+
+    def kill(self) -> None:
+        pass
+
+
+def test_active_tester_runs_pinned_image(monkeypatch: pytest.MonkeyPatch) -> None:
+    _FakePopen.calls = []
+    monkeypatch.setattr(active_netns.subprocess, "Popen", _FakePopen)
     spec = ProbeSpec(path="/", param="q", cls="reflected-xss")
     with pytest.raises(active_netns.NetnsTesterError):
         # 偽の実行は結果行を返さないので失敗する（指摘なしとは扱わない）。引数だけ確かめる。
         active_netns.run_active_tester_in_netns("aegis-app-target-x", 8080, [spec])
-    (cmd,) = capture.calls
+    (cmd,) = _FakePopen.calls
     assert active_netns.TESTER_IMAGE in cmd
-    assert cmd[cmd.index(active_netns.TESTER_IMAGE) + 1 :] == ["python", "-B", "-"]
+    # 固定の起動部（標準入力から長さ付きでソースを読む。AL-069）。
+    assert cmd[cmd.index(active_netns.TESTER_IMAGE) + 1 :] == [
+        "python",
+        "-B",
+        "-c",
+        active_netns._BOOT,
+    ]

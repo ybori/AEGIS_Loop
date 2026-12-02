@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import socket
 import sys
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -140,8 +140,10 @@ def test_both_unreachable_is_not_pass() -> None:
 class PartialReachLab(InProcessTestLab):
     """実際の検査器を使い、2 本目の送信を「応答なし」に差し替える代役（テスト専用）。"""
 
-    def run_probes(self, specs: Sequence[ProbeSpec]) -> ActiveRunResult:
-        res = super().run_probes(specs)
+    def run_probes(
+        self, specs: Sequence[ProbeSpec], *, may_send: Callable[[ProbeSpec], bool]
+    ) -> ActiveRunResult:
+        res = super().run_probes(specs, may_send=may_send)
         sends = tuple(
             ProbeSend(s.spec, reached=False) if i == 1 else s for i, s in enumerate(res.sends)
         )
@@ -178,8 +180,10 @@ def test_different_replayed_probes_are_not_pass() -> None:
     # 修正後の側だけ 1 本少なく再生するラボ。各側で実際に再生したプローブからダイジェストを
     # 計算するので、不一致を検出できる（AL-056 以前は同じ値を両側に渡しており常に一致した）。
     class FirstOnlyLab(InProcessTestLab):
-        def run_probes(self, specs: Sequence[ProbeSpec]) -> ActiveRunResult:
-            return super().run_probes(list(specs)[:1])
+        def run_probes(
+            self, specs: Sequence[ProbeSpec], *, may_send: Callable[[ProbeSpec], bool]
+        ) -> ActiveRunResult:
+            return super().run_probes(list(specs)[:1], may_send=may_send)
 
     with VulnLab() as before, VulnLab(patched=True) as after:
         v = reverify_active_fix(
@@ -196,8 +200,10 @@ def test_different_replayed_probes_are_not_pass() -> None:
 def test_side_with_no_probes_sent_is_not_pass() -> None:
     # 修正後に 1 本も送らない（例: 全て未対応のクラスに差し替え）。所見なしでも PASS にしない。
     class SendsNothingLab(InProcessTestLab):
-        def run_probes(self, specs: Sequence[ProbeSpec]) -> ActiveRunResult:
-            return super().run_probes([])
+        def run_probes(
+            self, specs: Sequence[ProbeSpec], *, may_send: Callable[[ProbeSpec], bool]
+        ) -> ActiveRunResult:
+            return super().run_probes([], may_send=may_send)
 
     with VulnLab() as before, VulnLab(patched=True) as after:
         v = reverify_active_fix(
@@ -214,7 +220,9 @@ def test_side_with_no_probes_sent_is_not_pass() -> None:
 def test_lab_without_reach_info_is_rejected() -> None:
     # 所見のリストだけを返す（到達の有無が分からない）ラボは再検証に使えない。
     class LegacyLab(InProcessTestLab):
-        def run_probes(self, specs: Sequence[ProbeSpec]) -> list[ActiveFinding]:  # type: ignore[override]
+        def run_probes(  # type: ignore[override]
+            self, specs: Sequence[ProbeSpec], *, may_send: Callable[[ProbeSpec], bool]
+        ) -> list[ActiveFinding]:
             return run_active_tester(self.base_url, specs)
 
     with VulnLab() as before, VulnLab(patched=True) as after, pytest.raises(TypeError):

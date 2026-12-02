@@ -45,14 +45,16 @@ def test_rejects_nul_in_command() -> None:
 
 def test_script_embeds_specs_as_literal_and_rejects_unknown_class() -> None:
     hostile = ProbeSpec("/x", "q", "reflected-xss")
-    s = _script("http://127.0.0.1:1", [hostile], "MARK ")
+    s = _script("http://127.0.0.1:1", [hostile], "MARK ", "GATE ")
     assert "run_active_tester(" in s and "'MARK '" in s
+    # AL-069: 各送信の直前に問い合わせ行を出し、標準入力の許可を待つ。
+    assert "'GATE '" in s and "may_send=_may_send" in s
     # 文字列は repr で埋め込まれ、コードとして解釈されない（引用符が閉じない）。
     tricky = ProbeSpec("/x'); import os; os.system('id'); ('", "q", "reflected-xss")
-    s2 = _script("http://127.0.0.1:1", [tricky], "M ")
+    s2 = _script("http://127.0.0.1:1", [tricky], "M ", "G ")
     compile(s2, "<tester>", "exec")  # 構文として壊れない（注入されない）
     with pytest.raises(NetnsTesterError):
-        _script("http://127.0.0.1:1", [ProbeSpec("/x", "q", "rce-magic")], "M ")
+        _script("http://127.0.0.1:1", [ProbeSpec("/x", "q", "rce-magic")], "M ", "G ")
 
 
 # --- AL-056: 応答しない対象のラボを渡さない（Docker の代役で確かめる） ---------------------------

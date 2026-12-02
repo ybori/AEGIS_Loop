@@ -7,10 +7,11 @@
 
 from __future__ import annotations
 
+import itertools
 import multiprocessing as mp
 import os
 import threading
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -67,7 +68,9 @@ class GateLab:
     def boundary_status(self) -> BoundaryStatus:
         return BoundaryStatus.VERIFIED
 
-    def run_probes(self, specs: Sequence[ProbeSpec]) -> ActiveRunResult:
+    def run_probes(
+        self, specs: Sequence[ProbeSpec], *, may_send: Callable[[ProbeSpec], bool]
+    ) -> ActiveRunResult:
         with self.lock:
             self.inside += 1
             self.max_inside = max(self.max_inside, self.inside)
@@ -75,7 +78,8 @@ class GateLab:
         self.gate.wait(timeout=10)
         with self.lock:
             self.inside -= 1
-        return ActiveRunResult(findings=(), sends=tuple(ProbeSend(s, True) for s in specs))
+        done = list(itertools.takewhile(may_send, specs))
+        return ActiveRunResult(findings=(), sends=tuple(ProbeSend(s, True) for s in done))
 
 
 def _audit(store: TargetLeaseStore, lab: object, run_key: str):  # type: ignore[no-untyped-def]
@@ -129,13 +133,16 @@ def test_reviewer_barrier_scenario_cannot_meet(tmp_path: Path) -> None:
         def boundary_status(self) -> BoundaryStatus:
             return BoundaryStatus.VERIFIED
 
-        def run_probes(self, specs: Sequence[ProbeSpec]) -> ActiveRunResult:
+        def run_probes(
+            self, specs: Sequence[ProbeSpec], *, may_send: Callable[[ProbeSpec], bool]
+        ) -> ActiveRunResult:
             try:
                 barrier.wait()
                 met.append(True)
             except threading.BrokenBarrierError:
                 met.append(False)
-            return ActiveRunResult(findings=(), sends=tuple(ProbeSend(s, True) for s in specs))
+            done = list(itertools.takewhile(may_send, specs))
+            return ActiveRunResult(findings=(), sends=tuple(ProbeSend(s, True) for s in done))
 
     def worker(key: str) -> None:
         start.wait()
@@ -263,9 +270,12 @@ def test_campaign_stops_when_lease_expires_midway(tmp_path: Path) -> None:
         def boundary_status(self) -> BoundaryStatus:
             return BoundaryStatus.VERIFIED
 
-        def run_probes(self, specs: Sequence[ProbeSpec]) -> ActiveRunResult:
-            sent.extend(specs)
-            return ActiveRunResult(findings=(), sends=tuple(ProbeSend(s, True) for s in specs))
+        def run_probes(
+            self, specs: Sequence[ProbeSpec], *, may_send: Callable[[ProbeSpec], bool]
+        ) -> ActiveRunResult:
+            done = list(itertools.takewhile(may_send, specs))
+            sent.extend(done)
+            return ActiveRunResult(findings=(), sends=tuple(ProbeSend(s, True) for s in done))
 
     try:
         res = run_active_campaign(

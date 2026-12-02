@@ -205,8 +205,11 @@ def test_netns_probes_report_reach_and_reverify_is_not_pass_when_unreached(
             def boundary_status(self) -> BoundaryStatus:
                 return lab.boundary_status()
 
-            def run_probes(self, specs: list[ProbeSpec]) -> ActiveRunResult:
-                return run_active_probes_in_netns(lab.target_name, PORT + 1, specs)
+            def run_probes(self, specs, *, may_send):  # type: ignore[no-untyped-def]
+                out: ActiveRunResult = run_active_probes_in_netns(
+                    lab.target_name, PORT + 1, specs, may_send=may_send
+                )
+                return out
 
         # 修正前は実ラボ、修正後は届かない対象。
         v = reverify_active_fix(
@@ -220,3 +223,94 @@ def test_netns_probes_report_reach_and_reverify_is_not_pass_when_unreached(
     assert [s.reached for s in dead.sends] == [False] and dead.findings == ()
     assert v.result is VerificationResult.UNKNOWN
     assert VerificationReason.CANDIDATE_UNREACHABLE in v.reasons
+
+
+@needs_images
+def test_real_lab_stops_before_next_send_mid_batch(tmp_path: Path) -> None:
+    """AL-069: 実ラボ（netns 内の検査器）でも、束の途中の停止要求で次の送信の前に止まる。
+
+    束（既定 10 件）は 1 つのコンテナで送り、送信ごとにコンテナを起動しない。境界の測定は束の前の
+    1 回だけ。
+    """
+
+    from datetime import UTC, datetime, timedelta
+
+    from aegis_adapters.active_campaign import run_active_campaign
+    from aegis_adapters.active_tester import ActiveRunResult
+    from aegis_core.campaign import CampaignLimits
+    from aegis_core.safety import (
+        BoundaryKind,
+        Operation,
+        PolicySnapshot,
+        PolicyState,
+        Reason,
+        SafetyContext,
+    )
+
+    now = datetime(2026, 12, 2, 12, 0, tzinfo=UTC)
+
+    def make_ctx(boundary: BoundaryStatus, at: datetime) -> SafetyContext:
+        return SafetyContext(
+            target_registered=True,
+            owner_attested=True,
+            policy=PolicySnapshot(
+                state=PolicyState.VALID,
+                allowed_profile="dyn",
+                allowed_operations=frozenset(Operation),
+                expires_at=now + timedelta(days=1),
+            ),
+            requested_profile="dyn",
+            boundaries={BoundaryKind.DYNAMIC_CONTAINER: boundary},
+            human_approved=False,
+            now=at,
+        )
+
+    app_dir = _readable_copy(ROOT / "tests/fixtures/vulnlab", tmp_path / "vulnlab")
+    specs, _gt = _specs()
+    specs = [s for s in specs if s.cls != "ssrf"]
+    assert len(specs) > 4
+    with docker_app_lab(
+        TESTER_IMAGE,
+        PORT,
+        command=["python", "-B", "/app/serve.py", str(PORT)],
+        mounts=[(str(app_dir), "/app")],
+    ) as lab:
+
+        class Recording:
+            """実ラボをそのまま使い、測定の回数と許可した送信を記録するだけの包み。"""
+
+            def __init__(self) -> None:
+                self.measures = 0
+                self.granted: list[ProbeSpec] = []
+                self.batches = 0
+
+            def boundary_status(self) -> BoundaryStatus:
+                self.measures += 1
+                return lab.boundary_status()
+
+            def run_probes(self, specs, *, may_send):  # type: ignore[no-untyped-def]
+                self.batches += 1
+
+                def gate(spec: ProbeSpec) -> bool:
+                    ok = bool(may_send(spec))
+                    if ok:
+                        self.granted.append(spec)
+                    return ok
+
+                out: ActiveRunResult = lab.run_probes(specs, may_send=gate)
+                return out
+
+        rec = Recording()
+        res = run_active_campaign(
+            lab=rec,
+            specs=specs,
+            limits=CampaignLimits(max_iterations=1, max_total_requests=10_000),
+            unattended_enabled=True,
+            make_ctx=make_ctx,
+            clock=lambda: now,
+            cancel=lambda: len(rec.granted) >= 3,
+        )
+    assert rec.granted == specs[:3]
+    assert res.requests_sent == 3 == res.sends_reached and res.sends_unreached == 0
+    assert res.stop_reasons == (Reason.CANCEL_REQUESTED,)
+    assert rec.measures == 1 and rec.batches == 1

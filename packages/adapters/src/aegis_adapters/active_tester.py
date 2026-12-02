@@ -18,7 +18,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -261,13 +261,21 @@ class ActiveRunResult:
 
 
 def run_active_probes(
-    base_url: str, specs: Sequence[ProbeSpec], *, canary: Canary | None = None
+    base_url: str,
+    specs: Sequence[ProbeSpec],
+    *,
+    canary: Canary | None = None,
+    may_send: Callable[[ProbeSpec], bool] | None = None,
 ) -> ActiveRunResult:
     """各 spec に固定ペイロードを送り、確認済み所見と送信ごとの到達の有無を返す（AL-056）。
 
     ssrf の spec は canary が与えられたときだけ送る（おとりへの被弾で判定）。canary が無ければ
     ssrf は確証できないため送らない（sends にも載せない。確認できないものを指摘にしない）。
     接続できない・応答が無い送信は reached=False として記録し、所見なしとは区別する。
+
+    AL-069: may_send があれば、各送信の直前（送る spec が決まった後、要求を出す前）に呼ぶ。
+    偽なら、その spec も残りも送らずに、それまでの結果を返す（送っていない spec は sends にも
+    所見にも載せない）。
     """
 
     out: list[ActiveFinding] = []
@@ -275,10 +283,12 @@ def run_active_probes(
     for spec in specs:
         if spec.cls not in ACTIVE_CLASSES:
             continue
+        if spec.cls == "ssrf" and canary is None:
+            continue
+        if may_send is not None and not may_send(spec):
+            break
         marker = "AEGIS" + uuid.uuid4().hex[:12]
-        if spec.cls == "ssrf":
-            if canary is None:
-                continue
+        if spec.cls == "ssrf" and canary is not None:
             reached, ev = _probe_ssrf(base_url, spec, marker, canary)
         else:
             try:

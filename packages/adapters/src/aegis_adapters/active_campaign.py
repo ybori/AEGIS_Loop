@@ -12,6 +12,12 @@ AL-058（AL-054 M-1・M-2）:
   よって送信数は max_total_requests を超えず、境界を失ってから送るのは高々 1 束（測定の直後に
   失われた場合）に限られる。境界は束ごとにラボで測り直す。
 
+AL-069: コンテナを起動しない軽い停止条件（送信上限・停止要求・時間・ポリシー失効・リース）は、
+ラボが各送信の直前に問う `may_send` で確かめる（束の前の判定に加えて、束の中の 1 本ごと）。
+止まるべきなら次の送信の前に止まり、その束の残りは送らない。境界の再測定（プローブのコンテナを
+起動する）だけは束の前ごとで、送信ごとの判定は束の前に測った境界の値を使う。よって境界喪失の
+検知遅れは高々 1 束（docs/adr/ADR-024 の追記 2026-12-02 AL-069）。
+
 AL-056: 送信ごとの到達の有無を結果に残す。対象に届かなかった送信（接続拒否・時間切れ・切断）は
 spec と回数を記録し、呼び出し側が「届かなかった」と「所見なし」を区別できるようにする。
 """
@@ -23,6 +29,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 from aegis_core.campaign import (
+    CampaignDecision,
     CampaignLimits,
     CampaignProgress,
     campaign_step,
@@ -37,8 +44,9 @@ from .active_tester import ActiveFinding, ProbeSpec
 class CampaignResult:
     findings: list[ActiveFinding] = field(default_factory=list)
     iterations: int = 0
-    # AL-058: ラボに渡した（送ってよいとした）数。実際の送信数（sends_reached + sends_unreached）は
-    # これ以下。送信上限はこの数で数えるため、ラボが何を返しても max_total_requests を超えない。
+    # AL-058/AL-069: 送ってよいと許可した数（may_send が真を返した数）。実際の送信数
+    # （sends_reached + sends_unreached）はこれ以下（checked_run が確かめる）。送信上限はこの数で
+    # 数えるため、ラボが何を返しても max_total_requests を超えない。
     requests_sent: int = 0
     stop_reasons: tuple[Reason, ...] = ()
     # AL-056: 送信ごとの到達。
@@ -52,6 +60,50 @@ class CampaignResult:
         """1 回以上送り、全ての送信が対象に届いたか。偽なら「所見なし」を検査済みと読まない。"""
 
         return self.sends_reached > 0 and self.sends_unreached == 0
+
+
+class _SendGate:
+    """束の中の各送信の直前に呼ぶ軽い判定（AL-069）。コンテナを起動しない。
+
+    停止要求・時計・リース・送信上限を `decide`（`campaign_step`）で判定し直す。境界は束の前に
+    測った値（boundary）を使い、ここでは測らない。一度止めたら以後は許可しない。
+    許可した数を `granted` に数える。
+    """
+
+    def __init__(
+        self,
+        *,
+        batch_start: CampaignProgress,
+        batch_size: int,
+        boundary: BoundaryStatus,
+        decide: Callable[[CampaignProgress, BoundaryStatus, datetime], CampaignDecision],
+        clock: Callable[[], datetime],
+        cancel: Callable[[], bool],
+    ) -> None:
+        self._start = batch_start
+        self._size = batch_size
+        self._boundary = boundary
+        self._decide = decide
+        self._clock = clock
+        self._cancel = cancel
+        self.granted = 0
+        self.stop_reasons: tuple[Reason, ...] = ()
+
+    def __call__(self, _spec: ProbeSpec) -> bool:
+        if self.stop_reasons or self.granted >= self._size:
+            return False
+        at = self._clock()
+        progress = replace(
+            self._start,
+            cancel_requested=self._cancel(),
+            requests_sent=self._start.requests_sent + self.granted,
+        )
+        decision = self._decide(progress, self._boundary, at)
+        if not decision.should_continue:
+            self.stop_reasons = decision.reasons
+            return False
+        self.granted += 1
+        return True
 
 
 def run_active_campaign(
@@ -69,6 +121,8 @@ def run_active_campaign(
 
     1 反復 = specs を先頭から最後まで 1 巡。各束の前に、ラボの境界をいま測り、停止要求・時計・
     リースとあわせて `campaign_step` で判定する。止まるべきなら次の束は送らない。
+    束の中では、各送信の直前に停止要求・時計・リース・送信上限を `campaign_step` で判定し直す
+    （境界は束の前に測った値）。止まるべきならその送信も束の残りも送らない（AL-069）。
     """
 
     lab = require_lab(lab)
@@ -87,20 +141,22 @@ def run_active_campaign(
     unreached_specs: dict[ProbeSpec, None] = {}
     pos = 0  # 現在の反復で次に送る spec の位置
 
+    def decide(p: CampaignProgress, boundary: BoundaryStatus, at: datetime) -> CampaignDecision:
+        return campaign_step(
+            p,
+            make_ctx(boundary, at),
+            limits,
+            unattended_enabled=unattended_enabled,
+            now=at,
+            lease_held=lease_held(),
+        )
+
     while True:
         now = clock()
         progress = replace(progress, cancel_requested=cancel())
         status = lab.boundary_status()  # 送る直前に、送るラボそのものを測る
         checks += 1
-        ctx = make_ctx(status, now)
-        decision = campaign_step(
-            progress,
-            ctx,
-            limits,
-            unattended_enabled=unattended_enabled,
-            now=now,
-            lease_held=lease_held(),
-        )
+        decision = decide(progress, status, now)
         if not decision.should_continue:
             return CampaignResult(
                 findings=findings,
@@ -114,8 +170,16 @@ def run_active_campaign(
             )
         remaining = limits.max_total_requests - progress.requests_sent  # campaign_step で > 0
         chunk = list(specs[pos : pos + min(per_check, remaining)])
+        gate = _SendGate(
+            batch_start=progress,
+            batch_size=len(chunk),
+            boundary=status,
+            decide=decide,
+            clock=clock,
+            cancel=cancel,
+        )
         if chunk:
-            out = checked_run(lab, chunk)
+            out = checked_run(lab, chunk, gate)
             for send in out.sends:
                 if send.reached:
                     reached += 1
@@ -127,6 +191,18 @@ def run_active_campaign(
                 if key not in seen:
                     seen.add(key)
                     findings.append(f)
+        if gate.stop_reasons:
+            # 束の途中で止まった。送った分（許可した分）だけを数え、残りは送っていない。
+            return CampaignResult(
+                findings=findings,
+                iterations=progress.iterations_done,
+                requests_sent=progress.requests_sent + gate.granted,
+                stop_reasons=gate.stop_reasons,
+                sends_reached=reached,
+                sends_unreached=unreached,
+                unreached_specs=tuple(unreached_specs),
+                boundary_checks=checks,
+            )
         pos += len(chunk)
         done_iteration = pos >= len(specs)
         if done_iteration:
@@ -134,5 +210,5 @@ def run_active_campaign(
         progress = replace(
             progress,
             iterations_done=progress.iterations_done + (1 if done_iteration else 0),
-            requests_sent=progress.requests_sent + len(chunk),
+            requests_sent=progress.requests_sent + gate.granted,
         )
