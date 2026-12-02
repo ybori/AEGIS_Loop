@@ -299,6 +299,9 @@ def test_container_argv_is_hardened_and_carries_no_spec_values(
         assert flag in joined
     i = argv.index(tr.TEST_IMAGE)
     assert argv[i + 1 :] == ["python", "-I", "-B", "-c", EXECUTOR]
+    # AL-074 / ADR-027 Q5: --pull never はイメージ参照より前にちょうど 1 つ（_HARDENING の分だけ）
+    assert argv[:i].count("--pull") == 1 and argv[argv.index("--pull") + 1] == "never"
+    assert argv[:i].count("--network") == 1
     # 仕様の値はコマンドラインに入らず、標準入力だけで渡る（期待は渡さない）
     for value in ("safe_name", "../etc/passwd", "report.txt", "pkg.text", "strip_ctl"):
         assert all(value not in a for a in argv[:i]) and value not in EXECUTOR
@@ -362,14 +365,21 @@ def test_invalid_spec_never_starts_a_container(
     assert fake.calls == []
 
 
-# --- 受け入れの条件（既存の設定 accept_container_test_boundary のまま） -----------------------
+# --- 受け入れの条件（ADR-028: 固定テストと同じ 3 条件。旧キーは静的境界の別名だけ） ---------
 
 
 def test_disabled_and_unprepared_runners_are_unknown(project: Path) -> None:
-    disabled = tr.select_test_runner(static_boundary=BoundaryStatus.VERIFIED, accepted=False)
+    # 静的境界だけを受け入れた（テスト実行は受け入れていない）構成: 実行器を動かさない
+    disabled = tr.select_test_runner(
+        static_boundary=BoundaryStatus.VERIFIED, static_accepted=True, test_execution_accepted=False
+    )
     assert isinstance(disabled, tr.DisabledTestRunner)
     assert tr.run_host_repro_tests(disabled, project).error == "runner_disabled"
-    unverified = tr.select_test_runner(static_boundary=BoundaryStatus.UNVERIFIED, accepted=True)
+    unverified = tr.select_test_runner(
+        static_boundary=BoundaryStatus.UNVERIFIED,
+        static_accepted=True,
+        test_execution_accepted=True,
+    )
     assert tr.run_host_repro_tests(unverified, project).outcome is Outcome.UNKNOWN
     dep = tr.DependencyUnittestRunner()
     assert tr.run_host_repro_tests(dep, project).error == "not_prepared"
@@ -394,3 +404,69 @@ def test_changed_dependencies_are_unknown(project: Path, monkeypatch: pytest.Mon
     (deps / "evil.py").write_text("x = 1\n")
     assert prepared.run_host_repro(project).error == "dependencies_changed"
     assert len(fake.calls) == 1
+
+
+@pytest.mark.parametrize("static_accepted", [False, True])
+@pytest.mark.parametrize("test_execution_accepted", [False, True])
+@pytest.mark.parametrize("boundary", list(BoundaryStatus))
+def test_executor_runs_only_with_both_acceptances_and_verified_boundary(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    static_accepted: bool,
+    test_execution_accepted: bool,
+    boundary: BoundaryStatus,
+) -> None:
+    """統合（AL-073 × AL-075）: 実行器も対象コードを実行するため、固定テストと同じく
+    静的境界の受け入れ・実測 VERIFIED・対象のテスト実行の受け入れが揃ったときだけ起動する。
+    それ以外は docker を呼ばずに UNKNOWN（静的境界だけの受け入れでは動かない）。"""
+
+    fake = FakeDocker(_reply_with(GOOD))
+    monkeypatch.setattr(tr, "run_container", fake)
+    runner = tr.select_test_runner(
+        static_boundary=boundary,
+        static_accepted=static_accepted,
+        test_execution_accepted=test_execution_accepted,
+    )
+    res = tr.run_host_repro_tests(runner, project)
+    if static_accepted and test_execution_accepted and boundary is BoundaryStatus.VERIFIED:
+        assert isinstance(runner, tr.ContainerUnittestRunner)
+        assert res == HostReproRun(Outcome.PASSED, 5, 5)
+        assert len(fake.calls) == 1
+    else:
+        assert isinstance(runner, tr.DisabledTestRunner)
+        assert (res.outcome, res.error) == (Outcome.UNKNOWN, "runner_disabled")
+        assert fake.calls == []
+
+
+@pytest.mark.parametrize(
+    "toml",
+    [
+        "accept_container_test_boundary = true\n",
+        "accept_static_container_boundary = true\n",
+        "accept_container_test_boundary = true\naccept_static_container_boundary = true\n",
+    ],
+)
+def test_static_only_config_does_not_run_executor(
+    tmp_path: Path, project: Path, monkeypatch: pytest.MonkeyPatch, toml: str
+) -> None:
+    """旧キー（静的境界の別名）や静的境界だけの設定では、実行器を動かさず UNKNOWN（ADR-028 Q3）。"""
+
+    from aegis_api.settings import load_settings
+
+    fake = FakeDocker(_reply_with(GOOD))
+    monkeypatch.setattr(tr, "run_container", fake)
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "config.toml").write_text(toml, encoding="utf-8")
+    settings = load_settings(data)
+    assert settings.accept_static_container_boundary is True
+    assert settings.accept_target_test_execution is False
+    runner = tr.select_test_runner(
+        static_boundary=BoundaryStatus.VERIFIED,
+        static_accepted=settings.accept_static_container_boundary,
+        test_execution_accepted=settings.accept_target_test_execution,
+    )
+    assert tr.why_tests_not_run(runner) == tr.TESTS_NOT_RUN_NOT_ACCEPTED
+    res = tr.run_host_repro_tests(runner, project)
+    assert (res.outcome, res.error) == (Outcome.UNKNOWN, "runner_disabled")
+    assert fake.calls == []

@@ -79,6 +79,9 @@ export interface SarifImportResult {
 export type VerificationResultCode = "pass" | "fail" | "unknown";
 // host_judged = ホスト側で判定する再現テスト（AL-073）
 export type TestBasisCode = "in_process" | "host_judged" | "none";
+// verify-run の応答 tests_not_run（ADR-028）。静的境界の受け入れなし / 境界の実測が VERIFIED でない /
+// 対象のテスト実行の受け入れなし
+export type TestsNotRunCode = "static_not_accepted" | "boundary_not_verified" | "tests_not_accepted";
 export interface RepairFinding {
   id: string;
   headline: string;
@@ -188,4 +191,6 @@ export interface VerifyOut {
   result: VerificationResultCode;
   reasons: string[];
   test_basis: TestBasisCode;
+  // ADR-028（AL-075）: 対象のテストを実行しなかった理由。実行したなら null（画面ではまだ表示しない）
+  tests_not_run: TestsNotRunCode | null;
 }

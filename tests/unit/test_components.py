@@ -390,7 +390,11 @@ def test_egress_deviations_disabled_by_default(tmp_path: Path) -> None:
         "dependency_installer": lambda: (
             settings.accept_test_dependency_install
             or not isinstance(
-                select_test_runner(static_boundary=BoundaryStatus.VERIFIED, accepted=True),
+                select_test_runner(
+                    static_boundary=BoundaryStatus.VERIFIED,
+                    static_accepted=True,
+                    test_execution_accepted=True,
+                ),
                 ContainerUnittestRunner,
             )
         ),
@@ -488,6 +492,10 @@ def _launch_all(tmp: Path) -> list[list[str]]:
             "aegis-app-target-" + "0" * 16, 8080, [ProbeSpec("/", "q", "reflected-xss")]
         )
     test_runner.ContainerUnittestRunner()._invoke(snap, test_runner._WRAPPER)
+    # AL-073: ホスト判定の再現テストの実行器（仕様が正しいときだけコンテナを起動する）
+    from tests.host_repro_support import FIXED, write_project
+
+    test_runner.ContainerUnittestRunner().run_host_repro(write_project(tmp / "hr", FIXED))
     auth = tmp / "auth.json"
     auth.write_text("{}", encoding="utf-8")
     cfg = ModelConfig(
@@ -607,8 +615,8 @@ def _run_templates() -> list[tuple[str, int, list[str]]]:
 def test_every_docker_run_template_has_pull_never_and_network() -> None:
     templates = _run_templates()
     # semgrep・gitleaks・trivy×2・bandit・opengrep・境界プローブ・ラボのプローブ・固定の対象・
-    # 利用者の対象・検査器・テスト実行・Codex
-    assert len(templates) == 13, [(m, n) for m, n, _ in templates]
+    # 利用者の対象・検査器・テスト実行・ホスト判定の再現テストの実行器（AL-073）・Codex
+    assert len(templates) == 14, [(m, n) for m, n, _ in templates]
     for module, lineno, tokens in templates:
         where = f"{module}:{lineno}"
         pulls = [i for i, t in enumerate(tokens) if t == "--pull"]

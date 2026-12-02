@@ -235,6 +235,9 @@ Q4 の決定に従い、案 G を「関数単位の JSON 仕様」から試作�
   実行の詳細は監査 `repair.host_repro_tests`（元・候補の結果、件数、一致数、判断不能の理由の固定語。引数・戻り値・出力は残さない）。
 - 受け入れの条件は固定テスト・unittest の再現テストと同じ（静的境界 VERIFIED かつ既存の設定 `accept_container_test_boundary`。AL-075 で設定を 2 つに分ける予定）。
   受け入れていなければ実行器も動かさず unknown。
+  **（2026-12-02 統合で更新: AL-075・ADR-028 の採用後は、`accept_static_container_boundary` と `accept_target_test_execution` の両方、かつ
+  静的境界 VERIFIED。旧キーは静的境界の別名だけで、旧キーや静的境界だけの受け入れでは実行器を動かさない。
+  [統合の記録](../evidence/integration-al-072-075.md)）**
 
 ### 既存の再現テスト（`security_tests/test*.py`）との併存・移行
 - 併存できる。両方があれば両方の条件を求める（unittest 形式で候補が失敗すれば fail、元で合格なら unknown）。

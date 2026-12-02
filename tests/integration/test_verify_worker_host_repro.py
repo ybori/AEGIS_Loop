@@ -3,7 +3,8 @@
 
 合成リポジトリと決定的な代役（検査器・テスト実行器）だけを使う（実コンテナは
 tests/security/test_host_repro_docker.py）。外部の指摘の代役は「元の検査に対象が出ない」状況（BlindScanner）。
-受け入れの条件は既存の設定 `accept_container_test_boundary`（AL-075 で 2 つの設定に分ける予定）。
+受け入れの条件は固定テストと同じ（ADR-028）: `accept_static_container_boundary` と
+`accept_target_test_execution` の両方、かつ静的境界 VERIFIED。
 """
 
 from __future__ import annotations
@@ -70,6 +71,7 @@ def test_external_finding_fixed_by_host_judged_repro_is_verified(hctx: Ctx) -> N
     body = _verify(hctx).json()
     assert body["result"] == "pass" and body["status"] == "verified", body
     assert body["test_basis"] == "host_judged"
+    assert body["tests_not_run"] is None  # 両方の受け入れ + VERIFIED で実行した（ADR-028）
     assert sorted(runner.calls) == sorted(
         [("tests", "base"), ("tests", "candidate"), ("host", "base"), ("host", "candidate")]
     )
@@ -128,7 +130,9 @@ def test_runner_without_host_support_is_unknown(hctx: Ctx) -> None:
 
 
 def test_not_accepted_means_not_run_and_unknown(tmp_path: Path) -> None:
-    """境界は実測済みでも、利用者がテスト実行を受け入れていなければ実行器も動かさない。"""
+    """境界は実測済みでも、利用者がテスト実行を受け入れていなければ実行器も動かさない。
+
+    `_setup(accept=False)` は静的境界だけを受け入れた構成（ADR-028 の「真 / 偽」）。"""
     for c in _setup(
         tmp_path, files=HOST_FILES, accept=False, static_boundary=BoundaryStatus.VERIFIED
     ):
@@ -137,9 +141,27 @@ def test_not_accepted_means_not_run_and_unknown(tmp_path: Path) -> None:
         _approve(c, FIX)
         body = _verify(c).json()
         assert body["result"] == "unknown" and body["status"] != "verified"
+        assert body["tests_not_run"] == "tests_not_accepted"
+        assert "repro_unknown" in body["reasons"]
+        assert body["test_basis"] != "host_judged"
         assert runner.calls == []
         ((_, meta),) = _audits(c, "repair.host_repro_tests")
         assert meta["baseline_error"] == meta["candidate_error"] == "runner_disabled"
+
+
+@pytest.mark.parametrize("status", [BoundaryStatus.UNVERIFIED, BoundaryStatus.FAILED])
+def test_both_acceptances_without_verified_boundary_do_not_run_executor(
+    tmp_path: Path, status: BoundaryStatus
+) -> None:
+    """両方を受け入れても静的境界が VERIFIED でなければ再検証自体を拒否し、実行器も動かさない。"""
+    for c in _setup(tmp_path, files=HOST_FILES, static_boundary=status):
+        runner = HostFakeRunner()
+        _use(c, runner)
+        _approve(c, FIX)
+        r = _verify(c)
+        assert r.status_code == 403, r.text
+        assert runner.calls == []
+        assert _audits(c, "repair.host_repro_tests") == []
 
 
 def test_invalid_spec_is_unknown_without_container(tmp_path: Path) -> None:

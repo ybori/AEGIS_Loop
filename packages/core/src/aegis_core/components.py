@@ -192,7 +192,8 @@ COMPONENTS: tuple[Component, ...] = (
         ),
         default_enabled=False,
         enabled_by=(
-            "settings.accept_test_dependency_install（accept_container_test_boundary も必要）"
+            "settings.accept_test_dependency_install（accept_static_container_boundary・"
+            "accept_target_test_execution・静的境界 VERIFIED も必要、ADR-028）"
         ),
     ),
     Component(
@@ -335,7 +336,10 @@ COMPONENTS: tuple[Component, ...] = (
         docker_network="none",
         container_names=("aegis-probe-",),
         default_enabled=False,
-        enabled_by="settings.accept_container_test_boundary（API・CLI の起動時に測る）",
+        enabled_by=(
+            "settings.accept_static_container_boundary（API・CLI の起動時に測る。"
+            "旧キー accept_container_test_boundary はこの別名、ADR-028）"
+        ),
     ),
     Component(
         id="lab_probe",
@@ -440,7 +444,34 @@ COMPONENTS: tuple[Component, ...] = (
         docker_network="none",
         container_names=("aegis-test-",),
         default_enabled=False,
-        enabled_by="settings.accept_container_test_boundary（静的境界 VERIFIED も必要）",
+        enabled_by=(
+            "settings.accept_target_test_execution と accept_static_container_boundary"
+            "（静的境界 VERIFIED も必要、ADR-028）"
+        ),
+    ),
+    Component(
+        id="host_repro_executor",
+        purpose=(
+            "host-judged repro executor: ホスト側で判定する再現テスト"
+            "（security_tests/*.repro.json）の固定の実行器（AL-073 / ADR-026 案 G）。"
+            "対象コードを実行し、観測だけを返す"
+        ),
+        placement=Placement.CONTAINER,
+        network=NetworkReach.NONE,
+        principal=Principal.VERIFIER,
+        uses=frozenset({Capability.READ_TARGET_SNAPSHOT}),
+        call_sites=(
+            _site(
+                "aegis_api.test_runner", "ContainerUnittestRunner.run_host_repro", _RUN_CONTAINER
+            ),
+        ),
+        docker_network="none",
+        container_names=("aegis-host-repro-",),
+        default_enabled=False,
+        enabled_by=(
+            "settings.accept_target_test_execution と accept_static_container_boundary"
+            "（静的境界 VERIFIED も必要、ADR-028。固定テストと同じランナーの選択）"
+        ),
     ),
     Component(
         id="codex_cli_container",

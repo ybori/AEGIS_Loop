@@ -19,6 +19,9 @@ AL-045 / ADR-020 §3: 対象リポジトリの `security_tests/`（人がコミ�
 AL-073 / ADR-026 案 G: `security_tests/*.repro.json`（関数単位の宣言的な仕様）があれば、同じ隔離
 コンテナで固定の実行器（`host_repro.EXECUTOR`）を動かし、観測した戻り値・例外の型だけを受け取って
 ホストが期待と比べる（`run_host_repro`）。コンテナの中の「合格」の申告は使わない。
+実行器も対象コードを実行するため、受け入れ条件は固定テストと同じ（静的境界の受け入れ・実測
+VERIFIED・対象のテスト実行の受け入れの 3 つ。`select_test_runner` が選ばなければ
+`DisabledTestRunner` で UNKNOWN）。
 """
 
 from __future__ import annotations
@@ -407,8 +410,10 @@ class ContainerUnittestRunner:
                 f"PYTHONPATH={DEPS_MOUNT}",
             ]
             target_path = f"{_INPUT_MOUNT}:{DEPS_MOUNT}"
-        # AL-066: 時間切れ・例外のときに名前で止めて消す。--pull never: 固定イメージが手元に無ければ
-        # 取得せずに失敗させる（非 0 終了 → UNKNOWN）。起動オプションは固定テストと同じ _HARDENING
+        # AL-066: 時間切れ・例外のときに名前で止めて消す。起動オプションは固定テストと同じ
+        # _HARDENING（AL-074 の --pull never を含む: 固定イメージが手元に無ければ取得せずに
+        # 失敗させる → 非 0 終了 → UNKNOWN）。--pull は _HARDENING の 1 つだけにする。
+        # 受け入れ条件はランナーの選択（select_test_runner、ADR-028）で固定テストと同じ。
         name = container_name("host-repro")
         cmd = [
             self.binary,
@@ -417,8 +422,6 @@ class ContainerUnittestRunner:
             "--name",
             name,
             "-i",
-            "--pull",
-            "never",
             *_HARDENING,
             *deps,
             "-e",
