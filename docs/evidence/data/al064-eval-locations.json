@@ -1,0 +1,5618 @@
+{
+ "description": "AL-064 per ground-truth location: static detection hit (default config) and slice coverage, collected from recorded/re-run results without changing rules, labels or slicing. See docs/evidence/eval-metrics.md.",
+ "coverage_labels": {
+  "b2000": "関数の切り出し 2,000 行",
+  "fp5000": "2,000 行 + ファイル単位の第 2 パス 5,000 行"
+ },
+ "sets": {
+  "dev": {
+   "static_source": "scripts/benchmark_oss.py --set dev (static-dev.json)",
+   "items": [
+    {
+     "target": "dvpwa",
+     "advisory": null,
+     "class": "sql-injection",
+     "path": "sqli/dao/student.py",
+     "line": 45,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "dvpwa",
+     "advisory": null,
+     "class": "weak-password-hash",
+     "path": "sqli/dao/user.py",
+     "line": 41,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "dvpwa",
+     "advisory": null,
+     "class": "xss",
+     "path": "sqli/app.py",
+     "line": 35,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "dvpwa",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "sqli/app.py",
+     "line": 24,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "dvpwa",
+     "advisory": null,
+     "class": "csrf",
+     "path": "sqli/app.py",
+     "line": 27,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "dvpwa",
+     "advisory": null,
+     "class": "other",
+     "path": "sqli/middlewares.py",
+     "line": 20,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "dvpwa",
+     "advisory": null,
+     "class": "idor/authz",
+     "path": "sqli/views.py",
+     "line": 151,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "vulpy",
+     "advisory": null,
+     "class": "sql-injection",
+     "path": "bad/libuser.py",
+     "line": 12,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "vulpy",
+     "advisory": null,
+     "class": "sql-injection",
+     "path": "bad/libuser.py",
+     "line": 25,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "vulpy",
+     "advisory": null,
+     "class": "sql-injection",
+     "path": "bad/libuser.py",
+     "line": 53,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "vulpy",
+     "advisory": null,
+     "class": "weak-password-hash",
+     "path": "bad/libuser.py",
+     "line": 25,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "vulpy",
+     "advisory": null,
+     "class": "auth-logic",
+     "path": "bad/libuser.py",
+     "line": 60,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "vulpy",
+     "advisory": null,
+     "class": "session-forgery",
+     "path": "bad/libsession.py",
+     "line": 6,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "vulpy",
+     "advisory": null,
+     "class": "insecure-random",
+     "path": "bad/libapi.py",
+     "line": 14,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "vulpy",
+     "advisory": null,
+     "class": "path-traversal",
+     "path": "bad/libapi.py",
+     "line": 16,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "vulpy",
+     "advisory": null,
+     "class": "auth-logic",
+     "path": "bad/libapi.py",
+     "line": 33,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "vulpy",
+     "advisory": null,
+     "class": "idor/authz",
+     "path": "bad/mod_api.py",
+     "line": 62,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "vulpy",
+     "advisory": null,
+     "class": "csrf",
+     "path": "bad/mod_user.py",
+     "line": 80,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "vulpy",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "bad/vulpy.py",
+     "line": 16,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "vulpy",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "bad/vulpy.py",
+     "line": 55,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "vulpy",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "bad/vulpy-ssl.py",
+     "line": 13,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "vulpy",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "bad/vulpy-ssl.py",
+     "line": 29,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "vulpy",
+     "advisory": null,
+     "class": "xss",
+     "path": "bad/templates/posts.view.html",
+     "line": 23,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "vulpy",
+     "advisory": null,
+     "class": "sql-injection",
+     "path": "good/libuser.py",
+     "line": 61,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "vulpy",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "good/libsession.py",
+     "line": 9,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "vulpy",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "good/libapi.py",
+     "line": 10,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "vulpy",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "good/vulpy.py",
+     "line": 17,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "vulpy",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "good/vulpy.py",
+     "line": 53,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "vulpy",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "good/vulpy-ssl.py",
+     "line": 13,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "vulpy",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "good/vulpy-ssl.py",
+     "line": 29,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "vulpy",
+     "advisory": null,
+     "class": "xss",
+     "path": "good/templates/posts.view.html",
+     "line": 23,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "dvga",
+     "advisory": null,
+     "class": "command-injection",
+     "path": "core/helpers.py",
+     "line": 9,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "dvga",
+     "advisory": null,
+     "class": "command-injection",
+     "path": "core/views.py",
+     "line": 211,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "dvga",
+     "advisory": null,
+     "class": "ssrf",
+     "path": "core/views.py",
+     "line": 211,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "dvga",
+     "advisory": null,
+     "class": "command-injection",
+     "path": "core/views.py",
+     "line": 345,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "dvga",
+     "advisory": null,
+     "class": "command-injection",
+     "path": "core/views.py",
+     "line": 352,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "dvga",
+     "advisory": null,
+     "class": "sql-injection",
+     "path": "core/views.py",
+     "line": 320,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "dvga",
+     "advisory": null,
+     "class": "jwt-verification",
+     "path": "core/helpers.py",
+     "line": 21,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "dvga",
+     "advisory": null,
+     "class": "path-traversal",
+     "path": "core/helpers.py",
+     "line": 25,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "dvga",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "app.py",
+     "line": 14,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "dvga",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "app.py",
+     "line": 15,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "dvga",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "setup.py",
+     "line": 49,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "dvga",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "setup.py",
+     "line": 64,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "dvga",
+     "advisory": null,
+     "class": "auth-logic",
+     "path": "core/views.py",
+     "line": 62,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "dvga",
+     "advisory": null,
+     "class": "idor/authz",
+     "path": "core/views.py",
+     "line": 141,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "dvga",
+     "advisory": null,
+     "class": "idor/authz",
+     "path": "core/views.py",
+     "line": 167,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "dvga",
+     "advisory": null,
+     "class": "idor/authz",
+     "path": "core/views.py",
+     "line": 385,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "dvga",
+     "advisory": null,
+     "class": "weak-password-hash",
+     "path": "core/views.py",
+     "line": 234,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "dvga",
+     "advisory": null,
+     "class": "auth-logic",
+     "path": "core/middleware.py",
+     "line": 123,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "dvga",
+     "advisory": null,
+     "class": "other",
+     "path": "core/views.py",
+     "line": 513,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "dvga",
+     "advisory": null,
+     "class": "other",
+     "path": "core/view_override.py",
+     "line": 53,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "dvga",
+     "advisory": null,
+     "class": "xss",
+     "path": "templates/paste.html",
+     "line": 70,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "dvga",
+     "advisory": null,
+     "class": "xss",
+     "path": "templates/paste.html",
+     "line": 138,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "pygoat/settings.py",
+     "line": 23,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "pygoat/settings.py",
+     "line": 28,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/command_injection_lab/app.py",
+     "line": 6,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "command-injection",
+     "path": "dockerized_labs/command_injection_lab/app.py",
+     "line": 29,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "code-eval",
+     "path": "dockerized_labs/command_injection_lab/app.py",
+     "line": 49,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "dockerized_labs/command_injection_lab/app.py",
+     "line": 60,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "deserialization",
+     "path": "dockerized_labs/insec_des_lab/main.py",
+     "line": 40,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/sde/app.py",
+     "line": 6,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/sde/app.py",
+     "line": 9,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/sde/app.py",
+     "line": 11,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/sde/app.py",
+     "line": 12,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/sde/app.py",
+     "line": 13,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/sde/app.py",
+     "line": 14,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/sde/app.py",
+     "line": 15,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "dockerized_labs/sde/app.py",
+     "line": 7,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "dockerized_labs/sde/app.py",
+     "line": 49,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "other",
+     "path": "dockerized_labs/sde/app.py",
+     "line": 42,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/ssrf_lab/app.py",
+     "line": 6,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "path-traversal",
+     "path": "dockerized_labs/ssrf_lab/app.py",
+     "line": 22,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "ssrf",
+     "path": "dockerized_labs/ssrf_lab/app.py",
+     "line": 37,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "auth-logic",
+     "path": "dockerized_labs/ssrf_lab/app.py",
+     "line": 48,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/broken_access_lab/main.py",
+     "line": 18,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/broken_access_lab/main.py",
+     "line": 19,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "auth-logic",
+     "path": "dockerized_labs/broken_access_lab/main.py",
+     "line": 35,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "dockerized_labs/broken_access_lab/main.py",
+     "line": 70,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/sql_injection_lab/app.py",
+     "line": 7,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "sql-injection",
+     "path": "dockerized_labs/sql_injection_lab/app.py",
+     "line": 57,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "dockerized_labs/sql_injection_lab/app.py",
+     "line": 78,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/software_integrity_lab/app.py",
+     "line": 9,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "deserialization",
+     "path": "dockerized_labs/software_integrity_lab/app.py",
+     "line": 44,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "dockerized_labs/software_integrity_lab/app.py",
+     "line": 90,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "xss",
+     "path": "dockerized_labs/xss_lab/templates/lab1.html",
+     "line": 30,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "xss",
+     "path": "dockerized_labs/xss_lab/templates/lab2.html",
+     "line": 24,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "xss",
+     "path": "dockerized_labs/xss_lab/templates/lab3.html",
+     "line": 27,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/xxe_lab/app.py",
+     "line": 8,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "xxe",
+     "path": "dockerized_labs/xxe_lab/app.py",
+     "line": 58,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "dockerized_labs/xxe_lab/app.py",
+     "line": 95,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/insufficient_logging_lab/app.py",
+     "line": 7,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/insufficient_logging_lab/app.py",
+     "line": 15,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "other",
+     "path": "dockerized_labs/insufficient_logging_lab/app.py",
+     "line": 41,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "idor/authz",
+     "path": "dockerized_labs/insufficient_logging_lab/app.py",
+     "line": 61,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "idor/authz",
+     "path": "dockerized_labs/insufficient_logging_lab/app.py",
+     "line": 74,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "dockerized_labs/insufficient_logging_lab/app.py",
+     "line": 96,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/crypto_failure_lab/app.py",
+     "line": 7,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "weak-password-hash",
+     "path": "dockerized_labs/crypto_failure_lab/app.py",
+     "line": 25,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "weak-password-hash",
+     "path": "dockerized_labs/crypto_failure_lab/app.py",
+     "line": 38,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "session-forgery",
+     "path": "dockerized_labs/crypto_failure_lab/app.py",
+     "line": 65,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/crypto_failure_lab/app.py",
+     "line": 88,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "ssti",
+     "path": "dockerized_labs/template_injection_lab/app.py",
+     "line": 27,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "dockerized_labs/template_injection_lab/app.py",
+     "line": 123,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "yaml-load",
+     "path": "dockerized_labs/a9_uckv_lab/app.py",
+     "line": 62,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "code-eval",
+     "path": "dockerized_labs/a9_uckv_lab/app.py",
+     "line": 94,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "dockerized_labs/a9_uckv_lab/app.py",
+     "line": 124,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/broken_auth_lab/app.py",
+     "line": 16,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/broken_auth_lab/app.py",
+     "line": 21,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/broken_auth_lab/app.py",
+     "line": 26,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "session-forgery",
+     "path": "dockerized_labs/broken_auth_lab/app.py",
+     "line": 58,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "weak-password-hash",
+     "path": "dockerized_labs/broken_auth_lab/app.py",
+     "line": 84,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "insecure-random",
+     "path": "dockerized_labs/broken_auth_lab/app.py",
+     "line": 103,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "auth-logic",
+     "path": "dockerized_labs/broken_auth_lab/app.py",
+     "line": 108,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "dockerized_labs/broken_auth_lab/app.py",
+     "line": 147,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "dockerized_labs/sec_misconfig/app.py",
+     "line": 8,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "dockerized_labs/sec_misconfig/app.py",
+     "line": 135,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/sec_misconfig/app.py",
+     "line": 12,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/sec_misconfig/app.py",
+     "line": 13,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/sec_misconfig/app.py",
+     "line": 14,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/sec_misconfig/app.py",
+     "line": 40,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/sec_misconfig/app.py",
+     "line": 55,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/sec_misconfig/app.py",
+     "line": 56,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/sec_misconfig/app.py",
+     "line": 57,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/sec_misconfig/app.py",
+     "line": 58,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/sec_misconfig/app.py",
+     "line": 59,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/sec_misconfig/app.py",
+     "line": 60,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/sec_misconfig/app.py",
+     "line": 63,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/sec_misconfig/app.py",
+     "line": 75,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/sec_misconfig/app.py",
+     "line": 76,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/sec_misconfig/app.py",
+     "line": 77,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/sec_misconfig/app.py",
+     "line": 98,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/sec_misconfig/app.py",
+     "line": 115,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "auth-logic",
+     "path": "dockerized_labs/sec_misconfig/app.py",
+     "line": 30,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/insecure_design_lab/app.py",
+     "line": 8,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "insecure-random",
+     "path": "dockerized_labs/insecure_design_lab/app.py",
+     "line": 34,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "weak-password-hash",
+     "path": "dockerized_labs/insecure_design_lab/app.py",
+     "line": 76,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "auth-logic",
+     "path": "dockerized_labs/insecure_design_lab/app.py",
+     "line": 107,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "dockerized_labs/insecure_design_lab/app.py",
+     "line": 153,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/auth_failure_lab/app.py",
+     "line": 12,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/auth_failure_lab/app.py",
+     "line": 44,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "insecure-random",
+     "path": "dockerized_labs/auth_failure_lab/app.py",
+     "line": 99,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "auth-logic",
+     "path": "dockerized_labs/auth_failure_lab/app.py",
+     "line": 123,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "auth-logic",
+     "path": "dockerized_labs/auth_failure_lab/app.py",
+     "line": 141,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "session-forgery",
+     "path": "dockerized_labs/auth_failure_lab/app.py",
+     "line": 188,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "weak-password-hash",
+     "path": "dockerized_labs/auth_failure_lab/app.py",
+     "line": 213,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "dockerized_labs/auth_failure_lab/app.py",
+     "line": 238,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/dependency_attack_lab/app.py",
+     "line": 7,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/dependency_attack_lab/app.py",
+     "line": 11,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/dependency_attack_lab/app.py",
+     "line": 12,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/dependency_attack_lab/app.py",
+     "line": 13,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "dockerized_labs/dependency_attack_lab/app.py",
+     "line": 198,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/package_injection_lab/app.py",
+     "line": 7,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/package_injection_lab/app.py",
+     "line": 11,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/package_injection_lab/app.py",
+     "line": 12,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/package_injection_lab/app.py",
+     "line": 13,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/package_injection_lab/app.py",
+     "line": 14,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "dockerized_labs/package_injection_lab/app.py",
+     "line": 260,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/open_source_library_attack_lab/app.py",
+     "line": 5,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "dockerized_labs/open_source_library_attack_lab/app.py",
+     "line": 259,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dockerized_labs/sensitive_data_exposure/sensitive_data_lab/settings.py",
+     "line": 8,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "dockerized_labs/sensitive_data_exposure/sensitive_data_lab/settings.py",
+     "line": 11,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "insecure-random",
+     "path": "dockerized_labs/sensitive_data_exposure/dataexposure/views.py",
+     "line": 50,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "idor/authz",
+     "path": "dockerized_labs/sensitive_data_exposure/dataexposure/views.py",
+     "line": 128,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "challenge/labs/bopla_lab/app.py",
+     "line": 48,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "challenge/labs/bopla_lab/app.py",
+     "line": 49,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "challenge/labs/bopla_lab/app.py",
+     "line": 50,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "auth-logic",
+     "path": "challenge/labs/bopla_lab/app.py",
+     "line": 74,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "idor/authz",
+     "path": "challenge/labs/bopla_lab/app.py",
+     "line": 110,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "challenge/labs/bopla_lab/app.py",
+     "line": 152,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "challenge/labs/business_logic_lab/app.py",
+     "line": 5,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "auth-logic",
+     "path": "challenge/labs/business_logic_lab/app.py",
+     "line": 131,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "challenge/labs/business_logic_lab/app.py",
+     "line": 200,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "challenge/labs/security_headers_lab/app.py",
+     "line": 15,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "challenge/labs/security_headers_lab/app.py",
+     "line": 20,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "challenge/labs/security_headers_lab/app.py",
+     "line": 27,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "other",
+     "path": "challenge/labs/security_headers_lab/app.py",
+     "line": 53,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "pygoat",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "challenge/labs/security_headers_lab/app.py",
+     "line": 233,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    }
+   ]
+  },
+  "heldout": {
+   "static_source": "scripts/benchmark_oss.py --set heldout (static-heldout.json)",
+   "items": [
+    {
+     "target": "dsvw",
+     "advisory": null,
+     "class": "xss",
+     "path": "dsvw.py",
+     "line": 8,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "dsvw",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "dsvw.py",
+     "line": 9,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "dsvw",
+     "advisory": null,
+     "class": "weak-password-hash",
+     "path": "dsvw.py",
+     "line": 13,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "dsvw",
+     "advisory": null,
+     "class": "sql-injection",
+     "path": "dsvw.py",
+     "line": 22,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "dsvw",
+     "advisory": null,
+     "class": "xss",
+     "path": "dsvw.py",
+     "line": 25,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "dsvw",
+     "advisory": null,
+     "class": "deserialization",
+     "path": "dsvw.py",
+     "line": 27,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "dsvw",
+     "advisory": null,
+     "class": "path-traversal",
+     "path": "dsvw.py",
+     "line": 29,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "dsvw",
+     "advisory": null,
+     "class": "ssrf",
+     "path": "dsvw.py",
+     "line": 29,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "dsvw",
+     "advisory": null,
+     "class": "command-injection",
+     "path": "dsvw.py",
+     "line": 31,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "dsvw",
+     "advisory": null,
+     "class": "xxe",
+     "path": "dsvw.py",
+     "line": 33,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "dsvw",
+     "advisory": null,
+     "class": "other",
+     "path": "dsvw.py",
+     "line": 35,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "dsvw",
+     "advisory": null,
+     "class": "other",
+     "path": "dsvw.py",
+     "line": 38,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "dsvw",
+     "advisory": null,
+     "class": "sql-injection",
+     "path": "dsvw.py",
+     "line": 42,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "dsvw",
+     "advisory": null,
+     "class": "csrf",
+     "path": "dsvw.py",
+     "line": 42,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "dsvw",
+     "advisory": null,
+     "class": "xss",
+     "path": "dsvw.py",
+     "line": 46,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "dsvw",
+     "advisory": null,
+     "class": "code-eval",
+     "path": "dsvw.py",
+     "line": 49,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "dsvw",
+     "advisory": null,
+     "class": "ssti",
+     "path": "dsvw.py",
+     "line": 55,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "dsvw",
+     "advisory": null,
+     "class": "xss",
+     "path": "dsvw.py",
+     "line": 59,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "dsvw",
+     "advisory": null,
+     "class": "sql-injection",
+     "path": "dsvw.py",
+     "line": 61,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "dsvw",
+     "advisory": null,
+     "class": "insecure-random",
+     "path": "dsvw.py",
+     "line": 62,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "dsvw",
+     "advisory": null,
+     "class": "other",
+     "path": "dsvw.py",
+     "line": 67,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "dsvw",
+     "advisory": null,
+     "class": "other",
+     "path": "dsvw.py",
+     "line": 70,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "dsvw",
+     "advisory": null,
+     "class": "other",
+     "path": "dsvw.py",
+     "line": 74,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "tiredful",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "Tiredful-API/Tiredful_API/settings.py",
+     "line": 33,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "tiredful",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "Tiredful-API/Tiredful_API/settings.py",
+     "line": 36,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "tiredful",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "Tiredful-API/client_cred.txt",
+     "line": 2,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "tiredful",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "Tiredful-API/intro/forms.py",
+     "line": 21,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "tiredful",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "Tiredful-API/intro/forms.py",
+     "line": 28,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "tiredful",
+     "advisory": null,
+     "class": "sql-injection",
+     "path": "Tiredful-API/health/views.py",
+     "line": 46,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "tiredful",
+     "advisory": null,
+     "class": "sql-injection",
+     "path": "Tiredful-API/health/views.py",
+     "line": 57,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "tiredful",
+     "advisory": null,
+     "class": "idor/authz",
+     "path": "Tiredful-API/exams/views.py",
+     "line": 49,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "tiredful",
+     "advisory": null,
+     "class": "auth-logic",
+     "path": "Tiredful-API/blog/views.py",
+     "line": 57,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "tiredful",
+     "advisory": null,
+     "class": "other",
+     "path": "Tiredful-API/library/views.py",
+     "line": 35,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "tiredful",
+     "advisory": null,
+     "class": "xss",
+     "path": "Tiredful-API/advertisements/views.py",
+     "line": 49,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "badguys",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "badguys/settings.py",
+     "line": 10,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "badguys",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "badguys/settings.py",
+     "line": 90,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "badguys",
+     "advisory": null,
+     "class": "csrf",
+     "path": "badguys/settings.py",
+     "line": 99,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "badguys",
+     "advisory": null,
+     "class": "other",
+     "path": "badguys/settings.py",
+     "line": 181,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "badguys",
+     "advisory": null,
+     "class": "path-traversal",
+     "path": "badguys/vulnerable/views.py",
+     "line": 42,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "badguys",
+     "advisory": null,
+     "class": "code-eval",
+     "path": "badguys/vulnerable/views.py",
+     "line": 72,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "badguys",
+     "advisory": null,
+     "class": "code-eval",
+     "path": "badguys/vulnerable/views.py",
+     "line": 76,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "badguys",
+     "advisory": null,
+     "class": "idor/authz",
+     "path": "badguys/vulnerable/views.py",
+     "line": 130,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "badguys",
+     "advisory": null,
+     "class": "idor/authz",
+     "path": "badguys/vulnerable/views.py",
+     "line": 157,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "badguys",
+     "advisory": null,
+     "class": "other",
+     "path": "badguys/vulnerable/views.py",
+     "line": 178,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "badguys",
+     "advisory": null,
+     "class": "other",
+     "path": "badguys/vulnerable/views.py",
+     "line": 183,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "badguys",
+     "advisory": null,
+     "class": "xss",
+     "path": "badguys/templates/vulnerable/xss/form.html",
+     "line": 28,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "badguys",
+     "advisory": null,
+     "class": "xss",
+     "path": "badguys/templates/vulnerable/xss/query.html",
+     "line": 37,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "badguys",
+     "advisory": null,
+     "class": "xss",
+     "path": "badguys/templates/vulnerable/xss/path.html",
+     "line": 49,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "badguys",
+     "advisory": null,
+     "class": "xss",
+     "path": "badguys/templates/vulnerable/csrf/image.html",
+     "line": 48,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "python/Auth-bypass/AUTH-Bypass.py",
+     "line": 7,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "python/Auth-bypass/AUTH-Bypass.py",
+     "line": 13,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "weak-password-hash",
+     "path": "python/Auth-bypass/AUTH-Bypass.py",
+     "line": 29,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "python/Auth-bypass/evil_server.py",
+     "line": 10,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "other",
+     "path": "python/Auth-bypass/evil_server.py",
+     "line": 11,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "python/Auth-bypass/evil_server.py",
+     "line": 14,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "python/Auth-bypass/config/initializer.py",
+     "line": 15,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "python/CMD3/File-upload-cmd.py",
+     "line": 6,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "command-injection",
+     "path": "python/CMD3/File-upload-cmd.py",
+     "line": 11,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "path-traversal",
+     "path": "python/CMD3/File-upload-cmd.py",
+     "line": 26,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "python/CSTI/CSTI.py",
+     "line": 4,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "xss",
+     "path": "python/CSTI/templates/index.html",
+     "line": 141,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "python/Formula-injection/formula.py",
+     "line": 7,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "other",
+     "path": "python/Formula-injection/formula.py",
+     "line": 49,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "sql-injection",
+     "path": "python/Formula-injection/models/sqlimodel.py",
+     "line": 7,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "xss",
+     "path": "python/Formula-injection/templates/index.html",
+     "line": 174,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "xss",
+     "path": "python/Formula-injection/templates/index.html",
+     "line": 175,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "python/LFI/LFI.py",
+     "line": 5,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "path-traversal",
+     "path": "python/LFI/LFI.py",
+     "line": 18,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "python/RaceCondition/race.py",
+     "line": 7,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "command-injection",
+     "path": "python/RaceCondition/race.py",
+     "line": 35,
+     "detectable": false,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "python/RaceCondition/race.py",
+     "line": 61,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "session-forgery",
+     "path": "python/Session-Management-1/Session-Management-1.py",
+     "line": 120,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "weak-password-hash",
+     "path": "python/Session-Management-1/models/SQL.py",
+     "line": 25,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "python/Url-redirection-harder2/redirect.py",
+     "line": 4,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "other",
+     "path": "python/Url-redirection-harder2/redirect.py",
+     "line": 25,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "python/XSS-url/XSS-url.py",
+     "line": 5,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "xss",
+     "path": "python/XSS-url/templates/index.html",
+     "line": 142,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "python/graphql-dos-resource-exhaustion/app.py",
+     "line": 14,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "other",
+     "path": "python/graphql-dos-resource-exhaustion/app.py",
+     "line": 78,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "python/session-hijacking-xss/Session-hijacking.py",
+     "line": 7,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "python/session-hijacking-xss/Session-hijacking.py",
+     "line": 13,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "other",
+     "path": "python/session-hijacking-xss/Session-hijacking.py",
+     "line": 14,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "weak-password-hash",
+     "path": "python/session-hijacking-xss/Session-hijacking.py",
+     "line": 27,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "hardcoded-secret",
+     "path": "python/session-hijacking-xss/config/initializer.py",
+     "line": 15,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "debug-enabled",
+     "path": "python/session-hijacking-xss/evil_server.py",
+     "line": 6,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    },
+    {
+     "target": "skf",
+     "advisory": null,
+     "class": "xss",
+     "path": "python/session-hijacking-xss/templates/loggedin.html",
+     "line": 141,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {}
+    }
+   ]
+  },
+  "cve": {
+   "static_source": "scripts/benchmark_oss.py --set cve (static-cve.json)",
+   "items": [
+    {
+     "target": "langroid",
+     "advisory": "GHSA-22c2-9gwg-mj59",
+     "class": "code-eval",
+     "path": "langroid/vector_store/base.py",
+     "line": 166,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "litellm",
+     "advisory": "GHSA-gppg-gqw8-wh9g",
+     "class": "code-eval",
+     "path": "litellm/utils.py",
+     "line": 7187,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "astropy",
+     "advisory": "GHSA-h2x6-5jx5-46hf",
+     "class": "command-injection",
+     "path": "astropy/coordinates/transformations.py",
+     "line": 578,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "airflow",
+     "advisory": "GHSA-6pw3-8h9w-32gc",
+     "class": "command-injection",
+     "path": "airflow/example_dags/example_bash_operator.py",
+     "line": 61,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "upsonic",
+     "advisory": "GHSA-rpfv-46xj-5984",
+     "class": "deserialization",
+     "path": "src/upsonic/tools_server/server/tools.py",
+     "line": 378,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "rasa",
+     "advisory": "GHSA-cpv4-ggrr-7j9v",
+     "class": "deserialization",
+     "path": "rasa/utils/io.py",
+     "line": 104,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "rasa",
+     "advisory": "GHSA-cpv4-ggrr-7j9v",
+     "class": "deserialization",
+     "path": "rasa/utils/io.py",
+     "line": 196,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "rasa",
+     "advisory": "GHSA-cpv4-ggrr-7j9v",
+     "class": "deserialization",
+     "path": "rasa/nlu/classifiers/logistic_regression_classifier.py",
+     "line": 178,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "rasa",
+     "advisory": "GHSA-cpv4-ggrr-7j9v",
+     "class": "deserialization",
+     "path": "rasa/nlu/extractors/crf_entity_extractor.py",
+     "line": 410,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "astrbot",
+     "advisory": "GHSA-4m32-cjv7-f425",
+     "class": "hardcoded-secret",
+     "path": "astrbot/core/__init__.py",
+     "line": 16,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "dtale",
+     "advisory": "GHSA-v9q6-fm48-rx74",
+     "class": "hardcoded-secret",
+     "path": "dtale/app.py",
+     "line": 323,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "fides",
+     "advisory": "GHSA-82vr-5769-6358",
+     "class": "insecure-random",
+     "path": "src/fides/api/service/privacy_request/request_runner_service.py",
+     "line": 630,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "passeo",
+     "advisory": "GHSA-mhhf-vgwh-fw9h",
+     "class": "insecure-random",
+     "path": "src/passeo/__init__.py",
+     "line": 24,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "jupyter-server",
+     "advisory": "GHSA-9f66-54xg-pc2c",
+     "class": "open-redirect",
+     "path": "jupyter_server/auth/login.py",
+     "line": 55,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spirit",
+     "advisory": "GHSA-5p9j-w2wx-qx4c",
+     "class": "open-redirect",
+     "path": "spirit/admin/views.py",
+     "line": 28,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spirit",
+     "advisory": "GHSA-5p9j-w2wx-qx4c",
+     "class": "open-redirect",
+     "path": "spirit/comment/flag/views.py",
+     "line": 21,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spirit",
+     "advisory": "GHSA-5p9j-w2wx-qx4c",
+     "class": "open-redirect",
+     "path": "spirit/comment/like/views.py",
+     "line": 31,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spirit",
+     "advisory": "GHSA-5p9j-w2wx-qx4c",
+     "class": "open-redirect",
+     "path": "spirit/comment/like/views.py",
+     "line": 55,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spirit",
+     "advisory": "GHSA-5p9j-w2wx-qx4c",
+     "class": "open-redirect",
+     "path": "spirit/comment/poll/views.py",
+     "line": 38,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spirit",
+     "advisory": "GHSA-5p9j-w2wx-qx4c",
+     "class": "open-redirect",
+     "path": "spirit/comment/poll/views.py",
+     "line": 58,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spirit",
+     "advisory": "GHSA-5p9j-w2wx-qx4c",
+     "class": "open-redirect",
+     "path": "spirit/comment/poll/views.py",
+     "line": 61,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spirit",
+     "advisory": "GHSA-5p9j-w2wx-qx4c",
+     "class": "open-redirect",
+     "path": "spirit/comment/views.py",
+     "line": 44,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spirit",
+     "advisory": "GHSA-5p9j-w2wx-qx4c",
+     "class": "open-redirect",
+     "path": "spirit/comment/views.py",
+     "line": 52,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spirit",
+     "advisory": "GHSA-5p9j-w2wx-qx4c",
+     "class": "open-redirect",
+     "path": "spirit/comment/views.py",
+     "line": 70,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spirit",
+     "advisory": "GHSA-5p9j-w2wx-qx4c",
+     "class": "open-redirect",
+     "path": "spirit/comment/views.py",
+     "line": 84,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spirit",
+     "advisory": "GHSA-5p9j-w2wx-qx4c",
+     "class": "open-redirect",
+     "path": "spirit/comment/views.py",
+     "line": 107,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spirit",
+     "advisory": "GHSA-5p9j-w2wx-qx4c",
+     "class": "open-redirect",
+     "path": "spirit/core/utils/decorators.py",
+     "line": 51,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spirit",
+     "advisory": "GHSA-5p9j-w2wx-qx4c",
+     "class": "open-redirect",
+     "path": "spirit/topic/favorite/views.py",
+     "line": 26,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spirit",
+     "advisory": "GHSA-5p9j-w2wx-qx4c",
+     "class": "open-redirect",
+     "path": "spirit/topic/favorite/views.py",
+     "line": 34,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spirit",
+     "advisory": "GHSA-5p9j-w2wx-qx4c",
+     "class": "open-redirect",
+     "path": "spirit/topic/moderate/views.py",
+     "line": 36,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spirit",
+     "advisory": "GHSA-5p9j-w2wx-qx4c",
+     "class": "open-redirect",
+     "path": "spirit/topic/notification/views.py",
+     "line": 42,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spirit",
+     "advisory": "GHSA-5p9j-w2wx-qx4c",
+     "class": "open-redirect",
+     "path": "spirit/topic/notification/views.py",
+     "line": 56,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spirit",
+     "advisory": "GHSA-5p9j-w2wx-qx4c",
+     "class": "open-redirect",
+     "path": "spirit/topic/notification/views.py",
+     "line": 127,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spirit",
+     "advisory": "GHSA-5p9j-w2wx-qx4c",
+     "class": "open-redirect",
+     "path": "spirit/topic/private/views.py",
+     "line": 53,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spirit",
+     "advisory": "GHSA-5p9j-w2wx-qx4c",
+     "class": "open-redirect",
+     "path": "spirit/topic/private/views.py",
+     "line": 126,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spirit",
+     "advisory": "GHSA-5p9j-w2wx-qx4c",
+     "class": "open-redirect",
+     "path": "spirit/topic/private/views.py",
+     "line": 139,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spirit",
+     "advisory": "GHSA-5p9j-w2wx-qx4c",
+     "class": "open-redirect",
+     "path": "spirit/topic/private/views.py",
+     "line": 163,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spirit",
+     "advisory": "GHSA-5p9j-w2wx-qx4c",
+     "class": "open-redirect",
+     "path": "spirit/topic/views.py",
+     "line": 41,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spirit",
+     "advisory": "GHSA-5p9j-w2wx-qx4c",
+     "class": "open-redirect",
+     "path": "spirit/topic/views.py",
+     "line": 69,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spirit",
+     "advisory": "GHSA-5p9j-w2wx-qx4c",
+     "class": "open-redirect",
+     "path": "spirit/user/admin/views.py",
+     "line": 27,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spirit",
+     "advisory": "GHSA-5p9j-w2wx-qx4c",
+     "class": "open-redirect",
+     "path": "spirit/user/auth/views.py",
+     "line": 65,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spirit",
+     "advisory": "GHSA-5p9j-w2wx-qx4c",
+     "class": "open-redirect",
+     "path": "spirit/user/auth/views.py",
+     "line": 76,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spirit",
+     "advisory": "GHSA-5p9j-w2wx-qx4c",
+     "class": "open-redirect",
+     "path": "spirit/user/auth/views.py",
+     "line": 96,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spirit",
+     "advisory": "GHSA-5p9j-w2wx-qx4c",
+     "class": "open-redirect",
+     "path": "spirit/user/auth/views.py",
+     "line": 138,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "pyload",
+     "advisory": "GHSA-48rp-jc79-2264",
+     "class": "path-traversal",
+     "path": "src/pyload/webui/app/blueprints/cnl_blueprint.py",
+     "line": 93,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "py7zr",
+     "advisory": "GHSA-m8xw-9x5x-6vh3",
+     "class": "path-traversal",
+     "path": "py7zr/py7zr.py",
+     "line": 580,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "py7zr",
+     "advisory": "GHSA-m8xw-9x5x-6vh3",
+     "class": "path-traversal",
+     "path": "py7zr/py7zr.py",
+     "line": 582,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "llamaindex-duckdb",
+     "advisory": "GHSA-339r-cjv9-x78g",
+     "class": "sql-injection",
+     "path": "llama-index-integrations/retrievers/llama-index-retrievers-duckdb-retriever/llama_index/retrievers/duckdb_retriever/base.py",
+     "line": 113,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "mysql-connector",
+     "advisory": "GHSA-hgjp-83m4-h4fj",
+     "class": "sql-injection",
+     "path": "mysql-connector-python/lib/mysql/connector/cursor_cext.py",
+     "line": 347,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "mysql-connector",
+     "advisory": "GHSA-hgjp-83m4-h4fj",
+     "class": "sql-injection",
+     "path": "mysql-connector-python/lib/mysql/connector/cursor_cext.py",
+     "line": 415,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "calibre-web",
+     "advisory": "GHSA-h65g-jfqg-2w6m",
+     "class": "ssrf",
+     "path": "cps/helper.py",
+     "line": 740,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "langchain-core",
+     "advisory": "GHSA-h9j7-5xvc-qhg5",
+     "class": "ssrf",
+     "path": "libs/core/langchain_core/utils/html.py",
+     "line": 86,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "octoprint",
+     "advisory": "GHSA-fwfg-vprh-97ph",
+     "class": "ssti",
+     "path": "src/octoprint/settings/__init__.py",
+     "line": 667,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "mlflow",
+     "advisory": "GHSA-cxfr-5q3r-2rc2",
+     "class": "ssti",
+     "path": "mlflow/recipes/cards/__init__.py",
+     "line": 125,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "enrocrypt",
+     "advisory": "GHSA-35m5-8cvj-8783",
+     "class": "weak-password-hash",
+     "path": "enrocrypt/hashing.py",
+     "line": 70,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "djangocms-attributes",
+     "advisory": "GHSA-vxcv-4xvf-pc22",
+     "class": "xss",
+     "path": "djangocms_attributes_field/fields.py",
+     "line": 150,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "shuup",
+     "advisory": "GHSA-5pcx-vqjp-p34w",
+     "class": "xss",
+     "path": "shuup/admin/utils/urls.py",
+     "line": 67,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "shuup",
+     "advisory": "GHSA-5pcx-vqjp-p34w",
+     "class": "xss",
+     "path": "shuup/core/basket/command_dispatcher.py",
+     "line": 71,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "shuup",
+     "advisory": "GHSA-5pcx-vqjp-p34w",
+     "class": "xss",
+     "path": "shuup/front/checkout/_process.py",
+     "line": 78,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "shuup",
+     "advisory": "GHSA-5pcx-vqjp-p34w",
+     "class": "xss",
+     "path": "shuup/front/urls.py",
+     "line": 40,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "shuup",
+     "advisory": "GHSA-5pcx-vqjp-p34w",
+     "class": "xss",
+     "path": "shuup/utils/excs.py",
+     "line": 64,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "shuup",
+     "advisory": "GHSA-5pcx-vqjp-p34w",
+     "class": "xss",
+     "path": "shuup/utils/excs.py",
+     "line": 68,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "shuup",
+     "advisory": "GHSA-5pcx-vqjp-p34w",
+     "class": "xss",
+     "path": "shuup/utils/excs.py",
+     "line": 70,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "shuup",
+     "advisory": "GHSA-5pcx-vqjp-p34w",
+     "class": "xss",
+     "path": "shuup/xtheme/views/command.py",
+     "line": 45,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "shuup",
+     "advisory": "GHSA-5pcx-vqjp-p34w",
+     "class": "xss",
+     "path": "shuup/xtheme/views/editor.py",
+     "line": 73,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "shuup",
+     "advisory": "GHSA-5pcx-vqjp-p34w",
+     "class": "xss",
+     "path": "shuup/xtheme/views/extra.py",
+     "line": 59,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "peppol-py",
+     "advisory": "GHSA-24hm-wm2h-h8w7",
+     "class": "xxe",
+     "path": "src/peppol_py/validation.py",
+     "line": 30,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "unstructured",
+     "advisory": "GHSA-32r8-54hf-c9p3",
+     "class": "xxe",
+     "path": "unstructured/partition/xml.py",
+     "line": 54,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "suricata-update",
+     "advisory": "GHSA-7c4h-w765-6pwg",
+     "class": "yaml-load",
+     "path": "suricata/update/config.py",
+     "line": 136,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "suricata-update",
+     "advisory": "GHSA-7c4h-w765-6pwg",
+     "class": "yaml-load",
+     "path": "suricata/update/config.py",
+     "line": 142,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "suricata-update",
+     "advisory": "GHSA-7c4h-w765-6pwg",
+     "class": "yaml-load",
+     "path": "suricata/update/sources.py",
+     "line": 99,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "suricata-update",
+     "advisory": "GHSA-7c4h-w765-6pwg",
+     "class": "yaml-load",
+     "path": "suricata/update/sources.py",
+     "line": 131,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "autogluon",
+     "advisory": "GHSA-6h2x-4gjf-jc5w",
+     "class": "yaml-load",
+     "path": "multimodal/src/autogluon/multimodal/predictor.py",
+     "line": 1124,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    }
+   ],
+   "coverage_source": "scripts/slice_coverage.py"
+  },
+  "cve2": {
+   "static_source": "scripts/benchmark_oss.py --set cve2 (static-cve2.json)",
+   "items": [
+    {
+     "target": "limnoria",
+     "advisory": "GHSA-6g88-vr3v-76mf",
+     "class": "code-eval",
+     "path": "plugins/Math/plugin.py",
+     "line": 223,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "limnoria",
+     "advisory": "GHSA-6g88-vr3v-76mf",
+     "class": "code-eval",
+     "path": "plugins/Math/plugin.py",
+     "line": 260,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "limnoria",
+     "advisory": "GHSA-6g88-vr3v-76mf",
+     "class": "code-eval",
+     "path": "plugins/Math/plugin.py",
+     "line": 313,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "langflow",
+     "advisory": "GHSA-8qpj-27x8-pwpq",
+     "class": "code-eval",
+     "path": "src/lfx/src/lfx/components/tools/python_repl.py",
+     "line": 88,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "langflow",
+     "advisory": "GHSA-8qpj-27x8-pwpq",
+     "class": "code-eval",
+     "path": "src/lfx/src/lfx/components/utilities/python_repl_core.py",
+     "line": 89,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "diffusers",
+     "advisory": "GHSA-98h9-4798-4q5v",
+     "class": "code-eval",
+     "path": "src/diffusers/utils/dynamic_modules_utils.py",
+     "line": 308,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "diffusers",
+     "advisory": "GHSA-98h9-4798-4q5v",
+     "class": "code-eval",
+     "path": "src/diffusers/utils/dynamic_modules_utils.py",
+     "line": 330,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "diffusers",
+     "advisory": "GHSA-98h9-4798-4q5v",
+     "class": "code-eval",
+     "path": "src/diffusers/utils/dynamic_modules_utils.py",
+     "line": 354,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "virtualenv",
+     "advisory": "GHSA-x78j-v8h9-3j2q",
+     "class": "command-injection",
+     "path": "src/virtualenv/activation/batch/__init__.py",
+     "line": 28,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "cai",
+     "advisory": "GHSA-jfpc-wj3m-qw2m",
+     "class": "command-injection",
+     "path": "src/cai/tools/reconnaissance/filesystem.py",
+     "line": 65,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "glances",
+     "advisory": "GHSA-qcpp-8x79-hhp3",
+     "class": "command-injection",
+     "path": "glances/actions.py",
+     "line": 25,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "lmdeploy",
+     "advisory": "GHSA-2vh9-42vm-xmv2",
+     "class": "deserialization",
+     "path": "lmdeploy/pytorch/disagg/conn/engine_conn.py",
+     "line": 79,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "transformers",
+     "advisory": "GHSA-69w3-r845-3855",
+     "class": "deserialization",
+     "path": "src/transformers/trainer.py",
+     "line": 3059,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "pyod",
+     "advisory": "GHSA-997v-r4v7-9f3g",
+     "class": "deserialization",
+     "path": "pyod/utils/persistence.py",
+     "line": 215,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "gradio",
+     "advisory": "GHSA-h3h8-3v2v-rg7m",
+     "class": "hardcoded-secret",
+     "path": "gradio/oauth.py",
+     "line": 46,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "lightrag",
+     "advisory": "GHSA-f4vv-55c2-5789",
+     "class": "hardcoded-secret",
+     "path": "lightrag/api/config.py",
+     "line": 58,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "openssl-encrypt",
+     "advisory": "GHSA-vfgx-5q85-58q3",
+     "class": "insecure-random",
+     "path": "openssl_encrypt/plugins/steganography/core/utils.py",
+     "line": 90,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "openssl-encrypt",
+     "advisory": "GHSA-vfgx-5q85-58q3",
+     "class": "insecure-random",
+     "path": "openssl_encrypt/plugins/steganography/formats/flac.py",
+     "line": 583,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "openssl-encrypt",
+     "advisory": "GHSA-vfgx-5q85-58q3",
+     "class": "insecure-random",
+     "path": "openssl_encrypt/plugins/steganography/formats/flac.py",
+     "line": 658,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "openssl-encrypt",
+     "advisory": "GHSA-vfgx-5q85-58q3",
+     "class": "insecure-random",
+     "path": "openssl_encrypt/plugins/steganography/formats/image.py",
+     "line": 225,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "openssl-encrypt",
+     "advisory": "GHSA-vfgx-5q85-58q3",
+     "class": "insecure-random",
+     "path": "openssl_encrypt/plugins/steganography/formats/image.py",
+     "line": 286,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "openssl-encrypt",
+     "advisory": "GHSA-vfgx-5q85-58q3",
+     "class": "insecure-random",
+     "path": "openssl_encrypt/plugins/steganography/formats/mp3.py",
+     "line": 540,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "openssl-encrypt",
+     "advisory": "GHSA-vfgx-5q85-58q3",
+     "class": "insecure-random",
+     "path": "openssl_encrypt/plugins/steganography/formats/mp3.py",
+     "line": 618,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "openssl-encrypt",
+     "advisory": "GHSA-vfgx-5q85-58q3",
+     "class": "insecure-random",
+     "path": "openssl_encrypt/plugins/steganography/formats/tiff.py",
+     "line": 333,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "openssl-encrypt",
+     "advisory": "GHSA-vfgx-5q85-58q3",
+     "class": "insecure-random",
+     "path": "openssl_encrypt/plugins/steganography/formats/tiff.py",
+     "line": 397,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "openssl-encrypt",
+     "advisory": "GHSA-vfgx-5q85-58q3",
+     "class": "insecure-random",
+     "path": "openssl_encrypt/plugins/steganography/formats/wav.py",
+     "line": 385,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "openssl-encrypt",
+     "advisory": "GHSA-vfgx-5q85-58q3",
+     "class": "insecure-random",
+     "path": "openssl_encrypt/plugins/steganography/formats/wav.py",
+     "line": 452,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "openssl-encrypt",
+     "advisory": "GHSA-vfgx-5q85-58q3",
+     "class": "insecure-random",
+     "path": "openssl_encrypt/plugins/steganography/formats/webp.py",
+     "line": 363,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "openssl-encrypt",
+     "advisory": "GHSA-vfgx-5q85-58q3",
+     "class": "insecure-random",
+     "path": "openssl_encrypt/plugins/steganography/formats/webp.py",
+     "line": 467,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "pyjwt",
+     "advisory": "GHSA-p4g4-x82p-q773",
+     "class": "jwt-verification",
+     "path": "jwt/algorithms.py",
+     "line": 331,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "mnemosyne",
+     "advisory": "GHSA-xcw4-53cc-hv32",
+     "class": "jwt-verification",
+     "path": "mnemosyne/core/sync_server.py",
+     "line": 119,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "authlib",
+     "advisory": "GHSA-wvwj-cvrp-7pv5",
+     "class": "jwt-verification",
+     "path": "authlib/jose/rfc7515/jws.py",
+     "line": 273,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "authlib",
+     "advisory": "GHSA-wvwj-cvrp-7pv5",
+     "class": "jwt-verification",
+     "path": "authlib/jose/rfc7516/jwe.py",
+     "line": 758,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "kiwi-tcms",
+     "advisory": "GHSA-gcwf-c25f-p9rv",
+     "class": "open-redirect",
+     "path": "tcms/kiwi_auth/views.py",
+     "line": 113,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "webob",
+     "advisory": "GHSA-6hx8-3wjj-gr8g",
+     "class": "open-redirect",
+     "path": "src/webob/exc.py",
+     "line": 533,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "webob",
+     "advisory": "GHSA-6hx8-3wjj-gr8g",
+     "class": "open-redirect",
+     "path": "src/webob/response.py",
+     "line": 1297,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "web2py",
+     "advisory": "GHSA-rf8c-3f5p-xv45",
+     "class": "open-redirect",
+     "path": "gluon/tools.py",
+     "line": 149,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "httpx2",
+     "advisory": "GHSA-h4x7-gw46-3wm6",
+     "class": "other",
+     "path": "src/httpx2/httpx2/_multipart.py",
+     "line": 179,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "moonraker",
+     "advisory": "GHSA-3jqf-v4mv-747g",
+     "class": "other",
+     "path": "moonraker/components/ldap.py",
+     "line": 78,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "moonraker",
+     "advisory": "GHSA-3jqf-v4mv-747g",
+     "class": "other",
+     "path": "moonraker/components/ldap.py",
+     "line": 80,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "aiohttp",
+     "advisory": "GHSA-494j-54xm-rwp3",
+     "class": "other",
+     "path": "aiohttp/cookiejar.py",
+     "line": 491,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "ragas",
+     "advisory": "GHSA-v2xr-wvrv-p969",
+     "class": "path-traversal",
+     "path": "src/ragas/prompt/multi_modal_prompt.py",
+     "line": 198,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "nicegui",
+     "advisory": "GHSA-w8wv-vfpc-hw2w",
+     "class": "path-traversal",
+     "path": "nicegui/elements/upload_files.py",
+     "line": 152,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "mcp-atlassian",
+     "advisory": "GHSA-p6hp-93wp-fh6p",
+     "class": "path-traversal",
+     "path": "src/mcp_atlassian/confluence/attachments.py",
+     "line": 167,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "mcp-atlassian",
+     "advisory": "GHSA-p6hp-93wp-fh6p",
+     "class": "path-traversal",
+     "path": "src/mcp_atlassian/jira/attachments.py",
+     "line": 386,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "mcp-atlassian",
+     "advisory": "GHSA-p6hp-93wp-fh6p",
+     "class": "path-traversal",
+     "path": "src/mcp_atlassian/servers/confluence.py",
+     "line": 153,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "geopandas",
+     "advisory": "GHSA-6497-prx7-gpmq",
+     "class": "sql-injection",
+     "path": "geopandas/io/sql.py",
+     "line": 433,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "django",
+     "advisory": "GHSA-gvg8-93h5-g6qq",
+     "class": "sql-injection",
+     "path": "django/db/models/sql/query.py",
+     "line": 59,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "mem0",
+     "advisory": "GHSA-7587-9684-52r6",
+     "class": "sql-injection",
+     "path": "mem0/vector_stores/databricks.py",
+     "line": 411,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "mem0",
+     "advisory": "GHSA-7587-9684-52r6",
+     "class": "sql-injection",
+     "path": "mem0/vector_stores/databricks.py",
+     "line": 499,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "mem0",
+     "advisory": "GHSA-7587-9684-52r6",
+     "class": "sql-injection",
+     "path": "mem0/vector_stores/databricks.py",
+     "line": 548,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "nltk",
+     "advisory": "GHSA-6ww7-3frv-cqxh",
+     "class": "ssrf",
+     "path": "nltk/pathsec.py",
+     "line": 524,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "weblate",
+     "advisory": "GHSA-xrwr-fcw6-fmq8",
+     "class": "ssrf",
+     "path": "weblate/utils/requests.py",
+     "line": 37,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "pydantic-ai",
+     "advisory": "GHSA-cg7w-rg45-pc59",
+     "class": "ssrf",
+     "path": "pydantic_ai_slim/pydantic_ai/_ssrf.py",
+     "line": 108,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "mcp-context-forge",
+     "advisory": "GHSA-vwf3-4xxj-qg6h",
+     "class": "ssti",
+     "path": "mcpgateway/services/prompt_service.py",
+     "line": 106,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "dynaconf",
+     "advisory": "GHSA-pxrr-hq57-q35p",
+     "class": "ssti",
+     "path": "dynaconf/utils/parse_conf.py",
+     "line": 219,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "dynaconf",
+     "advisory": "GHSA-pxrr-hq57-q35p",
+     "class": "ssti",
+     "path": "dynaconf/utils/parse_conf.py",
+     "line": 265,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "geonode",
+     "advisory": "GHSA-rwcv-whm8-fmxm",
+     "class": "xss",
+     "path": "geonode/templates/metadata_detail.html",
+     "line": 48,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "geonode",
+     "advisory": "GHSA-rwcv-whm8-fmxm",
+     "class": "xss",
+     "path": "geonode/templates/metadata_detail.html",
+     "line": 94,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "geonode",
+     "advisory": "GHSA-rwcv-whm8-fmxm",
+     "class": "xss",
+     "path": "geonode/templates/metadata_detail.html",
+     "line": 302,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "geonode",
+     "advisory": "GHSA-rwcv-whm8-fmxm",
+     "class": "xss",
+     "path": "geonode/templates/metadata_detail.html",
+     "line": 319,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "geonode",
+     "advisory": "GHSA-rwcv-whm8-fmxm",
+     "class": "xss",
+     "path": "geonode/templates/metadata_detail.html",
+     "line": 340,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "geonode",
+     "advisory": "GHSA-rwcv-whm8-fmxm",
+     "class": "xss",
+     "path": "geonode/templates/metadata_detail.html",
+     "line": 347,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "slippers",
+     "advisory": "GHSA-w7rv-gfp4-j9j3",
+     "class": "xss",
+     "path": "slippers/templatetags/slippers.py",
+     "line": 182,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "indico",
+     "advisory": "GHSA-cw24-x4mj-fw3q",
+     "class": "xss",
+     "path": "indico/modules/events/notes/schemas.py",
+     "line": 15,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "indico",
+     "advisory": "GHSA-cw24-x4mj-fw3q",
+     "class": "xss",
+     "path": "indico/modules/events/notes/schemas.py",
+     "line": 23,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "pysaml2",
+     "advisory": "GHSA-c2vx-49jm-h3f6",
+     "class": "xxe",
+     "path": "src/saml2/__init__.py",
+     "line": 90,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "pysaml2",
+     "advisory": "GHSA-c2vx-49jm-h3f6",
+     "class": "xxe",
+     "path": "src/saml2/__init__.py",
+     "line": 272,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "pysaml2",
+     "advisory": "GHSA-c2vx-49jm-h3f6",
+     "class": "xxe",
+     "path": "src/saml2/pack.py",
+     "line": 238,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "pysaml2",
+     "advisory": "GHSA-c2vx-49jm-h3f6",
+     "class": "xxe",
+     "path": "src/saml2/soap.py",
+     "line": 136,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "pysaml2",
+     "advisory": "GHSA-c2vx-49jm-h3f6",
+     "class": "xxe",
+     "path": "src/saml2/soap.py",
+     "line": 186,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "pysaml2",
+     "advisory": "GHSA-c2vx-49jm-h3f6",
+     "class": "xxe",
+     "path": "src/saml2/soap.py",
+     "line": 212,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "pyyaml",
+     "advisory": "GHSA-rprw-h62v-c2w7",
+     "class": "yaml-load",
+     "path": "lib/yaml/__init__.py",
+     "line": 64,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "pyyaml",
+     "advisory": "GHSA-rprw-h62v-c2w7",
+     "class": "yaml-load",
+     "path": "lib/yaml/__init__.py",
+     "line": 75,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "docling-core",
+     "advisory": "GHSA-vqxf-v2gg-x3hc",
+     "class": "yaml-load",
+     "path": "docling_core/types/doc/document.py",
+     "line": 4357,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    }
+   ],
+   "coverage_source": "scripts/slice_coverage.py"
+  },
+  "cve3": {
+   "static_source": "docs/evidence/data/al061-cve3-baseline.json (AL-061)",
+   "coverage_source": "docs/evidence/data/al061-cve3-baseline.json (AL-061)",
+   "items": [
+    {
+     "target": "searchor",
+     "advisory": "GHSA-66m2-493m-crh2",
+     "class": "code-eval",
+     "path": "src/searchor/main.py",
+     "line": 32,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "pgadmin4",
+     "advisory": "GHSA-w2p4-p4rh-qcm3",
+     "class": "code-eval",
+     "path": "web/pgadmin/tools/restore/__init__.py",
+     "line": 378,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "smolagents",
+     "advisory": "GHSA-6v92-r5mx-h5fx",
+     "class": "code-eval",
+     "path": "src/smolagents/local_python_executor.py",
+     "line": 827,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "salt",
+     "advisory": "GHSA-fcr4-h6c4-rvvp",
+     "class": "command-injection",
+     "path": "salt/utils/gitfs.py",
+     "line": 2627,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "salt",
+     "advisory": "GHSA-fcr4-h6c4-rvvp",
+     "class": "command-injection",
+     "path": "salt/pillar/__init__.py",
+     "line": 638,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "apkleaks",
+     "advisory": "GHSA-8434-v7xw-8m9x",
+     "class": "command-injection",
+     "path": "apkleaks/apkleaks.py",
+     "line": 88,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "paddle",
+     "advisory": "GHSA-j5h9-9r39-43q5",
+     "class": "command-injection",
+     "path": "python/paddle/incubate/distributed/fleet/fleet_util.py",
+     "line": 1320,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "paddle",
+     "advisory": "GHSA-j5h9-9r39-43q5",
+     "class": "command-injection",
+     "path": "python/paddle/incubate/distributed/fleet/fleet_util.py",
+     "line": 1321,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "vllm",
+     "advisory": "GHSA-hjq4-87xh-g4fv",
+     "class": "deserialization",
+     "path": "vllm/distributed/utils.py",
+     "line": 170,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "sglang",
+     "advisory": "GHSA-9w53-xr52-mwgj",
+     "class": "deserialization",
+     "path": "python/sglang/srt/utils/common.py",
+     "line": 2102,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "python-socketio",
+     "advisory": "GHSA-g8c6-8fjj-2r4m",
+     "class": "deserialization",
+     "path": "src/socketio/async_aiopika_manager.py",
+     "line": 116,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "python-socketio",
+     "advisory": "GHSA-g8c6-8fjj-2r4m",
+     "class": "deserialization",
+     "path": "src/socketio/async_pubsub_manager.py",
+     "line": 207,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "python-socketio",
+     "advisory": "GHSA-g8c6-8fjj-2r4m",
+     "class": "deserialization",
+     "path": "src/socketio/kafka_manager.py",
+     "line": 65,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "python-socketio",
+     "advisory": "GHSA-g8c6-8fjj-2r4m",
+     "class": "deserialization",
+     "path": "src/socketio/pubsub_manager.py",
+     "line": 201,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "python-socketio",
+     "advisory": "GHSA-g8c6-8fjj-2r4m",
+     "class": "deserialization",
+     "path": "src/socketio/zmq_manager.py",
+     "line": 97,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "lxdui",
+     "advisory": "GHSA-p4xh-4869-8vrg",
+     "class": "hardcoded-secret",
+     "path": "app/__metadata__.py",
+     "line": 31,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "lemur",
+     "advisory": "GHSA-5fqv-mpj8-h7gm",
+     "class": "insecure-random",
+     "path": "lemur/common/utils.py",
+     "line": 61,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "lemur",
+     "advisory": "GHSA-5fqv-mpj8-h7gm",
+     "class": "insecure-random",
+     "path": "lemur/common/utils.py",
+     "line": 62,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "lemur",
+     "advisory": "GHSA-5fqv-mpj8-h7gm",
+     "class": "insecure-random",
+     "path": "lemur/common/utils.py",
+     "line": 63,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "lemur",
+     "advisory": "GHSA-5fqv-mpj8-h7gm",
+     "class": "insecure-random",
+     "path": "lemur/common/utils.py",
+     "line": 64,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "lemur",
+     "advisory": "GHSA-5fqv-mpj8-h7gm",
+     "class": "insecure-random",
+     "path": "lemur/common/utils.py",
+     "line": 70,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "lemur",
+     "advisory": "GHSA-5fqv-mpj8-h7gm",
+     "class": "insecure-random",
+     "path": "lemur/common/utils.py",
+     "line": 71,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "lemur",
+     "advisory": "GHSA-5fqv-mpj8-h7gm",
+     "class": "insecure-random",
+     "path": "lemur/common/utils.py",
+     "line": 72,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "lemur",
+     "advisory": "GHSA-5fqv-mpj8-h7gm",
+     "class": "insecure-random",
+     "path": "lemur/common/utils.py",
+     "line": 73,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "lemur",
+     "advisory": "GHSA-5fqv-mpj8-h7gm",
+     "class": "insecure-random",
+     "path": "docker/src/lemur.conf.py",
+     "line": 21,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "lemur",
+     "advisory": "GHSA-5fqv-mpj8-h7gm",
+     "class": "insecure-random",
+     "path": "docker/src/lemur.conf.py",
+     "line": 22,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "lemur",
+     "advisory": "GHSA-5fqv-mpj8-h7gm",
+     "class": "insecure-random",
+     "path": "docker/src/lemur.conf.py",
+     "line": 23,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "lemur",
+     "advisory": "GHSA-5fqv-mpj8-h7gm",
+     "class": "insecure-random",
+     "path": "docker/src/lemur.conf.py",
+     "line": 24,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "vantage6",
+     "advisory": "GHSA-m3mq-f375-5vgh",
+     "class": "insecure-random",
+     "path": "vantage6-server/vantage6/server/__init__.py",
+     "line": 304,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "pyrad",
+     "advisory": "GHSA-q4v3-wmm6-hcrx",
+     "class": "insecure-random",
+     "path": "pyrad/packet.py",
+     "line": 37,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "pyrad",
+     "advisory": "GHSA-q4v3-wmm6-hcrx",
+     "class": "insecure-random",
+     "path": "pyrad/packet.py",
+     "line": 211,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "pyrad",
+     "advisory": "GHSA-q4v3-wmm6-hcrx",
+     "class": "insecure-random",
+     "path": "pyrad/packet.py",
+     "line": 226,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "flask-security",
+     "advisory": "GHSA-6qmf-fj6m-686c",
+     "class": "open-redirect",
+     "path": "flask_security/utils.py",
+     "line": 505,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "omero-web",
+     "advisory": "GHSA-g4rf-pc26-6hmr",
+     "class": "open-redirect",
+     "path": "omeroweb/webclient/views.py",
+     "line": 260,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "omero-web",
+     "advisory": "GHSA-g4rf-pc26-6hmr",
+     "class": "open-redirect",
+     "path": "omeroweb/webclient/views.py",
+     "line": 338,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "taguette",
+     "advisory": "GHSA-5923-r76v-mprm",
+     "class": "open-redirect",
+     "path": "taguette/web/views.py",
+     "line": 85,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "taguette",
+     "advisory": "GHSA-5923-r76v-mprm",
+     "class": "open-redirect",
+     "path": "taguette/web/views.py",
+     "line": 144,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "nsupdate",
+     "advisory": "GHSA-mwvp-qr62-cvjx",
+     "class": "other",
+     "path": "src/nsupdate/settings/base.py",
+     "line": 286,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "rdiffweb",
+     "advisory": "GHSA-m748-hjqg-rpp8",
+     "class": "other",
+     "path": "rdiffweb/tools/secure_headers.py",
+     "line": 55,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "turbogears",
+     "advisory": "GHSA-8q38-w56m-qq2c",
+     "class": "other",
+     "path": "turbogears/controllers.py",
+     "line": 676,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "coderedcms",
+     "advisory": "GHSA-h454-rq3m-89rc",
+     "class": "path-traversal",
+     "path": "coderedcms/views.py",
+     "line": 117,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "copyparty",
+     "advisory": "GHSA-pxfv-7rr3-2qjg",
+     "class": "path-traversal",
+     "path": "copyparty/httpcli.py",
+     "line": 783,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "dagster",
+     "advisory": "GHSA-h7x8-jv97-fvvm",
+     "class": "path-traversal",
+     "path": "python_modules/dagster/dagster/_grpc/impl.py",
+     "line": 580,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "arches",
+     "advisory": "GHSA-gmpq-xrxj-xh8m",
+     "class": "sql-injection",
+     "path": "arches/app/models/concept.py",
+     "line": 723,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "arches",
+     "advisory": "GHSA-gmpq-xrxj-xh8m",
+     "class": "sql-injection",
+     "path": "arches/app/models/concept.py",
+     "line": 1216,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "arches",
+     "advisory": "GHSA-gmpq-xrxj-xh8m",
+     "class": "sql-injection",
+     "path": "arches/app/views/concept.py",
+     "line": 426,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "langgraph",
+     "advisory": "GHSA-9rwj-6rc7-p77c",
+     "class": "sql-injection",
+     "path": "libs/checkpoint-sqlite/langgraph/checkpoint/sqlite/utils.py",
+     "line": 48,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "tortoise-orm",
+     "advisory": "GHSA-9j2c-x8qm-qmjq",
+     "class": "sql-injection",
+     "path": "tortoise/filters.py",
+     "line": 82,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "tortoise-orm",
+     "advisory": "GHSA-9j2c-x8qm-qmjq",
+     "class": "sql-injection",
+     "path": "tortoise/filters.py",
+     "line": 86,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "tortoise-orm",
+     "advisory": "GHSA-9j2c-x8qm-qmjq",
+     "class": "sql-injection",
+     "path": "tortoise/filters.py",
+     "line": 90,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "tortoise-orm",
+     "advisory": "GHSA-9j2c-x8qm-qmjq",
+     "class": "sql-injection",
+     "path": "tortoise/filters.py",
+     "line": 98,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "tortoise-orm",
+     "advisory": "GHSA-9j2c-x8qm-qmjq",
+     "class": "sql-injection",
+     "path": "tortoise/filters.py",
+     "line": 102,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "tortoise-orm",
+     "advisory": "GHSA-9j2c-x8qm-qmjq",
+     "class": "sql-injection",
+     "path": "tortoise/filters.py",
+     "line": 106,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "tortoise-orm",
+     "advisory": "GHSA-9j2c-x8qm-qmjq",
+     "class": "sql-injection",
+     "path": "tortoise/backends/mysql/executor.py",
+     "line": 20,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "tortoise-orm",
+     "advisory": "GHSA-9j2c-x8qm-qmjq",
+     "class": "sql-injection",
+     "path": "tortoise/backends/mysql/executor.py",
+     "line": 24,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "tortoise-orm",
+     "advisory": "GHSA-9j2c-x8qm-qmjq",
+     "class": "sql-injection",
+     "path": "tortoise/backends/mysql/executor.py",
+     "line": 28,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "tortoise-orm",
+     "advisory": "GHSA-9j2c-x8qm-qmjq",
+     "class": "sql-injection",
+     "path": "tortoise/backends/mysql/executor.py",
+     "line": 36,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "tortoise-orm",
+     "advisory": "GHSA-9j2c-x8qm-qmjq",
+     "class": "sql-injection",
+     "path": "tortoise/backends/mysql/executor.py",
+     "line": 40,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "tortoise-orm",
+     "advisory": "GHSA-9j2c-x8qm-qmjq",
+     "class": "sql-injection",
+     "path": "tortoise/backends/mysql/executor.py",
+     "line": 44,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "mobsf",
+     "advisory": "GHSA-m435-9v6r-v5f6",
+     "class": "ssrf",
+     "path": "mobsf/StaticAnalyzer/views/android/manifest_analysis.py",
+     "line": 86,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "local-deep-research",
+     "advisory": "GHSA-9c54-gxh7-ppjc",
+     "class": "ssrf",
+     "path": "src/local_deep_research/research_library/services/download_service.py",
+     "line": 1038,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "local-deep-research",
+     "advisory": "GHSA-9c54-gxh7-ppjc",
+     "class": "ssrf",
+     "path": "src/local_deep_research/research_library/services/download_service.py",
+     "line": 1276,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "glance",
+     "advisory": "GHSA-j6mr-cm6x-h6jg",
+     "class": "ssrf",
+     "path": "glance/api/v1/images.py",
+     "line": 687,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "skyvern",
+     "advisory": "GHSA-h92g-3xc3-ww2r",
+     "class": "ssti",
+     "path": "skyvern/forge/sdk/workflow/models/block.py",
+     "line": 187,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "nonebot2",
+     "advisory": "GHSA-59j8-776v-xxxg",
+     "class": "ssti",
+     "path": "nonebot/internal/adapter/template.py",
+     "line": 156,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "spacy-llm",
+     "advisory": "GHSA-793v-gxfp-9q9h",
+     "class": "ssti",
+     "path": "spacy_llm/tasks/builtin_task.py",
+     "line": 68,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "django-unicorn",
+     "advisory": "GHSA-c87f-fq5g-63r2",
+     "class": "xss",
+     "path": "django_unicorn/components/unicorn_view.py",
+     "line": 366,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "ckan",
+     "advisory": "GHSA-6w9p-88qg-p3g3",
+     "class": "xss",
+     "path": "ckan/logic/action/create.py",
+     "line": 1015,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "ckan",
+     "advisory": "GHSA-6w9p-88qg-p3g3",
+     "class": "xss",
+     "path": "ckan/logic/action/create.py",
+     "line": 765,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "sentry",
+     "advisory": "GHSA-fm88-hc3v-3www",
+     "class": "xss",
+     "path": "src/sentry/models/platformexternalissue.py",
+     "line": 38,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "sentry",
+     "advisory": "GHSA-fm88-hc3v-3www",
+     "class": "xss",
+     "path": "src/sentry/integrations/mixins/issues.py",
+     "line": 351,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": false
+     }
+    },
+    {
+     "target": "biopython",
+     "advisory": "GHSA-x3vf-39hj-gxr4",
+     "class": "xxe",
+     "path": "Bio/Entrez/Parser.py",
+     "line": 1098,
+     "detectable": false,
+     "static_hit": false,
+     "coverage": {
+      "b2000": false,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "python-docx",
+     "advisory": "GHSA-34wj-p5jm-2p96",
+     "class": "xxe",
+     "path": "docx/opc/oxml.py",
+     "line": 19,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "python-docx",
+     "advisory": "GHSA-34wj-p5jm-2p96",
+     "class": "xxe",
+     "path": "docx/oxml/__init__.py",
+     "line": 17,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "guardrails",
+     "advisory": "GHSA-f8hx-f4xw-c646",
+     "class": "xxe",
+     "path": "guardrails/schema/rail_schema.py",
+     "line": 353,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "guardrails",
+     "advisory": "GHSA-f8hx-f4xw-c646",
+     "class": "xxe",
+     "path": "guardrails/classes/templating/constants_container.py",
+     "line": 20,
+     "detectable": true,
+     "static_hit": false,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "pyanyapi",
+     "advisory": "GHSA-vg8g-jpm9-jh8r",
+     "class": "yaml-load",
+     "path": "pyanyapi/interfaces.py",
+     "line": 277,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "django-tastypie",
+     "advisory": "GHSA-qgvw-qc2q-gv5q",
+     "class": "yaml-load",
+     "path": "tastypie/serializers.py",
+     "line": 357,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    },
+    {
+     "target": "pydrive2",
+     "advisory": "GHSA-v5f6-hjmf-9mc5",
+     "class": "yaml-load",
+     "path": "pydrive2/settings.py",
+     "line": 117,
+     "detectable": true,
+     "static_hit": true,
+     "coverage": {
+      "b2000": true,
+      "fp5000": true
+     }
+    }
+   ]
+  }
+ }
+}
