@@ -192,7 +192,23 @@
    "license": "MIT",
    "include": [
     "src/searchor/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+      "base_score": 9.8,
+      "version": "3.1",
+      "band": "Critical"
+     }
+    ],
+    "cvss_v3_base_score": 9.8,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Critical",
+    "ghsa_severity": "CRITICAL"
+   }
   },
   {
    "name": "pgadmin4",
@@ -212,7 +228,23 @@
    "license": "PostgreSQL",
    "include": [
     "web/pgadmin/tools/restore/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:C/C:H/I:L/A:L",
+      "base_score": 9.1,
+      "version": "3.1",
+      "band": "Critical"
+     }
+    ],
+    "cvss_v3_base_score": 9.1,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Critical",
+    "ghsa_severity": "CRITICAL"
+   }
   },
   {
    "name": "smolagents",
@@ -232,7 +264,23 @@
    "license": "Apache-2.0",
    "include": [
     "src/smolagents/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:H/A:L",
+      "base_score": 9.9,
+      "version": "3.1",
+      "band": "Critical"
+     }
+    ],
+    "cvss_v3_base_score": 9.9,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Critical",
+    "ghsa_severity": "CRITICAL"
+   }
   },
   {
    "name": "salt",
@@ -253,7 +301,23 @@
    "include": [
     "salt/pillar/",
     "salt/utils/gitfs.py"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:L/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H",
+      "base_score": 6.7,
+      "version": "3.1",
+      "band": "Medium"
+     }
+    ],
+    "cvss_v3_base_score": 6.7,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Medium",
+    "ghsa_severity": "MODERATE"
+   }
   },
   {
    "name": "apkleaks",
@@ -274,7 +338,23 @@
    "license": "Apache-2.0",
    "include": [
     "apkleaks/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:H/I:H/A:N",
+      "base_score": 9.3,
+      "version": "3.1",
+      "band": "Critical"
+     }
+    ],
+    "cvss_v3_base_score": 9.3,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Critical",
+    "ghsa_severity": "CRITICAL"
+   }
   },
   {
    "name": "paddle",
@@ -294,7 +374,23 @@
    "license": "Apache-2.0",
    "include": [
     "python/paddle/incubate/distributed/fleet/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:H/I:H/A:H",
+      "base_score": 9.6,
+      "version": "3.1",
+      "band": "Critical"
+     }
+    ],
+    "cvss_v3_base_score": 9.6,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Critical",
+    "ghsa_severity": "CRITICAL"
+   }
   },
   {
    "name": "vllm",
@@ -314,7 +410,23 @@
    "license": "Apache-2.0",
    "include": [
     "vllm/distributed/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+      "base_score": 9.8,
+      "version": "3.1",
+      "band": "Critical"
+     }
+    ],
+    "cvss_v3_base_score": 9.8,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Critical",
+    "ghsa_severity": "CRITICAL"
+   }
   },
   {
    "name": "sglang",
@@ -335,7 +447,30 @@
    "license": "Apache-2.0",
    "include": [
     "python/sglang/srt/utils/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:L",
+      "base_score": 7.3,
+      "version": "3.1",
+      "band": "High"
+     },
+     {
+      "type": "CVSS_V4",
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:L/VI:L/VA:L/SC:N/SI:N/SA:N/E:P",
+      "base_score": null,
+      "version": "4.0",
+      "base_score_note": "not computed (needs the CVSS v4.0 macrovector table)"
+     }
+    ],
+    "cvss_v3_base_score": 7.3,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "High",
+    "ghsa_severity": "MODERATE"
+   }
   },
   {
    "name": "python-socketio",
@@ -355,7 +490,23 @@
    "license": "MIT",
    "include": [
     "src/socketio/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:A/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:L",
+      "base_score": 6.4,
+      "version": "3.1",
+      "band": "Medium"
+     }
+    ],
+    "cvss_v3_base_score": 6.4,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Medium",
+    "ghsa_severity": "MODERATE"
+   }
   },
   {
    "name": "lxdui",
@@ -375,7 +526,30 @@
    "license": "Apache-2.0 (LICENSE.txt)",
    "include": [
     "app/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+      "base_score": 9.8,
+      "version": "3.1",
+      "band": "Critical"
+     },
+     {
+      "type": "CVSS_V4",
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "base_score": null,
+      "version": "4.0",
+      "base_score_note": "not computed (needs the CVSS v4.0 macrovector table)"
+     }
+    ],
+    "cvss_v3_base_score": 9.8,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Critical",
+    "ghsa_severity": "CRITICAL"
+   }
   },
   {
    "name": "lemur",
@@ -396,7 +570,30 @@
    "include": [
     "docker/src/",
     "lemur/common/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+      "base_score": 7.5,
+      "version": "3.1",
+      "band": "High"
+     },
+     {
+      "type": "CVSS_V4",
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "base_score": null,
+      "version": "4.0",
+      "base_score_note": "not computed (needs the CVSS v4.0 macrovector table)"
+     }
+    ],
+    "cvss_v3_base_score": 7.5,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "High",
+    "ghsa_severity": "HIGH"
+   }
   },
   {
    "name": "vantage6",
@@ -416,7 +613,23 @@
    "license": "Apache-2.0",
    "include": [
     "vantage6-server/vantage6/server/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V4",
+      "vector": "CVSS:4.0/AV:N/AC:H/AT:N/PR:N/UI:N/VC:L/VI:L/VA:L/SC:N/SI:N/SA:N/E:U",
+      "base_score": null,
+      "version": "4.0",
+      "base_score_note": "not computed (needs the CVSS v4.0 macrovector table)"
+     }
+    ],
+    "cvss_v3_base_score": null,
+    "cvss_v3_version": null,
+    "cvss_v3_band": null,
+    "ghsa_severity": "LOW"
+   }
   },
   {
    "name": "pyrad",
@@ -436,7 +649,30 @@
    "license": "BSD-3-Clause (LICENSE.txt)",
    "include": [
     "pyrad/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N",
+      "base_score": 5.9,
+      "version": "3.1",
+      "band": "Medium"
+     },
+     {
+      "type": "CVSS_V4",
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "base_score": null,
+      "version": "4.0",
+      "base_score_note": "not computed (needs the CVSS v4.0 macrovector table)"
+     }
+    ],
+    "cvss_v3_base_score": 5.9,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Medium",
+    "ghsa_severity": "HIGH"
+   }
   },
   {
    "name": "flask-security",
@@ -456,7 +692,30 @@
    "license": "MIT",
    "include": [
     "flask_security/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:N/I:L/A:N",
+      "base_score": 3.1,
+      "version": "3.1",
+      "band": "Low"
+     },
+     {
+      "type": "CVSS_V4",
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:A/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "base_score": null,
+      "version": "4.0",
+      "base_score_note": "not computed (needs the CVSS v4.0 macrovector table)"
+     }
+    ],
+    "cvss_v3_base_score": 3.1,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Low",
+    "ghsa_severity": "LOW"
+   }
   },
   {
    "name": "omero-web",
@@ -476,7 +735,30 @@
    "license": "AGPL-3.0 (omeroweb/license/agpl-3.0.txt; no license file at the repository root)",
    "include": [
     "omeroweb/webclient/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:L/UI:R/S:U/C:H/I:N/A:N",
+      "base_score": 4.8,
+      "version": "3.1",
+      "band": "Medium"
+     },
+     {
+      "type": "CVSS_V4",
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:P/PR:L/UI:P/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "base_score": null,
+      "version": "4.0",
+      "base_score_note": "not computed (needs the CVSS v4.0 macrovector table)"
+     }
+    ],
+    "cvss_v3_base_score": 4.8,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Medium",
+    "ghsa_severity": "MODERATE"
+   }
   },
   {
    "name": "taguette",
@@ -496,7 +778,23 @@
    "license": "BSD-3-Clause (LICENSE.txt)",
    "include": [
     "taguette/web/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:L/I:L/A:N",
+      "base_score": 5.4,
+      "version": "3.1",
+      "band": "Medium"
+     }
+    ],
+    "cvss_v3_base_score": 5.4,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Medium",
+    "ghsa_severity": "MODERATE"
+   }
   },
   {
    "name": "nsupdate",
@@ -516,7 +814,23 @@
    "license": "BSD-3-Clause",
    "include": [
     "src/nsupdate/settings/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N",
+      "base_score": 5.3,
+      "version": "3.1",
+      "band": "Medium"
+     }
+    ],
+    "cvss_v3_base_score": 5.3,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Medium",
+    "ghsa_severity": "MODERATE"
+   }
   },
   {
    "name": "rdiffweb",
@@ -537,7 +851,30 @@
    "license": "GPL-3.0",
    "include": [
     "rdiffweb/tools/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N",
+      "base_score": 5.3,
+      "version": "3.1",
+      "band": "Medium"
+     },
+     {
+      "type": "CVSS_V4",
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "base_score": null,
+      "version": "4.0",
+      "base_score_note": "not computed (needs the CVSS v4.0 macrovector table)"
+     }
+    ],
+    "cvss_v3_base_score": 5.3,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Medium",
+    "ghsa_severity": "MODERATE"
+   }
   },
   {
    "name": "turbogears",
@@ -558,7 +895,23 @@
    "license": "MIT (LICENSE.txt)",
    "include": [
     "turbogears/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+      "base_score": 9.8,
+      "version": "3.1",
+      "band": "Critical"
+     }
+    ],
+    "cvss_v3_base_score": 9.8,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Critical",
+    "ghsa_severity": "CRITICAL"
+   }
   },
   {
    "name": "coderedcms",
@@ -578,7 +931,23 @@
    "license": "BSD-3-Clause",
    "include": [
     "coderedcms/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N",
+      "base_score": 6.5,
+      "version": "3.1",
+      "band": "Medium"
+     }
+    ],
+    "cvss_v3_base_score": 6.5,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Medium",
+    "ghsa_severity": "MODERATE"
+   }
   },
   {
    "name": "copyparty",
@@ -598,7 +967,30 @@
    "license": "MIT",
    "include": [
     "copyparty/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+      "base_score": 7.5,
+      "version": "3.0",
+      "band": "High"
+     },
+     {
+      "type": "CVSS_V4",
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "base_score": null,
+      "version": "4.0",
+      "base_score_note": "not computed (needs the CVSS v4.0 macrovector table)"
+     }
+    ],
+    "cvss_v3_base_score": 7.5,
+    "cvss_v3_version": "3.0",
+    "cvss_v3_band": "High",
+    "ghsa_severity": "HIGH"
+   }
   },
   {
    "name": "dagster",
@@ -618,7 +1010,23 @@
    "license": "Apache-2.0",
    "include": [
     "python_modules/dagster/dagster/_grpc/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:L/AC:L/PR:N/UI:R/S:U/C:H/I:L/A:L",
+      "base_score": 6.6,
+      "version": "3.1",
+      "band": "Medium"
+     }
+    ],
+    "cvss_v3_base_score": 6.6,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Medium",
+    "ghsa_severity": "MODERATE"
+   }
   },
   {
    "name": "arches",
@@ -639,7 +1047,23 @@
    "include": [
     "arches/app/models/",
     "arches/app/views/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:H/A:L",
+      "base_score": 8.6,
+      "version": "3.1",
+      "band": "High"
+     }
+    ],
+    "cvss_v3_base_score": 8.6,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "High",
+    "ghsa_severity": "HIGH"
+   }
   },
   {
    "name": "langgraph",
@@ -659,7 +1083,23 @@
    "license": "MIT",
    "include": [
     "libs/checkpoint-sqlite/langgraph/checkpoint/sqlite/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:C/C:H/I:L/A:N",
+      "base_score": 7.3,
+      "version": "3.1",
+      "band": "High"
+     }
+    ],
+    "cvss_v3_base_score": 7.3,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "High",
+    "ghsa_severity": "HIGH"
+   }
   },
   {
    "name": "tortoise-orm",
@@ -679,7 +1119,30 @@
    "license": "Apache-2.0 (LICENSE.txt)",
    "include": [
     "tortoise/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:L/I:L/A:L",
+      "base_score": 6.3,
+      "version": "3.1",
+      "band": "Medium"
+     },
+     {
+      "type": "CVSS_V4",
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:L/VI:L/VA:L/SC:N/SI:N/SA:N",
+      "base_score": null,
+      "version": "4.0",
+      "base_score_note": "not computed (needs the CVSS v4.0 macrovector table)"
+     }
+    ],
+    "cvss_v3_base_score": 6.3,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Medium",
+    "ghsa_severity": "MODERATE"
+   }
   },
   {
    "name": "mobsf",
@@ -699,7 +1162,23 @@
    "license": "GPL-3.0 (bundled third-party licenses in LICENSES/)",
    "include": [
     "mobsf/StaticAnalyzer/views/android/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+      "base_score": 7.5,
+      "version": "3.1",
+      "band": "High"
+     }
+    ],
+    "cvss_v3_base_score": 7.5,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "High",
+    "ghsa_severity": "HIGH"
+   }
   },
   {
    "name": "local-deep-research",
@@ -719,7 +1198,23 @@
    "license": "MIT",
    "include": [
     "src/local_deep_research/research_library/services/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:C/C:H/I:N/A:N",
+      "base_score": 6.3,
+      "version": "3.1",
+      "band": "Medium"
+     }
+    ],
+    "cvss_v3_base_score": 6.3,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Medium",
+    "ghsa_severity": "MODERATE"
+   }
   },
   {
    "name": "glance",
@@ -739,7 +1234,23 @@
    "license": "Apache-2.0",
    "include": [
     "glance/api/v1/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:N/A:N",
+      "base_score": 5.8,
+      "version": "3.0",
+      "band": "Medium"
+     }
+    ],
+    "cvss_v3_base_score": 5.8,
+    "cvss_v3_version": "3.0",
+    "cvss_v3_band": "Medium",
+    "ghsa_severity": "MODERATE"
+   }
   },
   {
    "name": "skyvern",
@@ -759,7 +1270,23 @@
    "license": "AGPL-3.0",
    "include": [
     "skyvern/forge/sdk/workflow/models/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:C/C:H/I:L/A:N",
+      "base_score": 8.5,
+      "version": "3.1",
+      "band": "High"
+     }
+    ],
+    "cvss_v3_base_score": 8.5,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "High",
+    "ghsa_severity": "HIGH"
+   }
   },
   {
    "name": "nonebot2",
@@ -780,7 +1307,23 @@
    "license": "MIT",
    "include": [
     "nonebot/internal/adapter/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:L/UI:R/S:U/C:H/I:N/A:N",
+      "base_score": 5.7,
+      "version": "3.1",
+      "band": "Medium"
+     }
+    ],
+    "cvss_v3_base_score": 5.7,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Medium",
+    "ghsa_severity": "MODERATE"
+   }
   },
   {
    "name": "spacy-llm",
@@ -801,7 +1344,30 @@
    "license": "MIT",
    "include": [
     "spacy_llm/tasks/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+      "base_score": 9.8,
+      "version": "3.1",
+      "band": "Critical"
+     },
+     {
+      "type": "CVSS_V4",
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N/E:P",
+      "base_score": null,
+      "version": "4.0",
+      "base_score_note": "not computed (needs the CVSS v4.0 macrovector table)"
+     }
+    ],
+    "cvss_v3_base_score": 9.8,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Critical",
+    "ghsa_severity": "HIGH"
+   }
   },
   {
    "name": "django-unicorn",
@@ -821,7 +1387,30 @@
    "license": "MIT",
    "include": [
     "django_unicorn/components/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+      "base_score": 6.1,
+      "version": "3.1",
+      "band": "Medium"
+     },
+     {
+      "type": "CVSS_V4",
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N",
+      "base_score": null,
+      "version": "4.0",
+      "base_score_note": "not computed (needs the CVSS v4.0 macrovector table)"
+     }
+    ],
+    "cvss_v3_base_score": 6.1,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Medium",
+    "ghsa_severity": "MODERATE"
+   }
   },
   {
    "name": "ckan",
@@ -841,7 +1430,30 @@
    "license": "AGPL-3.0 (LICENSE.txt)",
    "include": [
     "ckan/logic/action/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:L/UI:R/S:C/C:L/I:L/A:N",
+      "base_score": 5.4,
+      "version": "3.1",
+      "band": "Medium"
+     },
+     {
+      "type": "CVSS_V4",
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N",
+      "base_score": null,
+      "version": "4.0",
+      "base_score_note": "not computed (needs the CVSS v4.0 macrovector table)"
+     }
+    ],
+    "cvss_v3_base_score": 5.4,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Medium",
+    "ghsa_severity": "MODERATE"
+   }
   },
   {
    "name": "sentry",
@@ -863,7 +1475,23 @@
    "include": [
     "src/sentry/integrations/mixins/",
     "src/sentry/models/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:L/UI:R/S:U/C:H/I:H/A:H",
+      "base_score": 7.1,
+      "version": "3.1",
+      "band": "High"
+     }
+    ],
+    "cvss_v3_base_score": 7.1,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "High",
+    "ghsa_severity": "HIGH"
+   }
   },
   {
    "name": "biopython",
@@ -883,7 +1511,23 @@
    "license": "Biopython License Agreement or BSD-3-Clause (dual)",
    "include": [
     "Bio/Entrez/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:C/C:L/I:N/A:L",
+      "base_score": 4.9,
+      "version": "3.1",
+      "band": "Medium"
+     }
+    ],
+    "cvss_v3_base_score": 4.9,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Medium",
+    "ghsa_severity": "MODERATE"
+   }
   },
   {
    "name": "python-docx",
@@ -904,7 +1548,30 @@
    "include": [
     "docx/opc/",
     "docx/oxml/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H",
+      "base_score": 8.8,
+      "version": "3.1",
+      "band": "High"
+     },
+     {
+      "type": "CVSS_V4",
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:P/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "base_score": null,
+      "version": "4.0",
+      "base_score_note": "not computed (needs the CVSS v4.0 macrovector table)"
+     }
+    ],
+    "cvss_v3_base_score": 8.8,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "High",
+    "ghsa_severity": "HIGH"
+   }
   },
   {
    "name": "guardrails",
@@ -925,7 +1592,30 @@
    "include": [
     "guardrails/classes/templating/",
     "guardrails/schema/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N",
+      "base_score": 5.9,
+      "version": "3.1",
+      "band": "Medium"
+     },
+     {
+      "type": "CVSS_V4",
+      "vector": "CVSS:4.0/AV:N/AC:H/AT:N/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "base_score": null,
+      "version": "4.0",
+      "base_score_note": "not computed (needs the CVSS v4.0 macrovector table)"
+     }
+    ],
+    "cvss_v3_base_score": 5.9,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Medium",
+    "ghsa_severity": "HIGH"
+   }
   },
   {
    "name": "pyanyapi",
@@ -945,7 +1635,30 @@
    "license": "MIT",
    "include": [
     "pyanyapi/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+      "base_score": 9.8,
+      "version": "3.0",
+      "band": "Critical"
+     },
+     {
+      "type": "CVSS_V4",
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "base_score": null,
+      "version": "4.0",
+      "base_score_note": "not computed (needs the CVSS v4.0 macrovector table)"
+     }
+    ],
+    "cvss_v3_base_score": 9.8,
+    "cvss_v3_version": "3.0",
+    "cvss_v3_band": "Critical",
+    "ghsa_severity": "CRITICAL"
+   }
   },
   {
    "name": "django-tastypie",
@@ -965,7 +1678,30 @@
    "license": "BSD-3-Clause",
    "include": [
     "tastypie/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+      "base_score": 9.8,
+      "version": "3.1",
+      "band": "Critical"
+     },
+     {
+      "type": "CVSS_V4",
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "base_score": null,
+      "version": "4.0",
+      "base_score_note": "not computed (needs the CVSS v4.0 macrovector table)"
+     }
+    ],
+    "cvss_v3_base_score": 9.8,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Critical",
+    "ghsa_severity": "CRITICAL"
+   }
   },
   {
    "name": "pydrive2",
@@ -985,7 +1721,23 @@
    "license": "Apache-2.0",
    "include": [
     "pydrive2/"
-   ]
+   ],
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:L/AC:L/PR:N/UI:R/S:U/C:L/I:N/A:N",
+      "base_score": 3.3,
+      "version": "3.1",
+      "band": "Low"
+     }
+    ],
+    "cvss_v3_base_score": 3.3,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Low",
+    "ghsa_severity": "LOW"
+   }
   }
  ]
 }
