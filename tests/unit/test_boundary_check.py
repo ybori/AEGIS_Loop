@@ -53,6 +53,17 @@ def test_network_reachable_is_failed() -> None:
     assert rep.status() is BoundaryStatus.FAILED
 
 
+def test_host_reachable_is_failed() -> None:
+    # AL-058（L-1）: 静的境界もホストを IP で測る。
+    rep = check_static_container_boundary(FakeRunner(breached=frozenset({"172.17.0.1"})))
+    assert rep.status() is BoundaryStatus.FAILED
+
+
+def test_netns_not_loopback_only_is_failed() -> None:
+    rep = check_static_container_boundary(FakeRunner(breached=frozenset({"/proc/net/dev"})))
+    assert rep.status() is BoundaryStatus.FAILED
+
+
 def test_metadata_reachable_is_failed() -> None:
     rep = check_static_container_boundary(FakeRunner(breached=frozenset({"169.254.169.254"})))
     assert rep.status() is BoundaryStatus.FAILED
@@ -76,6 +87,7 @@ def test_container_crash_is_not_verified() -> None:
     from aegis_core.isolation import ProbeName
 
     runner_probes = {
+        ProbeName.NETNS_LOOPBACK_ONLY,
         ProbeName.NO_EXTERNAL_NETWORK,
         ProbeName.NO_HOST_LOOPBACK,
         ProbeName.NO_CLOUD_METADATA,
@@ -167,7 +179,21 @@ def test_container_lab_failed_if_metadata_reachable() -> None:
 
 
 def test_container_lab_failed_if_host_reachable() -> None:
-    rep = check_dynamic_container_boundary(FakeLab(breached=frozenset({"host.docker.internal"})))
+    # AL-058（L-1）: ホストは名前（host.docker.internal）ではなく IP（Docker
+    # ブリッジのゲートウェイ）で測る。
+    rep = check_dynamic_container_boundary(FakeLab(breached=frozenset({"172.17.0.1"})))
+    assert rep.status() is BoundaryStatus.FAILED
+
+
+def test_container_lab_failed_if_discovered_host_ip_reachable() -> None:
+    rep = check_dynamic_container_boundary(
+        FakeLab(breached=frozenset({"10.99.0.1"})), host_ips=("10.99.0.1",)
+    )
+    assert rep.status() is BoundaryStatus.FAILED
+
+
+def test_container_lab_failed_if_netns_has_routes() -> None:
+    rep = check_dynamic_container_boundary(FakeLab(breached=frozenset({"/proc/net/route"})))
     assert rep.status() is BoundaryStatus.FAILED
 
 
