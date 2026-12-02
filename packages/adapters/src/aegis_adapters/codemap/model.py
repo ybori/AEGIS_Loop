@@ -27,6 +27,11 @@ MAX_SINKS = A.MAX_SINKS
 MAX_ENTRIES = A.MAX_ENTRIES
 MAX_CLASSES_TOTAL = 400_000
 MAX_CHARS = 1_000_000_000
+# グラフの項目（AL-088 / ADR-031）
+MAX_SOURCES = A.MAX_SOURCES
+MAX_FLOWS = A.MAX_FLOWS
+MAX_GAPS = A.MAX_GAPS
+MAX_PARAMS = A.MAX_PARAMS
 
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,99}$")
 _PATH = re.compile(
@@ -67,6 +72,12 @@ class Function:
     cls: str | None
     parent: int | None
     unresolved: int
+    # グラフ（AL-088）: 仮引数の名前・振る舞いを変え得るデコレーター・要約の印・
+    # 戻り値へ流れる仮引数の位置
+    params: tuple[str, ...] = ()
+    decorated: bool = False
+    marks: tuple[str, ...] = ()
+    ret: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -104,6 +115,43 @@ class Call:
 
 
 @dataclass(frozen=True)
+class Source:
+    """入口の関数の源（要求パラメータの取り出し・入口の仮引数）。id は sources の並びの番号。"""
+
+    sid: int
+    fid: int
+    line: int
+    kind: str
+    key: str | None  # 取り出しのキー（識別子として検証できる場合だけ）
+    param: int | None  # kind == "param" の仮引数の位置
+
+
+@dataclass(frozen=True)
+class Flow:
+    """近似的なデータの流れ: 関数 fid の行 line で、origin（仮引数の位置 / 源の id）の値が
+    to（"call": 呼び出し先の関数 id の仮引数 arg、"sink": 危険な呼び出し（sinks の番号）の
+    実引数 arg（キーワード等で位置が無ければ None）、"gap": 欠け（gaps の番号））へ流れる。"""
+
+    fid: int
+    line: int
+    to: str
+    target: int
+    arg: int | None
+    origin: str  # "param" | "source"
+    index: int
+
+
+@dataclass(frozen=True)
+class Gap:
+    """解決できなかった呼び出し（検査範囲の欠け）。"""
+
+    gid: int
+    fid: int
+    line: int
+    reason: str
+
+
+@dataclass(frozen=True)
 class CodeMap:
     catalog: str
     files_parsed: int
@@ -118,6 +166,9 @@ class CodeMap:
     calls: tuple[Call, ...]
     module_unresolved: int
     external_calls: int
+    sources: tuple[Source, ...] = ()
+    flows: tuple[Flow, ...] = ()
+    gaps: tuple[Gap, ...] = ()
 
     def module(self, path: str) -> ModuleInfo:
         for m in self.modules:
@@ -223,9 +274,16 @@ def parse_codemap(text: str) -> CodeMap:
             "calls",
             "module_unresolved",
             "external_calls",
+            "sources_catalog",
+            "markers_catalog",
+            "sources",
+            "flows",
+            "gaps",
         },
     )
     if top["format"] != A.FORMAT_VERSION or top["catalog"] != A.CATALOG_VERSION:
+        raise InvalidCodeMap("unexpected analysis format")
+    if top["sources_catalog"] != A.SOURCES_CATALOG or top["markers_catalog"] != A.MARKERS_CATALOG:
         raise InvalidCodeMap("unexpected analysis format")
     big = 10**12
     files_parsed = _int(top["files_parsed"], 0, A.MAX_FILES)
@@ -280,7 +338,11 @@ def parse_codemap(text: str) -> CodeMap:
 
     functions: list[Function] = []
     for i, raw in enumerate(_list(top["functions"], MAX_FUNCTIONS)):
-        f = _obj(raw, {"path", "q", "s", "e", "c", "cls", "parent", "unresolved"})
+        f = _obj(
+            raw,
+            {"path", "q", "s", "e", "c", "cls", "parent", "unresolved", "params", "dec", "marks"}
+            | {"ret"},
+        )
         path = valid_path(f["path"])
         if path not in lines_of:
             raise InvalidCodeMap("function in unknown module")
@@ -303,6 +365,7 @@ def parse_codemap(text: str) -> CodeMap:
                 cls=None if f["cls"] is None else _dotted(f["cls"]),
                 parent=parent,
                 unresolved=_int(f["unresolved"], 0, MAX_CALLS),
+                **_function_graph(f),
             )
         )
     nf = len(functions)
@@ -367,6 +430,10 @@ def parse_codemap(text: str) -> CodeMap:
             raise InvalidCodeMap("call line outside its caller")
         calls.append(Call(caller, line, callee, _enum(c["how"], A.CALL_HOWS)))
 
+    sources = _parse_sources(top["sources"], functions)
+    gaps = _parse_gaps(top["gaps"], functions)
+    flows = _parse_flows(top["flows"], functions, sinks, calls, sources, gaps)
+
     return CodeMap(
         catalog=A.CATALOG_VERSION,
         files_parsed=files_parsed,
@@ -381,7 +448,125 @@ def parse_codemap(text: str) -> CodeMap:
         calls=tuple(calls),
         module_unresolved=_int(top["module_unresolved"], 0, big),
         external_calls=_int(top["external_calls"], 0, big),
+        sources=sources,
+        flows=flows,
+        gaps=gaps,
     )
+
+
+# --- グラフの項目（AL-088 / ADR-031）: 既存の項目と同じ流儀で全件検証する -------------------
+
+
+def _bool(value: object) -> bool:
+    if not isinstance(value, bool):
+        raise InvalidCodeMap("expected a boolean")
+    return value
+
+
+def _function_graph(f: dict[str, Any]) -> dict[str, Any]:
+    params = tuple(_ident(p) for p in _list(f["params"], MAX_PARAMS))
+    marks_raw = _list(f["marks"], len(A.FUNCTION_MARKS))
+    marks = tuple(_enum(m, A.FUNCTION_MARKS) for m in marks_raw)
+    if list(marks) != sorted(set(marks)):
+        raise InvalidCodeMap("invalid function marks")
+    ret = tuple(_int(i, 0, len(params) - 1) for i in _list(f["ret"], MAX_PARAMS))
+    if list(ret) != sorted(set(ret)):
+        raise InvalidCodeMap("invalid return flows")
+    return {"params": params, "decorated": _bool(f["dec"]), "marks": marks, "ret": ret}
+
+
+def _in_function(functions: list[Function], fid_raw: object, line_raw: object) -> tuple[int, int]:
+    if not functions:
+        _fail("graph item without functions")
+    fid = _int(fid_raw, 0, len(functions) - 1)
+    fn = functions[fid]
+    line = _int(line_raw, fn.start, fn.end)
+    return fid, line
+
+
+def _parse_sources(raw: object, functions: list[Function]) -> tuple[Source, ...]:
+    out: list[Source] = []
+    for i, item in enumerate(_list(raw, MAX_SOURCES)):
+        so = _obj(item, {"f", "line", "kind", "key", "i"})
+        fid, line = _in_function(functions, so["f"], so["line"])
+        kind = _enum(so["kind"], A.SOURCE_KINDS)
+        key = None if so["key"] is None else _ident(so["key"])
+        if kind == "param":
+            if so["i"] is None:
+                raise InvalidCodeMap("parameter source without a position")
+            param: int | None = _int(so["i"], 0, len(functions[fid].params) - 1)
+        else:
+            if so["i"] is not None:
+                raise InvalidCodeMap("unexpected position on a source")
+            param = None
+        if out and (out[-1].fid > fid):
+            raise InvalidCodeMap("sources out of order")
+        out.append(Source(i, fid, line, kind, key, param))
+    return tuple(out)
+
+
+def _parse_gaps(raw: object, functions: list[Function]) -> tuple[Gap, ...]:
+    out: list[Gap] = []
+    seen: set[tuple[int, int, str]] = set()
+    for i, item in enumerate(_list(raw, MAX_GAPS)):
+        go = _obj(item, {"f", "line", "reason"})
+        fid, line = _in_function(functions, go["f"], go["line"])
+        reason = _enum(go["reason"], A.GAP_REASONS)
+        if (fid, line, reason) in seen:
+            raise InvalidCodeMap("duplicate gap")
+        seen.add((fid, line, reason))
+        out.append(Gap(i, fid, line, reason))
+    return tuple(out)
+
+
+def _parse_flows(
+    raw: object,
+    functions: list[Function],
+    sinks: list[Sink],
+    calls: list[Call],
+    sources: tuple[Source, ...],
+    gaps: tuple[Gap, ...],
+) -> tuple[Flow, ...]:
+    call_keys = {(c.caller, c.line, c.callee) for c in calls}
+    out: list[Flow] = []
+    seen: set[tuple[object, ...]] = set()
+    for item in _list(raw, MAX_FLOWS):
+        fo = _obj(item, {"f", "line", "to", "t", "a", "from", "o"})
+        fid, line = _in_function(functions, fo["f"], fo["line"])
+        to = _enum(fo["to"], A.FLOW_TARGETS)
+        origin = _enum(fo["from"], A.FLOW_ORIGINS)
+        arg: int | None
+        if to == "call":
+            target = _int(fo["t"], 0, len(functions) - 1)
+            if (fid, line, target) not in call_keys:
+                raise InvalidCodeMap("flow without a call edge")
+            arg = _int(fo["a"], 0, len(functions[target].params) - 1)
+        elif to == "sink":
+            target = _int(fo["t"], 0, len(sinks) - 1) if sinks else _fail("flow without sinks")
+            sink = sinks[target]
+            if sink.fid != fid or sink.line != line:
+                raise InvalidCodeMap("flow to a sink outside its function")
+            arg = None if fo["a"] is None else _int(fo["a"], 0, MAX_PARAMS - 1)
+        else:
+            target = _int(fo["t"], 0, len(gaps) - 1) if gaps else _fail("flow without gaps")
+            gap = gaps[target]
+            if gap.fid != fid or gap.line != line:
+                raise InvalidCodeMap("flow to a gap outside its function")
+            if fo["a"] is not None:
+                raise InvalidCodeMap("unexpected position on a gap flow")
+            arg = None
+        if origin == "param":
+            index = _int(fo["o"], 0, len(functions[fid].params) - 1)
+        else:
+            index = _int(fo["o"], 0, len(sources) - 1) if sources else _fail("no sources")
+            if sources[index].fid != fid:
+                raise InvalidCodeMap("flow from a source outside its function")
+        key = (fid, line, to, target, arg, origin, index)
+        if key in seen:
+            raise InvalidCodeMap("duplicate flow")
+        seen.add(key)
+        out.append(Flow(fid, line, to, target, arg, origin, index))
+    return tuple(out)
 
 
 def _fail(message: str) -> int:

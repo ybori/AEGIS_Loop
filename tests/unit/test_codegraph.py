@@ -103,19 +103,29 @@ def test_cross_file_flows_are_recorded(cm: CodeMap) -> None:
     line = mark("shop/web.py", "report-call")
     # 戻り値を受けた名前（cmd）に流れを引き継ぐ: 源 → run_report の第 0 引数
     assert any(
-        fl.fid == report and fl.line == line and fl.to == "call" and fl.target == run_report
-        and fl.arg == 0 and (fl.origin, fl.index) == ("source", src)
+        fl.fid == report
+        and fl.line == line
+        and fl.to == "call"
+        and fl.target == run_report
+        and fl.arg == 0
+        and (fl.origin, fl.index) == ("source", src)
         for fl in cm.flows
     )
     assert any(
-        fl.fid == run_report and fl.to == "call" and fl.target == execute and fl.arg == 0
+        fl.fid == run_report
+        and fl.to == "call"
+        and fl.target == execute
+        and fl.arg == 0
         and (fl.origin, fl.index) == ("param", 0)
         for fl in cm.flows
     )
     sink_line = mark("shop/storage/runner.py", "sink-command")
     assert any(
-        fl.fid == execute and fl.to == "sink" and cm.sinks[fl.target].line == sink_line
-        and fl.arg == 0 and (fl.origin, fl.index) == ("param", 0)
+        fl.fid == execute
+        and fl.to == "sink"
+        and cm.sinks[fl.target].line == sink_line
+        and fl.arg == 0
+        and (fl.origin, fl.index) == ("param", 0)
         for fl in cm.flows
     )
 
@@ -154,12 +164,20 @@ def test_function_marks(cm: CodeMap) -> None:
 @pytest.mark.safety  # ADR-031 §1: 追加の項目にもコードの本文を出さない
 def test_no_code_text_in_graph_output(raw: dict[str, Any]) -> None:
     text = json.dumps(raw)
-    for needle in ("check_output(command", "INSERT INTO", "report --all", "Hello ", "shop.plugins."):
+    for needle in (
+        "check_output(command",
+        "INSERT INTO",
+        "report --all",
+        "Hello ",
+        "export ",
+        '"shop.plugins."',  # 文字列定数（モジュール名の shop.plugins.dispatch とは別）
+    ):
         assert needle not in text
 
 
 def test_analyzer_stays_python312_stdlib_single_file() -> None:
-    # コンテナ（Python 3.12）で単独のファイルとして動く: 3.12 の文法で読め、標準ライブラリだけを import する
+    # コンテナ（Python 3.12）で単独のファイルとして動く:
+    # 3.12 の文法で読め、標準ライブラリだけを import する
     src = Path(A.__file__).read_text(encoding="utf-8")
     tree = ast.parse(src, feature_version=(3, 12))
     mods = set()
@@ -190,7 +208,9 @@ def test_flows_to_finds_cross_file_path(cm: CodeMap, g: G.CodeGraph) -> None:
     assert steps[0]["line"] == mark("shop/web.py", "report-call") and steps[0]["arg"] == 0
     assert steps[1]["line"] == mark("shop/helpers.py", "run-report-call")
     sink = path["sink"]
-    assert sink["kind"] == "command" and sink["line"] == mark("shop/storage/runner.py", "sink-command")
+    assert sink["kind"] == "command" and sink["line"] == mark(
+        "shop/storage/runner.py", "sink-command"
+    )
     # 3 つの別のファイル（仮名のパス。実パスは返さない）
     assert len({s["path"] for s in steps}) == 3
     assert "shop/" not in json.dumps(res)
