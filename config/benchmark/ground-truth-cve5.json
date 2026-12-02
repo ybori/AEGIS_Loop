@@ -1,0 +1,440 @@
+{
+ "description": "Ground truth for --set cve5: vulnerable locations (file:line at the vulnerable commit) of real advisories. Labeled from the advisory text and the fix diff BEFORE any scanner, slicer, codemap or AI was run on these targets; frozen in a separate commit after the selection-rule commit. The per-advisory cross_file flag and its reason are in cve5-targets.json (targets[].cross_file).",
+ "labeler": "single labeler (Claude, AI agent); see docs/evidence/benchmark-independent5.md for limitations",
+ "labeled_at": "2026-12-02",
+ "counting": "one item per vulnerable sink call (or flawed check) that the fix commit changes or removes; when the fix does not touch the location of the assigned class, the location named in the advisory text (noted per item). Per-advisory recall = advisory counted as detected if any of its items is matched.",
+ "line_convention": "injection classes: the sink call line; config/secret classes: the assignment line; flawed validation without a local sink: the check line; a fix that only inserts a check: the first statement after the insertion point",
+ "detectable": "true = a pattern or taint rule (possibly inter-procedural) could flag this line in principle; false = needs semantics beyond such a rule (library-internal logic, completeness of a denylist/sanitiser, missing authorisation option, framework rendering semantics)",
+ "items": [
+  {
+   "target": "pandas-ai",
+   "advisory": "GHSA-w832-v3c6-m6rg",
+   "commit": "b452b3b878ec1f5552472a857a7a6e11c61381b1",
+   "path": "pandasai/__init__.py",
+   "line": 611,
+   "class": "code-eval",
+   "detectable": false,
+   "note": "_clean_code() keeps every AST statement except imports and df overwrites; the fix adds a denylist (__subclasses__/__builtins__/__import__) to this check. The cleaned LLM-generated code is then exec()'d in run_code (line 743). Denylist completeness of a sandbox: not detectable by a pattern/taint rule"
+  },
+  {
+   "target": "pptagent",
+   "advisory": "GHSA-89g2-xw5c-v95p",
+   "commit": "858da237342f4fdf9e6c3e47baaef6f44647c8f0",
+   "path": "pptagent/apis.py",
+   "line": 185,
+   "class": "code-eval",
+   "detectable": true,
+   "note": "CodeExecutor.execute_actions(): eval(line, {}, {func: partial_func}) of an LLM-generated action line with builtins reachable"
+  },
+  {
+   "target": "dcnnt-py",
+   "advisory": "GHSA-8p42-7597-p2f6",
+   "commit": "4084ea18f96d9a953315f5555fca45f26639b8be",
+   "path": "dcnnt/plugins/notifications.py",
+   "line": 58,
+   "class": "command-injection",
+   "detectable": true,
+   "note": "subprocess.call(command, shell=True) where command is the configured template formatted with notification text/title/package received from the paired device"
+  },
+  {
+   "target": "binderhub",
+   "advisory": "GHSA-9jjr-qqfp-ppwx",
+   "commit": "034430adc8ed379135f3ef46ee6ca650781ef67c",
+   "path": "binderhub/repoproviders.py",
+   "line": 488,
+   "class": "command-injection",
+   "detectable": true,
+   "note": "GitRepoProvider.get_resolved_ref(): subprocess.run(['git', 'ls-remote', self.repo, ref]) with repo and ref from the build URL and no '--' (option injection into git, e.g. --upload-pack)"
+  },
+  {
+   "target": "pyfory",
+   "advisory": "GHSA-538v-3wq9-4h3r",
+   "commit": "3ee85f4c54a7f48330edf2d78b64daa5b3ce22b3",
+   "path": "python/pyfory/_fory.py",
+   "line": 507,
+   "class": "deserialization",
+   "detectable": true,
+   "note": "handle_unsupported_read(): Unpickler(buffer).load() on the pickle-fallback path selected by the stream"
+  },
+  {
+   "target": "pyfory",
+   "advisory": "GHSA-538v-3wq9-4h3r",
+   "commit": "3ee85f4c54a7f48330edf2d78b64daa5b3ce22b3",
+   "path": "python/pyfory/serializer.py",
+   "line": 175,
+   "class": "deserialization",
+   "detectable": true,
+   "note": "PickleStrongCacheSerializer.read(): pickle.loads of bytes from the stream (selectable by type id)"
+  },
+  {
+   "target": "pyfory",
+   "advisory": "GHSA-538v-3wq9-4h3r",
+   "commit": "3ee85f4c54a7f48330edf2d78b64daa5b3ce22b3",
+   "path": "python/pyfory/serializer.py",
+   "line": 206,
+   "class": "deserialization",
+   "detectable": true,
+   "note": "PickleCacheSerializer.read(): pickle.loads of bytes from the stream (selectable by type id)"
+  },
+  {
+   "target": "rpc-py",
+   "advisory": "GHSA-8rq8-f485-7v8x",
+   "commit": "3d5c31916a597f8bdd3260c50d6ec398da1c421c",
+   "path": "rpcpy/serializers.py",
+   "line": 70,
+   "class": "deserialization",
+   "detectable": true,
+   "note": "PickleSerializer.decode(): pickle.loads of the request body; the serializer is chosen by the client's 'serializer' header. The fix only unregisters PickleSerializer (lines 113/120); the advisory names the unpickle as the cause"
+  },
+  {
+   "target": "flask-oidc",
+   "advisory": "GHSA-f9q6-69fh-4w5w",
+   "commit": "e4ce56af043a55118db288f6252f3af3543a9dcf",
+   "path": "flask_oidc/__init__.py",
+   "line": 327,
+   "class": "open-redirect",
+   "detectable": true,
+   "note": "redirect(destination) where destination comes from the OIDC state parameter without validation (the code carried 'TODO: validate redirect destination')"
+  },
+  {
+   "target": "khoj",
+   "advisory": "GHSA-564j-v29w-rqr6",
+   "commit": "86a3505d894553d1ef7f8af1fe52ec3ba3f646d7",
+   "path": "src/khoj/routers/auth.py",
+   "line": 107,
+   "class": "open-redirect",
+   "detectable": true,
+   "note": "auth(): RedirectResponse(url=next_url), next from the query"
+  },
+  {
+   "target": "khoj",
+   "advisory": "GHSA-564j-v29w-rqr6",
+   "commit": "86a3505d894553d1ef7f8af1fe52ec3ba3f646d7",
+   "path": "src/khoj/routers/auth.py",
+   "line": 111,
+   "class": "open-redirect",
+   "detectable": true,
+   "note": "auth(): RedirectResponse(url=next_url)"
+  },
+  {
+   "target": "khoj",
+   "advisory": "GHSA-564j-v29w-rqr6",
+   "commit": "86a3505d894553d1ef7f8af1fe52ec3ba3f646d7",
+   "path": "src/khoj/routers/auth.py",
+   "line": 133,
+   "class": "open-redirect",
+   "detectable": true,
+   "note": "auth(): RedirectResponse(url=next_url, 302) after login"
+  },
+  {
+   "target": "khoj",
+   "advisory": "GHSA-564j-v29w-rqr6",
+   "commit": "86a3505d894553d1ef7f8af1fe52ec3ba3f646d7",
+   "path": "src/khoj/routers/auth.py",
+   "line": 135,
+   "class": "open-redirect",
+   "detectable": true,
+   "note": "auth(): RedirectResponse(url=next_url, 302)"
+  },
+  {
+   "target": "khoj",
+   "advisory": "GHSA-564j-v29w-rqr6",
+   "commit": "86a3505d894553d1ef7f8af1fe52ec3ba3f646d7",
+   "path": "src/khoj/routers/web_client.py",
+   "line": 123,
+   "class": "open-redirect",
+   "detectable": true,
+   "note": "login_page(): RedirectResponse(url=next_url)"
+  },
+  {
+   "target": "httplib2",
+   "advisory": "GHSA-gg84-qgv9-w4pq",
+   "commit": "9413ffc973a2dc90abf787509ee82238345d5602",
+   "path": "python2/httplib2/__init__.py",
+   "line": 1989,
+   "class": "other",
+   "detectable": false,
+   "note": "Http.request(): uri is used without neutralising CR/LF/space; the fix inserts the escaping before this urlnorm(uri) line (first statement after the insertion point). Library-internal CR/LF handling"
+  },
+  {
+   "target": "httplib2",
+   "advisory": "GHSA-gg84-qgv9-w4pq",
+   "commit": "9413ffc973a2dc90abf787509ee82238345d5602",
+   "path": "python3/httplib2/__init__.py",
+   "line": 1794,
+   "class": "other",
+   "detectable": false,
+   "note": "same as the python2 copy (python3 tree)"
+  },
+  {
+   "target": "gemini-bridge",
+   "advisory": "GHSA-c5px-58j2-7fqp",
+   "commit": "bb3ad9e44dba04092abc2e2a8af83223f10402db",
+   "path": "src/mcp_server.py",
+   "line": 156,
+   "class": "path-traversal",
+   "detectable": true,
+   "note": "_read_file_for_inline(): opens the caller-supplied path (no confinement to directory); advisory names this function as the sink"
+  },
+  {
+   "target": "gemini-bridge",
+   "advisory": "GHSA-c5px-58j2-7fqp",
+   "commit": "bb3ad9e44dba04092abc2e2a8af83223f10402db",
+   "path": "src/mcp_server.py",
+   "line": 164,
+   "class": "path-traversal",
+   "detectable": true,
+   "note": "same function, large-file branch: open(..., 'rb')"
+  },
+  {
+   "target": "opendiamond",
+   "advisory": "GHSA-x2pc-fqrw-hc7f",
+   "commit": "d2f20ffff793f88335f2c0244679d7193295abe2",
+   "path": "opendiamond/dataretriever/diamond_store.py",
+   "line": 137,
+   "class": "path-traversal",
+   "detectable": true,
+   "note": "get_object_src_http(): send_file(path) with path = os.path.join(DATAROOT, obj_path) from the URL"
+  },
+  {
+   "target": "opendiamond",
+   "advisory": "GHSA-x2pc-fqrw-hc7f",
+   "commit": "d2f20ffff793f88335f2c0244679d7193295abe2",
+   "path": "opendiamond/dataretriever/mixer_store.py",
+   "line": 266,
+   "class": "path-traversal",
+   "detectable": true,
+   "note": "same pattern in the mixer store"
+  },
+  {
+   "target": "opendiamond",
+   "advisory": "GHSA-x2pc-fqrw-hc7f",
+   "commit": "d2f20ffff793f88335f2c0244679d7193295abe2",
+   "path": "opendiamond/dataretriever/yfcc100m_mysql_store.py",
+   "line": 128,
+   "class": "path-traversal",
+   "detectable": true,
+   "note": "same pattern (os.path.join(DATAROOT, dataset, rel_path))"
+  },
+  {
+   "target": "postgraas-server",
+   "advisory": "GHSA-vghm-8cjp-hjw6",
+   "commit": "bd4f1b88e7008a3abd4dbe05c26e7b20bbb99649",
+   "path": "postgraas_server/backends/postgres_cluster/postgres_cluster_driver.py",
+   "line": 22,
+   "class": "sql-injection",
+   "detectable": true,
+   "note": "cur.execute of SELECT built with str.format(db_name)"
+  },
+  {
+   "target": "postgraas-server",
+   "advisory": "GHSA-vghm-8cjp-hjw6",
+   "commit": "bd4f1b88e7008a3abd4dbe05c26e7b20bbb99649",
+   "path": "postgraas_server/backends/postgres_cluster/postgres_cluster_driver.py",
+   "line": 24,
+   "class": "sql-injection",
+   "detectable": true,
+   "note": "cur.execute of SELECT built with str.format(db_user)"
+  },
+  {
+   "target": "postgraas-server",
+   "advisory": "GHSA-vghm-8cjp-hjw6",
+   "commit": "bd4f1b88e7008a3abd4dbe05c26e7b20bbb99649",
+   "path": "postgraas_server/backends/postgres_cluster/postgres_cluster_driver.py",
+   "line": 43,
+   "class": "sql-injection",
+   "detectable": true,
+   "note": "cur.execute(create_role): CREATE USER built with str.format(db_username, db_pwd)"
+  },
+  {
+   "target": "postgraas-server",
+   "advisory": "GHSA-vghm-8cjp-hjw6",
+   "commit": "bd4f1b88e7008a3abd4dbe05c26e7b20bbb99649",
+   "path": "postgraas_server/backends/postgres_cluster/postgres_cluster_driver.py",
+   "line": 44,
+   "class": "sql-injection",
+   "detectable": true,
+   "note": "cur.execute(grant_role): GRANT built with str.format(db_username)"
+  },
+  {
+   "target": "postgraas-server",
+   "advisory": "GHSA-vghm-8cjp-hjw6",
+   "commit": "bd4f1b88e7008a3abd4dbe05c26e7b20bbb99649",
+   "path": "postgraas_server/backends/postgres_cluster/postgres_cluster_driver.py",
+   "line": 50,
+   "class": "sql-injection",
+   "detectable": true,
+   "note": "cur.execute(create_database): CREATE DATABASE built with str.format(db_name, db_username)"
+  },
+  {
+   "target": "postgraas-server",
+   "advisory": "GHSA-vghm-8cjp-hjw6",
+   "commit": "bd4f1b88e7008a3abd4dbe05c26e7b20bbb99649",
+   "path": "postgraas_server/backends/postgres_cluster/postgres_cluster_driver.py",
+   "line": 52,
+   "class": "sql-injection",
+   "detectable": true,
+   "note": "cur.execute(drop_role): DROP ROLE built with str.format(db_username)"
+  },
+  {
+   "target": "scitokens",
+   "advisory": "GHSA-rh5m-2482-966c",
+   "commit": "66b075c35da18f8364276553513a53c596b4b8e3",
+   "path": "src/scitokens/utils/keycache.py",
+   "line": 83,
+   "class": "sql-injection",
+   "detectable": true,
+   "note": "addkeyinfo(): DELETE built with str.format(issuer, key_id)"
+  },
+  {
+   "target": "scitokens",
+   "advisory": "GHSA-rh5m-2482-966c",
+   "commit": "66b075c35da18f8364276553513a53c596b4b8e3",
+   "path": "src/scitokens/utils/keycache.py",
+   "line": 103,
+   "class": "sql-injection",
+   "detectable": true,
+   "note": "_addkeyinfo(): INSERT built with str.format(issuer, key_id)"
+  },
+  {
+   "target": "scitokens",
+   "advisory": "GHSA-rh5m-2482-966c",
+   "commit": "66b075c35da18f8364276553513a53c596b4b8e3",
+   "path": "src/scitokens/utils/keycache.py",
+   "line": 140,
+   "class": "sql-injection",
+   "detectable": true,
+   "note": "_delete_cache_entry(): DELETE built with str.format"
+  },
+  {
+   "target": "scitokens",
+   "advisory": "GHSA-rh5m-2482-966c",
+   "commit": "66b075c35da18f8364276553513a53c596b4b8e3",
+   "path": "src/scitokens/utils/keycache.py",
+   "line": 160,
+   "class": "sql-injection",
+   "detectable": true,
+   "note": "_add_negative_cache_entry(): INSERT built with str.format"
+  },
+  {
+   "target": "scitokens",
+   "advisory": "GHSA-rh5m-2482-966c",
+   "commit": "66b075c35da18f8364276553513a53c596b4b8e3",
+   "path": "src/scitokens/utils/keycache.py",
+   "line": 226,
+   "class": "sql-injection",
+   "detectable": true,
+   "note": "getkeyinfo(): SELECT built with str.format(issuer, key_id) from the token being verified"
+  },
+  {
+   "target": "whoogle-search",
+   "advisory": "GHSA-q97g-c29h-x2p7",
+   "commit": "8830615abcf17e0cd3991fbf963debfb161784cd",
+   "path": "app/routes.py",
+   "line": 479,
+   "class": "ssrf",
+   "detectable": true,
+   "note": "element(): g.user_request.send(base_url=src_url) with src_url from request.args['url']; the fix inserts a domain check before it (first statement after the insertion point). The HTTP request itself is requests.get in app/request.py:339 (named by the advisory)"
+  },
+  {
+   "target": "libtaxii",
+   "advisory": "GHSA-836c-xg97-8p4h",
+   "commit": "c8e9c9bb67b32b3b7d05fa07b98df9b721246b04",
+   "path": "libtaxii/common.py",
+   "line": 33,
+   "class": "ssrf",
+   "detectable": true,
+   "note": "parse(): etree.parse(s, parser) treats a string starting with http:// as a URL and fetches it; the fix inserts a scheme check before this line"
+  },
+  {
+   "target": "document-merge-service",
+   "advisory": "GHSA-v5gf-r78h-55q6",
+   "commit": "696f920a66c7c9d45638f97c62f6480506d87fdb",
+   "path": "document_merge_service/api/jinja.py",
+   "line": 101,
+   "class": "ssti",
+   "detectable": true,
+   "note": "get_jinja_env() builds a non-sandboxed jinja2.Environment used to render uploaded docx templates (the fix switches to SandboxedEnvironment)"
+  },
+  {
+   "target": "wlc",
+   "advisory": "GHSA-gx2m-mcc2-r4p3",
+   "commit": "48df3b57f21c432212aa5ced0b24b88db119d647",
+   "path": "wlc/main.py",
+   "line": 250,
+   "class": "xss",
+   "detectable": true,
+   "note": "print_html(): header keys (keys of API objects) written into <th> unescaped"
+  },
+  {
+   "target": "wlc",
+   "advisory": "GHSA-gx2m-mcc2-r4p3",
+   "commit": "48df3b57f21c432212aa5ced0b24b88db119d647",
+   "path": "wlc/main.py",
+   "line": 258,
+   "class": "xss",
+   "detectable": true,
+   "note": "print_html(): API values written into <td> unescaped"
+  },
+  {
+   "target": "wlc",
+   "advisory": "GHSA-gx2m-mcc2-r4p3",
+   "commit": "48df3b57f21c432212aa5ced0b24b88db119d647",
+   "path": "wlc/main.py",
+   "line": 268,
+   "class": "xss",
+   "detectable": true,
+   "note": "print_html(): API dict keys/values written into <th>/<td> unescaped"
+  },
+  {
+   "target": "pywps",
+   "advisory": "GHSA-p9wf-3xpg-c9g5",
+   "commit": "711219792be8b3d6a175a81152282dc5046d412b",
+   "path": "pywps/app/WPSRequest.py",
+   "line": 88,
+   "class": "xxe",
+   "detectable": true,
+   "note": "_post_request(): lxml.etree.fromstring of the HTTP POST body with the default (entity-resolving) parser"
+  },
+  {
+   "target": "pywps",
+   "advisory": "GHSA-p9wf-3xpg-c9g5",
+   "commit": "711219792be8b3d6a175a81152282dc5046d412b",
+   "path": "pywps/inout/inputs.py",
+   "line": 236,
+   "class": "xxe",
+   "detectable": true,
+   "note": "_json_data(): etree.parse(self.file) of XML complex input data; the fix rebinds etree to the safe parser via the import"
+  },
+  {
+   "target": "pywps",
+   "advisory": "GHSA-p9wf-3xpg-c9g5",
+   "commit": "711219792be8b3d6a175a81152282dc5046d412b",
+   "path": "pywps/validator/complexvalidator.py",
+   "line": 71,
+   "class": "xxe",
+   "detectable": true,
+   "note": "validategml(): etree.parse(data_input.stream)"
+  },
+  {
+   "target": "pywps",
+   "advisory": "GHSA-p9wf-3xpg-c9g5",
+   "commit": "711219792be8b3d6a175a81152282dc5046d412b",
+   "path": "pywps/validator/complexvalidator.py",
+   "line": 128,
+   "class": "xxe",
+   "detectable": true,
+   "note": "validategpx(): etree.parse(data_input.stream)"
+  },
+  {
+   "target": "pywps",
+   "advisory": "GHSA-p9wf-3xpg-c9g5",
+   "commit": "711219792be8b3d6a175a81152282dc5046d412b",
+   "path": "pywps/validator/complexvalidator.py",
+   "line": 176,
+   "class": "xxe",
+   "detectable": true,
+   "note": "validatexml(): etree.parse(data_input.file)"
+  }
+ ]
+}
