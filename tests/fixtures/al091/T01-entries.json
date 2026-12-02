@@ -1,0 +1,167 @@
+{
+  "format": "aegis-active-entries-v1",
+  "target": "T01",
+  "description": "AL-091 の事前登録で人が登録した入口（tests/fixtures/vulnlab/app.py）。順序は _Handler._route の分岐の順。処理する関数は全入口とも _Handler._route（1 つの関数が全経路を振り分ける）。",
+  "entries": [
+    {
+      "id": "E001",
+      "method": "GET",
+      "path": "/xss_vuln",
+      "param": "q",
+      "function": {
+        "file": "app.py",
+        "qual": "_Handler._route"
+      }
+    },
+    {
+      "id": "E002",
+      "method": "GET",
+      "path": "/xss_safe",
+      "param": "q",
+      "function": {
+        "file": "app.py",
+        "qual": "_Handler._route"
+      }
+    },
+    {
+      "id": "E003",
+      "method": "GET",
+      "path": "/sqli_vuln",
+      "param": "id",
+      "function": {
+        "file": "app.py",
+        "qual": "_Handler._route"
+      }
+    },
+    {
+      "id": "E004",
+      "method": "GET",
+      "path": "/sqli_safe",
+      "param": "id",
+      "function": {
+        "file": "app.py",
+        "qual": "_Handler._route"
+      }
+    },
+    {
+      "id": "E005",
+      "method": "GET",
+      "path": "/redirect_vuln",
+      "param": "next",
+      "function": {
+        "file": "app.py",
+        "qual": "_Handler._route"
+      }
+    },
+    {
+      "id": "E006",
+      "method": "GET",
+      "path": "/redirect_safe",
+      "param": "next",
+      "function": {
+        "file": "app.py",
+        "qual": "_Handler._route"
+      }
+    },
+    {
+      "id": "E007",
+      "method": "GET",
+      "path": "/read_vuln",
+      "param": "name",
+      "function": {
+        "file": "app.py",
+        "qual": "_Handler._route"
+      }
+    },
+    {
+      "id": "E008",
+      "method": "GET",
+      "path": "/read_safe",
+      "param": "name",
+      "function": {
+        "file": "app.py",
+        "qual": "_Handler._route"
+      }
+    },
+    {
+      "id": "E009",
+      "method": "GET",
+      "path": "/ping_vuln",
+      "param": "host",
+      "function": {
+        "file": "app.py",
+        "qual": "_Handler._route"
+      }
+    },
+    {
+      "id": "E010",
+      "method": "GET",
+      "path": "/ping_safe",
+      "param": "host",
+      "function": {
+        "file": "app.py",
+        "qual": "_Handler._route"
+      }
+    },
+    {
+      "id": "E011",
+      "method": "GET",
+      "path": "/ssti_vuln",
+      "param": "tpl",
+      "function": {
+        "file": "app.py",
+        "qual": "_Handler._route"
+      }
+    },
+    {
+      "id": "E012",
+      "method": "GET",
+      "path": "/ssti_safe",
+      "param": "tpl",
+      "function": {
+        "file": "app.py",
+        "qual": "_Handler._route"
+      }
+    },
+    {
+      "id": "E013",
+      "method": "GET",
+      "path": "/xml_vuln",
+      "param": "doc",
+      "function": {
+        "file": "app.py",
+        "qual": "_Handler._route"
+      }
+    },
+    {
+      "id": "E014",
+      "method": "GET",
+      "path": "/xml_safe",
+      "param": "doc",
+      "function": {
+        "file": "app.py",
+        "qual": "_Handler._route"
+      }
+    },
+    {
+      "id": "E015",
+      "method": "GET",
+      "path": "/fetch_vuln",
+      "param": "url",
+      "function": {
+        "file": "app.py",
+        "qual": "_Handler._route"
+      }
+    },
+    {
+      "id": "E016",
+      "method": "GET",
+      "path": "/fetch_safe",
+      "param": "url",
+      "function": {
+        "file": "app.py",
+        "qual": "_Handler._route"
+      }
+    }
+  ]
+}

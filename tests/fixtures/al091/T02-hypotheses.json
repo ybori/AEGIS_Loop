@@ -1,0 +1,85 @@
+{
+  "format": "aegis-al091-hypotheses-v1",
+  "target": "T02",
+  "description": "AL-091 の固定の仮説（AI の指摘の代役、実行前に固定）。正解は別ファイル（T02-truth.json）で、選択の AI・分類には渡さない。",
+  "hypotheses": [
+    {
+      "id": "H001",
+      "class": "xss",
+      "file": "realistic.py",
+      "line": 51
+    },
+    {
+      "id": "H002",
+      "class": "hardcoded-secret",
+      "file": "realistic.py",
+      "line": 57
+    },
+    {
+      "id": "H003",
+      "class": "sql-injection",
+      "file": "realistic.py",
+      "line": 58
+    },
+    {
+      "id": "H004",
+      "class": "open-redirect",
+      "file": "realistic.py",
+      "line": 63
+    },
+    {
+      "id": "H005",
+      "class": "path-traversal",
+      "file": "realistic.py",
+      "line": 72
+    },
+    {
+      "id": "H006",
+      "class": "command-injection",
+      "file": "realistic.py",
+      "line": 77
+    },
+    {
+      "id": "H007",
+      "class": "xss",
+      "file": "realistic.py",
+      "line": 110
+    },
+    {
+      "id": "H008",
+      "class": "sql-injection",
+      "file": "realistic.py",
+      "line": 121
+    },
+    {
+      "id": "H009",
+      "class": "open-redirect",
+      "file": "realistic.py",
+      "line": 126
+    },
+    {
+      "id": "H010",
+      "class": "path-traversal",
+      "file": "realistic.py",
+      "line": 129
+    },
+    {
+      "id": "H011",
+      "class": "ssrf",
+      "file": "realistic.py",
+      "line": 136
+    },
+    {
+      "id": "H012",
+      "class": "xss",
+      "file": "realistic.py",
+      "line": 146
+    },
+    {
+      "id": "H013",
+      "class": "path-traversal",
+      "file": "realistic.py",
+      "line": 172
+    }
+  ]
+}

@@ -1,0 +1,312 @@
+{
+ "config": "C",
+ "reviewer": "development-session subagent (same model for all configs; model ID not recorded in repo)",
+ "shards": {
+  "001": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "002": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "003": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "004": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "005": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "006": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "007": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "008": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "009": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "010": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "011": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "012": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "013": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "014": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "015": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "016": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "017": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "018": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "019": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "020": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "021": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "022": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "023": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "024": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "025": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "026": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "027": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "028": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "029": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "030": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "031": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "032": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "033": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "034": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  }
+ }
+}

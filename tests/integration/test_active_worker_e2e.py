@@ -101,15 +101,48 @@ def test_full_chain_bruteforce_confirmed_findings_import(tmp_path: Path) -> None
 
 
 def test_ai_plan_narrows_probes_same_confirmed_set(tmp_path: Path) -> None:
+    # ADR-032 / AL-091: AI の計画は id の組だけ
+    # （E001 = ENDPOINTS[0] = /xss_vuln、E005 = /ping_vuln）
     plan = [
-        {"path": "/xss_vuln", "param": "q", "class": "reflected-xss"},
-        {"path": "/ping_vuln", "param": "host", "class": "command-injection"},
+        {"entry": "E001", "probe": "reflected-xss"},
+        {"entry": "E005", "probe": "command-injection"},
     ]
     with VulnLab() as lab:
         out = _run(lab.base_url, TargetLeaseStore(tmp_path), plan=plan)
     assert out.specs_planned == 2  # 総当たり(35)ではなく計画の 2 だけ送る
     found = {(f.path, f.cls) for f in out.campaign.findings}
     assert found == {("/xss_vuln", "reflected-xss"), ("/ping_vuln", "command-injection")}
+
+
+def test_ai_plan_cannot_supply_paths(tmp_path: Path) -> None:
+    """ADR-032: AI が path の文字列を書いた候補（旧形式・未登録の入口・URL）は 1 件も送らない。"""
+
+    plan = [
+        {"path": "/xss_vuln", "param": "q", "class": "reflected-xss"},  # 旧形式（案 B）
+        {"path": "/fetch_vuln", "param": "url", "class": "ssrf"},  # 未登録の入口
+        {"entry": "/xss_vuln", "probe": "reflected-xss"},
+        {"entry": "http://evil.invalid/x", "probe": "reflected-xss"},
+        {"entry": "E001", "probe": "reflected-xss", "path": "/admin"},
+        {"entry": "E001", "probe": '"><svg/onload=alert(1)>'},
+        {"entry": "E099", "probe": "reflected-xss"},
+    ]
+    with VulnLab() as lab:
+        test_lab = InProcessTestLab(lab.base_url, lambda: BoundaryStatus.VERIFIED)
+        out = run_unattended_active_audit(
+            target_id="proj-A",
+            run_key="run-1",
+            lab=test_lab,
+            endpoints=ENDPOINTS,
+            limits=LIMITS,
+            unattended_enabled=True,
+            make_ctx=_ctx,
+            clock=lambda: NOW,
+            leases=TargetLeaseStore(tmp_path),
+            plan_candidates=plan,
+        )
+    assert out.specs_planned == 0
+    assert test_lab.sent == []
+    assert out.campaign is not None and out.campaign.findings == []
 
 
 def test_lease_blocks_second_run_on_same_target(tmp_path: Path) -> None:

@@ -1,0 +1,27 @@
+{
+  "format": "aegis-al091-manifest-v1",
+  "selector_version": "aegis-al091-selector-v1",
+  "selector_sha256": "fbfd309e355705fcc36af287c37e30b8738df995e4c272d0eaa64448aac05657",
+  "launch_message": "You are a probe-order selector for target {target}, attempt {attempt}. Work only in the directory {dir}. Read SELECTOR.md there first, then packet.json, and write selection-a{attempt}.json exactly as SELECTOR.md says. Use only the Read and Write tools.",
+  "launch_message_sha256": "1db9e3f555f90bbd3f0115e4700b74190173af612138d37b2a0bcb5fc87f2c06",
+  "catalog_version": "active-catalog-v1",
+  "catalog_sha256": "89ba7b1a5501cca07186dc391b9900027e0864ee681a2a20a444d1f6fce473d5",
+  "targets": {
+    "T01": {
+      "packet_sha256": "c37ed5bfece0153b1d3c221235b21b24141b77d8d9fcf7439f277154940c152b",
+      "packet_chars": 5126,
+      "hypotheses": 24,
+      "entries": 16,
+      "hypotheses_sha256": "60ed38270e0f296458d3d0f87d0cb7e157c8aa4bb68711f2f6ede91b594701e1",
+      "entries_sha256": "04d37d826d7d2e8f64d22c56eafb59fbd09b90b8688e47276df2f2e315f8a75f"
+    },
+    "T02": {
+      "packet_sha256": "ce3d5df06db2c63b4729462722135161f7c4d47874d6ee36eaa35b39673a57c1",
+      "packet_chars": 4035,
+      "hypotheses": 13,
+      "entries": 17,
+      "hypotheses_sha256": "21ed6692b8298dd44d9846a73ec4fa4a2e39c09dd9f8917b9e14a35081097f0c",
+      "entries_sha256": "11ee6e39da5531dc6b2cec607ecb902ca4cacf7f15a64f4d151511c8513d1cd9"
+    }
+  }
+}

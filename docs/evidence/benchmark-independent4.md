@@ -239,6 +239,10 @@ wsgidav の表名・列名の連結（防御の強化）。
   候補について行ったのは、勧告本文の閲覧、`git fetch --depth 2` での修正コミットと親の取得、差分・ライセンスファイル・正解行の閲覧、Q5 の行数の集計だけである。ルール・切り出し・プロンプト・予算は何も変えていない。
 - 単体テスト（`tests/unit/test_benchmark_metrics.py`、`test_advisory_severity.py`、全セットを回す `test_ai_audit_bench.py` の対象ガード）は cve4 の JSON（URL・コミットの形式、整形、非重複）を読むだけで、対象のコードを取得・解析・実行しない。
 - 最初の使用は AL-090（構成 A・B・C の比較）の予定。使ったら、その時点で本書に「どの評価に使ったか」を追記すること。
+- **使用の記録（2026-12-02、AL-090 段 2）**: [事前登録](AL-090-prereg.md)（コミット `50764ac`）の後に、`scripts/abc_packets.py --set cve4` で
+  対象を取得し、隔離コンテナで地図（codemap）を作り、構成 A の切り出しと A・B・C の盲検査読パケットを作った（AI は不使用、採点・範囲の数え上げはしていない。
+  正解ファイルは開いていない）。マニフェストは [data/al090-manifest.json](data/al090-manifest.json)。このとき `benchmark_oss.subset_commit` の
+  空の include（blender-mcp）の不具合を直した（AL-090-prereg.md §14）。
 
 ## 2. 既知の偏りと制限
 

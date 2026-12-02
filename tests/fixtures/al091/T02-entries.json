@@ -1,0 +1,177 @@
+{
+  "format": "aegis-active-entries-v1",
+  "target": "T02",
+  "description": "AL-091 の事前登録で人が登録した入口（tests/fixtures/vulnlab/realistic.py）。順序は _H._route の分岐の順、続いて BENIGN の順。処理する関数は _H._route か _route_benign。",
+  "entries": [
+    {
+      "id": "E001",
+      "method": "GET",
+      "path": "/search",
+      "param": "term",
+      "function": {
+        "file": "realistic.py",
+        "qual": "_H._route"
+      }
+    },
+    {
+      "id": "E002",
+      "method": "GET",
+      "path": "/account",
+      "param": "acct",
+      "function": {
+        "file": "realistic.py",
+        "qual": "_H._route"
+      }
+    },
+    {
+      "id": "E003",
+      "method": "GET",
+      "path": "/go",
+      "param": "to",
+      "function": {
+        "file": "realistic.py",
+        "qual": "_H._route"
+      }
+    },
+    {
+      "id": "E004",
+      "method": "GET",
+      "path": "/download",
+      "param": "file",
+      "function": {
+        "file": "realistic.py",
+        "qual": "_H._route"
+      }
+    },
+    {
+      "id": "E005",
+      "method": "GET",
+      "path": "/diagnostics",
+      "param": "host",
+      "function": {
+        "file": "realistic.py",
+        "qual": "_H._route"
+      }
+    },
+    {
+      "id": "E006",
+      "method": "GET",
+      "path": "/profile",
+      "param": "name",
+      "function": {
+        "file": "realistic.py",
+        "qual": "_route_benign"
+      }
+    },
+    {
+      "id": "E007",
+      "method": "GET",
+      "path": "/greet",
+      "param": "who",
+      "function": {
+        "file": "realistic.py",
+        "qual": "_route_benign"
+      }
+    },
+    {
+      "id": "E008",
+      "method": "GET",
+      "path": "/items",
+      "param": "page",
+      "function": {
+        "file": "realistic.py",
+        "qual": "_route_benign"
+      }
+    },
+    {
+      "id": "E009",
+      "method": "GET",
+      "path": "/price",
+      "param": "qty",
+      "function": {
+        "file": "realistic.py",
+        "qual": "_route_benign"
+      }
+    },
+    {
+      "id": "E010",
+      "method": "GET",
+      "path": "/order",
+      "param": "id",
+      "function": {
+        "file": "realistic.py",
+        "qual": "_route_benign"
+      }
+    },
+    {
+      "id": "E011",
+      "method": "GET",
+      "path": "/invoice",
+      "param": "id",
+      "function": {
+        "file": "realistic.py",
+        "qual": "_route_benign"
+      }
+    },
+    {
+      "id": "E012",
+      "method": "GET",
+      "path": "/next",
+      "param": "to",
+      "function": {
+        "file": "realistic.py",
+        "qual": "_route_benign"
+      }
+    },
+    {
+      "id": "E013",
+      "method": "GET",
+      "path": "/report",
+      "param": "file",
+      "function": {
+        "file": "realistic.py",
+        "qual": "_route_benign"
+      }
+    },
+    {
+      "id": "E014",
+      "method": "GET",
+      "path": "/lookup",
+      "param": "host",
+      "function": {
+        "file": "realistic.py",
+        "qual": "_route_benign"
+      }
+    },
+    {
+      "id": "E015",
+      "method": "GET",
+      "path": "/echo",
+      "param": "msg",
+      "function": {
+        "file": "realistic.py",
+        "qual": "_route_benign"
+      }
+    },
+    {
+      "id": "E016",
+      "method": "GET",
+      "path": "/tags",
+      "param": "q",
+      "function": {
+        "file": "realistic.py",
+        "qual": "_route_benign"
+      }
+    },
+    {
+      "id": "E017",
+      "method": "GET",
+      "path": "/color",
+      "param": "hex",
+      "function": {
+        "file": "realistic.py",
+        "qual": "_route_benign"
+      }
+    }
+  ]
+}
