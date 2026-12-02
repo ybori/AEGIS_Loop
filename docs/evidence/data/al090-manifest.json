@@ -1,0 +1,1406 @@
+{
+ "builder_sha256": "3d646b34cbedae0e31fe48af304c7874b7fc0a5be8575822dab9b18327908db1",
+ "configs": {
+  "A": {
+   "chars_presented_one_attempt_each": 767409,
+   "code_rows_merged_by_redaction": 0,
+   "distinct_lines_shown": 14561,
+   "instructions_chars": 3412,
+   "instructions_sha256": "71e447586cbb25421635480b9dcc21d13ad039513891fae55711429702abc08c",
+   "lines_over_2000_chars": 0,
+   "prompt_chars_per_reviewer": 4917,
+   "shard_chars_total": 659235,
+   "shard_files": [
+    {
+     "chars": 9028,
+     "code_lines": 202,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-001.txt",
+     "lines": 208,
+     "lines_over_2000_chars": 0,
+     "sha256": "b2fa9b7bdb6ae83f56b30ae84fbde0ea0264b51f73298bb2a785ccdc585fa5b0",
+     "target": "T01",
+     "units": 0
+    },
+    {
+     "chars": 1991,
+     "code_lines": 33,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-002.txt",
+     "lines": 48,
+     "lines_over_2000_chars": 0,
+     "sha256": "fb7ef4a8405b61b18b81368a7020f1ebaf7e19e5cd4b317f6217034c5b34eac5",
+     "target": "T02",
+     "units": 0
+    },
+    {
+     "chars": 59034,
+     "code_lines": 1177,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-003.txt",
+     "lines": 1202,
+     "lines_over_2000_chars": 0,
+     "sha256": "63d038b97bbec6c57dc1d2826fc0285aa45150dce72b6ec4c60239fd325864c9",
+     "target": "T03",
+     "units": 0
+    },
+    {
+     "chars": 58858,
+     "code_lines": 1188,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-004.txt",
+     "lines": 1235,
+     "lines_over_2000_chars": 0,
+     "sha256": "a1ee419d61e71c36d5ac5c5b11f5af4bdbfd62bdc4b80d4dbd11a5db7828e0da",
+     "target": "T03",
+     "units": 0
+    },
+    {
+     "chars": 21065,
+     "code_lines": 459,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-005.txt",
+     "lines": 475,
+     "lines_over_2000_chars": 0,
+     "sha256": "cdf2386bc2c0392c24bd7881541498865ba1124459e1d8993ca29d534db92843",
+     "target": "T03",
+     "units": 0
+    },
+    {
+     "chars": 59049,
+     "code_lines": 1217,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-006.txt",
+     "lines": 1243,
+     "lines_over_2000_chars": 0,
+     "sha256": "0b6ac11b15cf6d7e47eead7f789e3482d0a4995b9aa104a20f217bbb1ea8b6cd",
+     "target": "T03",
+     "units": 0
+    },
+    {
+     "chars": 19203,
+     "code_lines": 469,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-007.txt",
+     "lines": 486,
+     "lines_over_2000_chars": 0,
+     "sha256": "985117ab3616367fad4c0f502792d7598cb2b0ab380ee96245186e0075c69f47",
+     "target": "T03",
+     "units": 0
+    },
+    {
+     "chars": 8115,
+     "code_lines": 208,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-008.txt",
+     "lines": 222,
+     "lines_over_2000_chars": 0,
+     "sha256": "6a69e93fe98882480118f7a238e2d28b538a3f17f8f44d8b8037e721d7ea2485",
+     "target": "T04",
+     "units": 0
+    },
+    {
+     "chars": 8094,
+     "code_lines": 228,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-009.txt",
+     "lines": 242,
+     "lines_over_2000_chars": 0,
+     "sha256": "608be43b611869926e8e437dad565c5ebd28af089799b065e11f5218afb6e2cf",
+     "target": "T05",
+     "units": 0
+    },
+    {
+     "chars": 2371,
+     "code_lines": 52,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-010.txt",
+     "lines": 64,
+     "lines_over_2000_chars": 0,
+     "sha256": "83d353cc445d49e510f6506a063461a7e91b82d7b2da22cd3a90a5f174db691d",
+     "target": "T06",
+     "units": 0
+    },
+    {
+     "chars": 33464,
+     "code_lines": 818,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-011.txt",
+     "lines": 835,
+     "lines_over_2000_chars": 0,
+     "sha256": "d3660fcc1cc91b6cc13b0d7555f654339a3b86d287ae1fa393801c386781fc3d",
+     "target": "T07",
+     "units": 0
+    },
+    {
+     "chars": 55466,
+     "code_lines": 1311,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-012.txt",
+     "lines": 1376,
+     "lines_over_2000_chars": 0,
+     "sha256": "22c7aab89f3e706e26e91ed6ce2fd488e729370096933f8d7d2b1a07a2b2824c",
+     "target": "T07",
+     "units": 0
+    },
+    {
+     "chars": 21406,
+     "code_lines": 506,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-013.txt",
+     "lines": 545,
+     "lines_over_2000_chars": 0,
+     "sha256": "ab16f352120dad22d788f55ee6e4cd47d44d11cfaeb372f82d851e8313cdbbec",
+     "target": "T08",
+     "units": 0
+    },
+    {
+     "chars": 26964,
+     "code_lines": 536,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-014.txt",
+     "lines": 563,
+     "lines_over_2000_chars": 0,
+     "sha256": "a35c55d36e48c23e2f9c9160ee2049bc9abaac22d79f039cbae4a47d92d14c07",
+     "target": "T09",
+     "units": 0
+    },
+    {
+     "chars": 14538,
+     "code_lines": 326,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-015.txt",
+     "lines": 351,
+     "lines_over_2000_chars": 0,
+     "sha256": "0fa378c6656aebbd4d9646b24d4fb3f22f4e447aa754f7d949d286fdf6c1d724",
+     "target": "T10",
+     "units": 0
+    },
+    {
+     "chars": 4666,
+     "code_lines": 99,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-016.txt",
+     "lines": 110,
+     "lines_over_2000_chars": 0,
+     "sha256": "301efcc9080c162e44c9256449e9332cbcb78a91fb46507538a49b95c844a467",
+     "target": "T11",
+     "units": 0
+    },
+    {
+     "chars": 57610,
+     "code_lines": 1316,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-017.txt",
+     "lines": 1357,
+     "lines_over_2000_chars": 0,
+     "sha256": "31f4f190c567674d1e71f81543e714d5a6a4bfd063159791ba84ba628b6aa2f1",
+     "target": "T12",
+     "units": 0
+    },
+    {
+     "chars": 52633,
+     "code_lines": 1255,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-018.txt",
+     "lines": 1322,
+     "lines_over_2000_chars": 0,
+     "sha256": "5851680726fd4bf4d476a0128ce4f05434a5ae0498c0450c228ec415a9f66932",
+     "target": "T12",
+     "units": 0
+    },
+    {
+     "chars": 20049,
+     "code_lines": 390,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-019.txt",
+     "lines": 437,
+     "lines_over_2000_chars": 0,
+     "sha256": "82545d8ef55750b92ef7d1d1dcaa07f48bf2b85d5bdcd1d3a19a6ae73e6d9a20",
+     "target": "T12",
+     "units": 0
+    },
+    {
+     "chars": 58245,
+     "code_lines": 1220,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-020.txt",
+     "lines": 1316,
+     "lines_over_2000_chars": 0,
+     "sha256": "969667d4bf4eb8b68248a5c5fc260f5770236f01f46202e60ba5715dbd00e821",
+     "target": "T12",
+     "units": 0
+    },
+    {
+     "chars": 59059,
+     "code_lines": 1361,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-021.txt",
+     "lines": 1398,
+     "lines_over_2000_chars": 0,
+     "sha256": "305a811efc9aa449bc3a923b698a94f3ea5bada8a6be3b7428a9642fca17c61a",
+     "target": "T13",
+     "units": 0
+    },
+    {
+     "chars": 8327,
+     "code_lines": 190,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-022.txt",
+     "lines": 204,
+     "lines_over_2000_chars": 0,
+     "sha256": "0a3150a59e06ca082ae208d00b0cea9f03d2546358b916e2e34a7d631bf8a453",
+     "target": "T13",
+     "units": 0
+    }
+   ],
+   "shards": 22,
+   "system_chars": 1505,
+   "system_sha256": "91c9ff286ef6b34ab3d3406a9a69b96d221cecbde8cf8d3713cd61985ad16719"
+  },
+  "B": {
+   "chars_presented_one_attempt_each": 1803695,
+   "code_rows_merged_by_redaction": 0,
+   "distinct_lines_shown": 20058,
+   "instructions_chars": 4394,
+   "instructions_sha256": "9d19ec4e902437cef1830910d1f049f1aa000e3e5b5d12cc34621e5cd0f6dcb8",
+   "lines_over_2000_chars": 0,
+   "prompt_chars_per_reviewer": 5899,
+   "shard_chars_total": 1603129,
+   "shard_files": [
+    {
+     "chars": 19145,
+     "code_lines": 315,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-001.txt",
+     "lines": 421,
+     "lines_over_2000_chars": 0,
+     "sha256": "5b8626bdfe279a48a8b5603b6b8a6b7e0b71ea5f19c186de36261da8fcbfed12",
+     "target": "T01",
+     "units": 13
+    },
+    {
+     "chars": 24992,
+     "code_lines": 363,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-002.txt",
+     "lines": 572,
+     "lines_over_2000_chars": 0,
+     "sha256": "3a950a587b795ce25b74c94e3a23f3d9d32a15c11e339146126636fdfd1f0c47",
+     "target": "T02",
+     "units": 26
+    },
+    {
+     "chars": 57390,
+     "code_lines": 810,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-003.txt",
+     "lines": 1062,
+     "lines_over_2000_chars": 0,
+     "sha256": "6d2e086f97f68b150a8915d805b3edc902854c82af068e38bbb19eb28745152c",
+     "target": "T03",
+     "units": 22
+    },
+    {
+     "chars": 58383,
+     "code_lines": 888,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-004.txt",
+     "lines": 1067,
+     "lines_over_2000_chars": 0,
+     "sha256": "c1bfe53dd7b391f910cb70047b9696690cc7759fa075762a1e1f7aa26b9af01b",
+     "target": "T03",
+     "units": 17
+    },
+    {
+     "chars": 58751,
+     "code_lines": 909,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-005.txt",
+     "lines": 1091,
+     "lines_over_2000_chars": 0,
+     "sha256": "b6c9c3f30812ea8b90d373e7bfd0599389dd7027fc83ac676058ccb41cee1d67",
+     "target": "T03",
+     "units": 17
+    },
+    {
+     "chars": 58601,
+     "code_lines": 779,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-006.txt",
+     "lines": 1128,
+     "lines_over_2000_chars": 0,
+     "sha256": "7fcb9640ed1b6d79e918b974fe392f64202919e5109b82631462846866d5eea2",
+     "target": "T03",
+     "units": 20
+    },
+    {
+     "chars": 58074,
+     "code_lines": 801,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-007.txt",
+     "lines": 1072,
+     "lines_over_2000_chars": 0,
+     "sha256": "2617aca778e1e988c15998563b01f3ada0a9ea1443f0fc965378f1d7da8c0262",
+     "target": "T03",
+     "units": 23
+    },
+    {
+     "chars": 28803,
+     "code_lines": 465,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-008.txt",
+     "lines": 614,
+     "lines_over_2000_chars": 0,
+     "sha256": "7bb126f3039b15b2b23b228a5b6dd796fdb3e2d9dbb6638a9d9f0c597ccd1fa7",
+     "target": "T03",
+     "units": 14
+    },
+    {
+     "chars": 32056,
+     "code_lines": 303,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-009.txt",
+     "lines": 678,
+     "lines_over_2000_chars": 0,
+     "sha256": "f114166a6f8e664b14aca520f3530ee66513edb9f846dba5b1f0f82e905a28e5",
+     "target": "T04",
+     "units": 39
+    },
+    {
+     "chars": 13130,
+     "code_lines": 277,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-010.txt",
+     "lines": 356,
+     "lines_over_2000_chars": 0,
+     "sha256": "2c3032cd7b65772c19ec076bc142f7caac652cb83d4468d2dd269a1f283ea522",
+     "target": "T05",
+     "units": 10
+    },
+    {
+     "chars": 15987,
+     "code_lines": 195,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-011.txt",
+     "lines": 379,
+     "lines_over_2000_chars": 0,
+     "sha256": "eebe94025f5d5f10e1eb7ee12dc4531da03175cd9edbea42a5e4ea537ae73568",
+     "target": "T06",
+     "units": 24
+    },
+    {
+     "chars": 56796,
+     "code_lines": 589,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-012.txt",
+     "lines": 1136,
+     "lines_over_2000_chars": 0,
+     "sha256": "6685b3616dfb7c992d6d6a6e2bb559b7b0bd3d4c6f92877096d462f9b5cd21df",
+     "target": "T07",
+     "units": 61
+    },
+    {
+     "chars": 58834,
+     "code_lines": 650,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-013.txt",
+     "lines": 1142,
+     "lines_over_2000_chars": 0,
+     "sha256": "b3758b4c3179724b256abf7fa77defbbf3bbbaa4f90d76c73ae28cc9d607140a",
+     "target": "T07",
+     "units": 43
+    },
+    {
+     "chars": 59650,
+     "code_lines": 650,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-014.txt",
+     "lines": 1173,
+     "lines_over_2000_chars": 0,
+     "sha256": "74699a0432e8c3eecc8de891e9cf80c096b1beb041168e4f623d06f94f9e1cf8",
+     "target": "T07",
+     "units": 57
+    },
+    {
+     "chars": 20535,
+     "code_lines": 404,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-015.txt",
+     "lines": 536,
+     "lines_over_2000_chars": 0,
+     "sha256": "50470438a39a1ebbc67e8b709ac9137cb421e7eb4abec5c6b3fe485518d92bfa",
+     "target": "T07",
+     "units": 4
+    },
+    {
+     "chars": 58571,
+     "code_lines": 968,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-016.txt",
+     "lines": 1354,
+     "lines_over_2000_chars": 0,
+     "sha256": "926b1dbfe87af95f638d83f7841b430cfdee437724f0d735b28e13255640d0ba",
+     "target": "T08",
+     "units": 46
+    },
+    {
+     "chars": 59294,
+     "code_lines": 510,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-017.txt",
+     "lines": 936,
+     "lines_over_2000_chars": 0,
+     "sha256": "d5d1603380d40134598dd7186f3279eac93587152e7b6069b2a116c264e90f5a",
+     "target": "T08",
+     "units": 36
+    },
+    {
+     "chars": 59537,
+     "code_lines": 430,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-018.txt",
+     "lines": 935,
+     "lines_over_2000_chars": 0,
+     "sha256": "71e4746f894f819f502f21fb5037a7ef0f2d46812d342b709dd77362bb49cbb6",
+     "target": "T08",
+     "units": 61
+    },
+    {
+     "chars": 36995,
+     "code_lines": 404,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-019.txt",
+     "lines": 823,
+     "lines_over_2000_chars": 0,
+     "sha256": "209d7fd36f59cea202f4357bbf4d427446939983b2d0a90457cba9a9afc5de35",
+     "target": "T08",
+     "units": 22
+    },
+    {
+     "chars": 57311,
+     "code_lines": 754,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-020.txt",
+     "lines": 1050,
+     "lines_over_2000_chars": 0,
+     "sha256": "628f4e7e7af37563ac84354cec4d71ab839e0414a7032bfb06048f639648c222",
+     "target": "T09",
+     "units": 34
+    },
+    {
+     "chars": 14143,
+     "code_lines": 212,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-021.txt",
+     "lines": 256,
+     "lines_over_2000_chars": 0,
+     "sha256": "a74b1914e22f90f5b362a357a8ec6f576b5a15f414c1df7433209c61d1e8c2f1",
+     "target": "T09",
+     "units": 4
+    },
+    {
+     "chars": 33323,
+     "code_lines": 326,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-022.txt",
+     "lines": 616,
+     "lines_over_2000_chars": 0,
+     "sha256": "d7b32e3a0e9054d09b02d8031b8e7c80bdafcfe307e2d3d475142516092ffe38",
+     "target": "T10",
+     "units": 23
+    },
+    {
+     "chars": 38791,
+     "code_lines": 959,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-023.txt",
+     "lines": 997,
+     "lines_over_2000_chars": 0,
+     "sha256": "19b3014c50fca9d20544637eab8682f80a37a6de71436935169b5386668e9295",
+     "target": "T11",
+     "units": 6
+    },
+    {
+     "chars": 58665,
+     "code_lines": 640,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-024.txt",
+     "lines": 1142,
+     "lines_over_2000_chars": 0,
+     "sha256": "345a2c5a8b6551fc9524104d9bc57b7a24d8015e77ca6c0f6009571e61b4e9fe",
+     "target": "T12",
+     "units": 50
+    },
+    {
+     "chars": 58897,
+     "code_lines": 456,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-025.txt",
+     "lines": 841,
+     "lines_over_2000_chars": 0,
+     "sha256": "48885e7abf8e463ae508075ced23840a5789c3414478adc7d886f811736abb71",
+     "target": "T12",
+     "units": 38
+    },
+    {
+     "chars": 59195,
+     "code_lines": 746,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-026.txt",
+     "lines": 1261,
+     "lines_over_2000_chars": 0,
+     "sha256": "b2b36775f216d424d3fa65f7d3a8725ba80624fb4fce52dbc619b4ba9b3bbbff",
+     "target": "T12",
+     "units": 44
+    },
+    {
+     "chars": 58275,
+     "code_lines": 801,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-027.txt",
+     "lines": 1172,
+     "lines_over_2000_chars": 0,
+     "sha256": "38e3b9eb8f4723c4a1fb9fdbf818a0432cfa8278866ce9ddc9026e66ceb885a1",
+     "target": "T12",
+     "units": 39
+    },
+    {
+     "chars": 58303,
+     "code_lines": 802,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-028.txt",
+     "lines": 1305,
+     "lines_over_2000_chars": 0,
+     "sha256": "f1a3af7665cdc9150aadaed2fe42bb3d88c37fce23fc4cb5b8ca05ae36d726ea",
+     "target": "T12",
+     "units": 45
+    },
+    {
+     "chars": 58188,
+     "code_lines": 653,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-029.txt",
+     "lines": 1158,
+     "lines_over_2000_chars": 0,
+     "sha256": "b8331ac9292c7a4e879e425445b8ca4d3420eb6ce2af3b7554ced62640e611bf",
+     "target": "T12",
+     "units": 45
+    },
+    {
+     "chars": 59542,
+     "code_lines": 563,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-030.txt",
+     "lines": 973,
+     "lines_over_2000_chars": 0,
+     "sha256": "eb08c245862fd8dc7aa07710dbab1c70b3f53a362b26396a5aea31824ee5479a",
+     "target": "T12",
+     "units": 42
+    },
+    {
+     "chars": 53719,
+     "code_lines": 675,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-031.txt",
+     "lines": 1164,
+     "lines_over_2000_chars": 0,
+     "sha256": "f093bebeb64abf2a0561b1870e05460df0b7125ea5585c12eb8c7365eb901fb5",
+     "target": "T12",
+     "units": 36
+    },
+    {
+     "chars": 58534,
+     "code_lines": 536,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-032.txt",
+     "lines": 1019,
+     "lines_over_2000_chars": 0,
+     "sha256": "e4f57c7f0fba0581192093d2bd9588ac0fa9e87fe8297272eb7c1c9783e55540",
+     "target": "T13",
+     "units": 45
+    },
+    {
+     "chars": 57759,
+     "code_lines": 600,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-033.txt",
+     "lines": 959,
+     "lines_over_2000_chars": 0,
+     "sha256": "28dfec9e34db849cf1bd6ce317e402580abea57de88b8cc76224973c34f28c00",
+     "target": "T13",
+     "units": 27
+    },
+    {
+     "chars": 42960,
+     "code_lines": 625,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-034.txt",
+     "lines": 1023,
+     "lines_over_2000_chars": 0,
+     "sha256": "3d06d09a3992ef624e98e9a626414a2ad676415d8ecdb69955197e7b75910907",
+     "target": "T13",
+     "units": 16
+    }
+   ],
+   "shards": 34,
+   "system_chars": 1505,
+   "system_sha256": "91c9ff286ef6b34ab3d3406a9a69b96d221cecbde8cf8d3713cd61985ad16719"
+  },
+  "C": {
+   "chars_presented_one_attempt_each": 1873157,
+   "code_rows_merged_by_redaction": 0,
+   "distinct_lines_shown": 20058,
+   "instructions_chars": 6437,
+   "instructions_sha256": "a435eb85718f5736b679824ba754581a7dfd43f4e42e53a3967b22d16dcfc2a7",
+   "lines_over_2000_chars": 0,
+   "prompt_chars_per_reviewer": 7942,
+   "shard_chars_total": 1603129,
+   "shard_files": [
+    {
+     "chars": 19145,
+     "code_lines": 315,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-001.txt",
+     "lines": 421,
+     "lines_over_2000_chars": 0,
+     "sha256": "5b8626bdfe279a48a8b5603b6b8a6b7e0b71ea5f19c186de36261da8fcbfed12",
+     "target": "T01",
+     "units": 13
+    },
+    {
+     "chars": 24992,
+     "code_lines": 363,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-002.txt",
+     "lines": 572,
+     "lines_over_2000_chars": 0,
+     "sha256": "3a950a587b795ce25b74c94e3a23f3d9d32a15c11e339146126636fdfd1f0c47",
+     "target": "T02",
+     "units": 26
+    },
+    {
+     "chars": 57390,
+     "code_lines": 810,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-003.txt",
+     "lines": 1062,
+     "lines_over_2000_chars": 0,
+     "sha256": "6d2e086f97f68b150a8915d805b3edc902854c82af068e38bbb19eb28745152c",
+     "target": "T03",
+     "units": 22
+    },
+    {
+     "chars": 58383,
+     "code_lines": 888,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-004.txt",
+     "lines": 1067,
+     "lines_over_2000_chars": 0,
+     "sha256": "c1bfe53dd7b391f910cb70047b9696690cc7759fa075762a1e1f7aa26b9af01b",
+     "target": "T03",
+     "units": 17
+    },
+    {
+     "chars": 58751,
+     "code_lines": 909,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-005.txt",
+     "lines": 1091,
+     "lines_over_2000_chars": 0,
+     "sha256": "b6c9c3f30812ea8b90d373e7bfd0599389dd7027fc83ac676058ccb41cee1d67",
+     "target": "T03",
+     "units": 17
+    },
+    {
+     "chars": 58601,
+     "code_lines": 779,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-006.txt",
+     "lines": 1128,
+     "lines_over_2000_chars": 0,
+     "sha256": "7fcb9640ed1b6d79e918b974fe392f64202919e5109b82631462846866d5eea2",
+     "target": "T03",
+     "units": 20
+    },
+    {
+     "chars": 58074,
+     "code_lines": 801,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-007.txt",
+     "lines": 1072,
+     "lines_over_2000_chars": 0,
+     "sha256": "2617aca778e1e988c15998563b01f3ada0a9ea1443f0fc965378f1d7da8c0262",
+     "target": "T03",
+     "units": 23
+    },
+    {
+     "chars": 28803,
+     "code_lines": 465,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-008.txt",
+     "lines": 614,
+     "lines_over_2000_chars": 0,
+     "sha256": "7bb126f3039b15b2b23b228a5b6dd796fdb3e2d9dbb6638a9d9f0c597ccd1fa7",
+     "target": "T03",
+     "units": 14
+    },
+    {
+     "chars": 32056,
+     "code_lines": 303,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-009.txt",
+     "lines": 678,
+     "lines_over_2000_chars": 0,
+     "sha256": "f114166a6f8e664b14aca520f3530ee66513edb9f846dba5b1f0f82e905a28e5",
+     "target": "T04",
+     "units": 39
+    },
+    {
+     "chars": 13130,
+     "code_lines": 277,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-010.txt",
+     "lines": 356,
+     "lines_over_2000_chars": 0,
+     "sha256": "2c3032cd7b65772c19ec076bc142f7caac652cb83d4468d2dd269a1f283ea522",
+     "target": "T05",
+     "units": 10
+    },
+    {
+     "chars": 15987,
+     "code_lines": 195,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-011.txt",
+     "lines": 379,
+     "lines_over_2000_chars": 0,
+     "sha256": "eebe94025f5d5f10e1eb7ee12dc4531da03175cd9edbea42a5e4ea537ae73568",
+     "target": "T06",
+     "units": 24
+    },
+    {
+     "chars": 56796,
+     "code_lines": 589,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-012.txt",
+     "lines": 1136,
+     "lines_over_2000_chars": 0,
+     "sha256": "6685b3616dfb7c992d6d6a6e2bb559b7b0bd3d4c6f92877096d462f9b5cd21df",
+     "target": "T07",
+     "units": 61
+    },
+    {
+     "chars": 58834,
+     "code_lines": 650,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-013.txt",
+     "lines": 1142,
+     "lines_over_2000_chars": 0,
+     "sha256": "b3758b4c3179724b256abf7fa77defbbf3bbbaa4f90d76c73ae28cc9d607140a",
+     "target": "T07",
+     "units": 43
+    },
+    {
+     "chars": 59650,
+     "code_lines": 650,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-014.txt",
+     "lines": 1173,
+     "lines_over_2000_chars": 0,
+     "sha256": "74699a0432e8c3eecc8de891e9cf80c096b1beb041168e4f623d06f94f9e1cf8",
+     "target": "T07",
+     "units": 57
+    },
+    {
+     "chars": 20535,
+     "code_lines": 404,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-015.txt",
+     "lines": 536,
+     "lines_over_2000_chars": 0,
+     "sha256": "50470438a39a1ebbc67e8b709ac9137cb421e7eb4abec5c6b3fe485518d92bfa",
+     "target": "T07",
+     "units": 4
+    },
+    {
+     "chars": 58571,
+     "code_lines": 968,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-016.txt",
+     "lines": 1354,
+     "lines_over_2000_chars": 0,
+     "sha256": "926b1dbfe87af95f638d83f7841b430cfdee437724f0d735b28e13255640d0ba",
+     "target": "T08",
+     "units": 46
+    },
+    {
+     "chars": 59294,
+     "code_lines": 510,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-017.txt",
+     "lines": 936,
+     "lines_over_2000_chars": 0,
+     "sha256": "d5d1603380d40134598dd7186f3279eac93587152e7b6069b2a116c264e90f5a",
+     "target": "T08",
+     "units": 36
+    },
+    {
+     "chars": 59537,
+     "code_lines": 430,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-018.txt",
+     "lines": 935,
+     "lines_over_2000_chars": 0,
+     "sha256": "71e4746f894f819f502f21fb5037a7ef0f2d46812d342b709dd77362bb49cbb6",
+     "target": "T08",
+     "units": 61
+    },
+    {
+     "chars": 36995,
+     "code_lines": 404,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-019.txt",
+     "lines": 823,
+     "lines_over_2000_chars": 0,
+     "sha256": "209d7fd36f59cea202f4357bbf4d427446939983b2d0a90457cba9a9afc5de35",
+     "target": "T08",
+     "units": 22
+    },
+    {
+     "chars": 57311,
+     "code_lines": 754,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-020.txt",
+     "lines": 1050,
+     "lines_over_2000_chars": 0,
+     "sha256": "628f4e7e7af37563ac84354cec4d71ab839e0414a7032bfb06048f639648c222",
+     "target": "T09",
+     "units": 34
+    },
+    {
+     "chars": 14143,
+     "code_lines": 212,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-021.txt",
+     "lines": 256,
+     "lines_over_2000_chars": 0,
+     "sha256": "a74b1914e22f90f5b362a357a8ec6f576b5a15f414c1df7433209c61d1e8c2f1",
+     "target": "T09",
+     "units": 4
+    },
+    {
+     "chars": 33323,
+     "code_lines": 326,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-022.txt",
+     "lines": 616,
+     "lines_over_2000_chars": 0,
+     "sha256": "d7b32e3a0e9054d09b02d8031b8e7c80bdafcfe307e2d3d475142516092ffe38",
+     "target": "T10",
+     "units": 23
+    },
+    {
+     "chars": 38791,
+     "code_lines": 959,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-023.txt",
+     "lines": 997,
+     "lines_over_2000_chars": 0,
+     "sha256": "19b3014c50fca9d20544637eab8682f80a37a6de71436935169b5386668e9295",
+     "target": "T11",
+     "units": 6
+    },
+    {
+     "chars": 58665,
+     "code_lines": 640,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-024.txt",
+     "lines": 1142,
+     "lines_over_2000_chars": 0,
+     "sha256": "345a2c5a8b6551fc9524104d9bc57b7a24d8015e77ca6c0f6009571e61b4e9fe",
+     "target": "T12",
+     "units": 50
+    },
+    {
+     "chars": 58897,
+     "code_lines": 456,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-025.txt",
+     "lines": 841,
+     "lines_over_2000_chars": 0,
+     "sha256": "48885e7abf8e463ae508075ced23840a5789c3414478adc7d886f811736abb71",
+     "target": "T12",
+     "units": 38
+    },
+    {
+     "chars": 59195,
+     "code_lines": 746,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-026.txt",
+     "lines": 1261,
+     "lines_over_2000_chars": 0,
+     "sha256": "b2b36775f216d424d3fa65f7d3a8725ba80624fb4fce52dbc619b4ba9b3bbbff",
+     "target": "T12",
+     "units": 44
+    },
+    {
+     "chars": 58275,
+     "code_lines": 801,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-027.txt",
+     "lines": 1172,
+     "lines_over_2000_chars": 0,
+     "sha256": "38e3b9eb8f4723c4a1fb9fdbf818a0432cfa8278866ce9ddc9026e66ceb885a1",
+     "target": "T12",
+     "units": 39
+    },
+    {
+     "chars": 58303,
+     "code_lines": 802,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-028.txt",
+     "lines": 1305,
+     "lines_over_2000_chars": 0,
+     "sha256": "f1a3af7665cdc9150aadaed2fe42bb3d88c37fce23fc4cb5b8ca05ae36d726ea",
+     "target": "T12",
+     "units": 45
+    },
+    {
+     "chars": 58188,
+     "code_lines": 653,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-029.txt",
+     "lines": 1158,
+     "lines_over_2000_chars": 0,
+     "sha256": "b8331ac9292c7a4e879e425445b8ca4d3420eb6ce2af3b7554ced62640e611bf",
+     "target": "T12",
+     "units": 45
+    },
+    {
+     "chars": 59542,
+     "code_lines": 563,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-030.txt",
+     "lines": 973,
+     "lines_over_2000_chars": 0,
+     "sha256": "eb08c245862fd8dc7aa07710dbab1c70b3f53a362b26396a5aea31824ee5479a",
+     "target": "T12",
+     "units": 42
+    },
+    {
+     "chars": 53719,
+     "code_lines": 675,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-031.txt",
+     "lines": 1164,
+     "lines_over_2000_chars": 0,
+     "sha256": "f093bebeb64abf2a0561b1870e05460df0b7125ea5585c12eb8c7365eb901fb5",
+     "target": "T12",
+     "units": 36
+    },
+    {
+     "chars": 58534,
+     "code_lines": 536,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-032.txt",
+     "lines": 1019,
+     "lines_over_2000_chars": 0,
+     "sha256": "e4f57c7f0fba0581192093d2bd9588ac0fa9e87fe8297272eb7c1c9783e55540",
+     "target": "T13",
+     "units": 45
+    },
+    {
+     "chars": 57759,
+     "code_lines": 600,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-033.txt",
+     "lines": 959,
+     "lines_over_2000_chars": 0,
+     "sha256": "28dfec9e34db849cf1bd6ce317e402580abea57de88b8cc76224973c34f28c00",
+     "target": "T13",
+     "units": 27
+    },
+    {
+     "chars": 42960,
+     "code_lines": 625,
+     "code_rows_merged_by_redaction": 0,
+     "file": "shard-034.txt",
+     "lines": 1023,
+     "lines_over_2000_chars": 0,
+     "sha256": "3d06d09a3992ef624e98e9a626414a2ad676415d8ecdb69955197e7b75910907",
+     "target": "T13",
+     "units": 16
+    }
+   ],
+   "shards": 34,
+   "system_chars": 1505,
+   "system_sha256": "91c9ff286ef6b34ab3d3406a9a69b96d221cecbde8cf8d3713cd61985ad16719"
+  }
+ },
+ "format": "aegis-al090-manifest-v1",
+ "launch_message_sha256": "09fa33f9252897d8949ba07142178e49940ca9d96d08acf208789ad16b8c8a61",
+ "parameters": {
+  "A": {
+   "budget_lines": 2000,
+   "file_pass_lines": 5000,
+   "strategy": "coverage"
+  },
+  "context_call_depth": 1,
+  "max_hypotheses_per_shard": 200,
+  "query_max_per_shard": 20,
+  "query_max_rounds": 2,
+  "shard_max_chars": 60000,
+  "shard_max_lines": 1800
+ },
+ "per_target": {
+  "T01": {
+   "A": {
+    "files": 1,
+    "slices": 2,
+    "union_lines": 202
+   },
+   "BC": {
+    "functions_covered_exactly_once": 9,
+    "functions_in_scope": 9,
+    "lines_covered_exactly_once": 315,
+    "lines_in_scope": 315,
+    "py_files_in_scope": 4,
+    "py_files_unparsed": 0,
+    "py_files_unreadable": 0,
+    "unit_parts": 13,
+    "units": 13,
+    "units_by_kind": {
+     "file-unparsed": 0,
+     "function": 9,
+     "module": 4
+    }
+   },
+   "codemap_complete": true,
+   "codemap_files_skipped": 0,
+   "codemap_sha256": "bc16ab8a4b034867cbc76546459801818e47c2f3ab3db65344074cc1e7bdfadf"
+  },
+  "T02": {
+   "A": {
+    "files": 1,
+    "slices": 6,
+    "union_lines": 33
+   },
+   "BC": {
+    "functions_covered_exactly_once": 22,
+    "functions_in_scope": 22,
+    "lines_covered_exactly_once": 363,
+    "lines_in_scope": 363,
+    "py_files_in_scope": 5,
+    "py_files_unparsed": 0,
+    "py_files_unreadable": 0,
+    "unit_parts": 26,
+    "units": 26,
+    "units_by_kind": {
+     "file-unparsed": 0,
+     "function": 22,
+     "module": 4
+    }
+   },
+   "codemap_complete": true,
+   "codemap_files_skipped": 0,
+   "codemap_sha256": "ff869acc8bcc7a95181889f7a36cce4e5239855b9f2bb34d9cee1a2bcc33699c"
+  },
+  "T03": {
+   "A": {
+    "files": 6,
+    "slices": 107,
+    "union_lines": 4510
+   },
+   "BC": {
+    "functions_covered_exactly_once": 116,
+    "functions_in_scope": 116,
+    "lines_covered_exactly_once": 4652,
+    "lines_in_scope": 4652,
+    "py_files_in_scope": 6,
+    "py_files_unparsed": 0,
+    "py_files_unreadable": 0,
+    "unit_parts": 113,
+    "units": 113,
+    "units_by_kind": {
+     "file-unparsed": 0,
+     "function": 107,
+     "module": 6
+    }
+   },
+   "codemap_complete": true,
+   "codemap_files_skipped": 0,
+   "codemap_sha256": "0202df1f7e5722966bd5e5f453e769f552b168bd3d5b3ef7a40e0224c81d0c2a"
+  },
+  "T04": {
+   "A": {
+    "files": 1,
+    "slices": 10,
+    "union_lines": 208
+   },
+   "BC": {
+    "functions_covered_exactly_once": 36,
+    "functions_in_scope": 36,
+    "lines_covered_exactly_once": 303,
+    "lines_in_scope": 303,
+    "py_files_in_scope": 3,
+    "py_files_unparsed": 0,
+    "py_files_unreadable": 0,
+    "unit_parts": 39,
+    "units": 39,
+    "units_by_kind": {
+     "file-unparsed": 0,
+     "function": 36,
+     "module": 3
+    }
+   },
+   "codemap_complete": true,
+   "codemap_files_skipped": 0,
+   "codemap_sha256": "868cd5eb933943a9302b8026d36fd85add12afe1adf012e44845ae5d41ba2005"
+  },
+  "T05": {
+   "A": {
+    "files": 3,
+    "slices": 8,
+    "union_lines": 228
+   },
+   "BC": {
+    "functions_covered_exactly_once": 8,
+    "functions_in_scope": 8,
+    "lines_covered_exactly_once": 277,
+    "lines_in_scope": 277,
+    "py_files_in_scope": 3,
+    "py_files_unparsed": 0,
+    "py_files_unreadable": 0,
+    "unit_parts": 10,
+    "units": 10,
+    "units_by_kind": {
+     "file-unparsed": 0,
+     "function": 7,
+     "module": 3
+    }
+   },
+   "codemap_complete": true,
+   "codemap_files_skipped": 0,
+   "codemap_sha256": "58715a7ba17601245583411646dd248e8e16c912a868611918a3de0cd775966d"
+  },
+  "T06": {
+   "A": {
+    "files": 2,
+    "slices": 7,
+    "union_lines": 52
+   },
+   "BC": {
+    "functions_covered_exactly_once": 19,
+    "functions_in_scope": 19,
+    "lines_covered_exactly_once": 195,
+    "lines_in_scope": 195,
+    "py_files_in_scope": 5,
+    "py_files_unparsed": 0,
+    "py_files_unreadable": 0,
+    "unit_parts": 24,
+    "units": 24,
+    "units_by_kind": {
+     "file-unparsed": 0,
+     "function": 19,
+     "module": 5
+    }
+   },
+   "codemap_complete": true,
+   "codemap_files_skipped": 0,
+   "codemap_sha256": "42390bec54848942593e1e003e678800a6833b4c1b22510ddb93c04c183524d2"
+  },
+  "T07": {
+   "A": {
+    "files": 4,
+    "slices": 72,
+    "union_lines": 2129
+   },
+   "BC": {
+    "functions_covered_exactly_once": 160,
+    "functions_in_scope": 160,
+    "lines_covered_exactly_once": 2293,
+    "lines_in_scope": 2293,
+    "py_files_in_scope": 6,
+    "py_files_unparsed": 0,
+    "py_files_unreadable": 0,
+    "unit_parts": 165,
+    "units": 165,
+    "units_by_kind": {
+     "file-unparsed": 0,
+     "function": 160,
+     "module": 5
+    }
+   },
+   "codemap_complete": true,
+   "codemap_files_skipped": 0,
+   "codemap_sha256": "4e9f34a2a7a2c0f228c423c84568c5a7f9c6a52553b195027181167054350f40"
+  },
+  "T08": {
+   "A": {
+    "files": 4,
+    "slices": 25,
+    "union_lines": 506
+   },
+   "BC": {
+    "functions_covered_exactly_once": 159,
+    "functions_in_scope": 159,
+    "lines_covered_exactly_once": 2312,
+    "lines_in_scope": 2312,
+    "py_files_in_scope": 10,
+    "py_files_unparsed": 0,
+    "py_files_unreadable": 0,
+    "unit_parts": 165,
+    "units": 165,
+    "units_by_kind": {
+     "file-unparsed": 0,
+     "function": 155,
+     "module": 10
+    }
+   },
+   "codemap_complete": true,
+   "codemap_files_skipped": 0,
+   "codemap_sha256": "4f7d43e150ddc8fcd5cdeb5a70a3c62fafe54aa605c0fda45d69e3ca620f2624"
+  },
+  "T09": {
+   "A": {
+    "files": 4,
+    "slices": 18,
+    "union_lines": 536
+   },
+   "BC": {
+    "functions_covered_exactly_once": 32,
+    "functions_in_scope": 32,
+    "lines_covered_exactly_once": 966,
+    "lines_in_scope": 966,
+    "py_files_in_scope": 6,
+    "py_files_unparsed": 0,
+    "py_files_unreadable": 0,
+    "unit_parts": 38,
+    "units": 38,
+    "units_by_kind": {
+     "file-unparsed": 0,
+     "function": 32,
+     "module": 6
+    }
+   },
+   "codemap_complete": true,
+   "codemap_files_skipped": 0,
+   "codemap_sha256": "ff6970be8e1c7de1821c4b3dabb03135420f7e90d8b8b38841bb36108e288e7f"
+  },
+  "T10": {
+   "A": {
+    "files": 2,
+    "slices": 20,
+    "union_lines": 326
+   },
+   "BC": {
+    "functions_covered_exactly_once": 21,
+    "functions_in_scope": 21,
+    "lines_covered_exactly_once": 326,
+    "lines_in_scope": 326,
+    "py_files_in_scope": 3,
+    "py_files_unparsed": 0,
+    "py_files_unreadable": 0,
+    "unit_parts": 23,
+    "units": 23,
+    "units_by_kind": {
+     "file-unparsed": 0,
+     "function": 21,
+     "module": 2
+    }
+   },
+   "codemap_complete": true,
+   "codemap_files_skipped": 0,
+   "codemap_sha256": "5ebb2a3dc23ef0fbf10013e1e7f0e54b814dca5fd2e83389ce2201d7c99ee972"
+  },
+  "T11": {
+   "A": {
+    "files": 3,
+    "slices": 5,
+    "union_lines": 99
+   },
+   "BC": {
+    "functions_covered_exactly_once": 2,
+    "functions_in_scope": 2,
+    "lines_covered_exactly_once": 959,
+    "lines_in_scope": 959,
+    "py_files_in_scope": 5,
+    "py_files_unparsed": 1,
+    "py_files_unreadable": 0,
+    "unit_parts": 6,
+    "units": 6,
+    "units_by_kind": {
+     "file-unparsed": 1,
+     "function": 2,
+     "module": 3
+    }
+   },
+   "codemap_complete": false,
+   "codemap_files_skipped": 1,
+   "codemap_sha256": "d33573cde39808ca0c2c16910feae9d30961cd7240b75c68df657151791bea9e"
+  },
+  "T12": {
+   "A": {
+    "files": 17,
+    "slices": 211,
+    "union_lines": 4181
+   },
+   "BC": {
+    "functions_covered_exactly_once": 325,
+    "functions_in_scope": 325,
+    "lines_covered_exactly_once": 5336,
+    "lines_in_scope": 5336,
+    "py_files_in_scope": 25,
+    "py_files_unparsed": 0,
+    "py_files_unreadable": 0,
+    "unit_parts": 339,
+    "units": 339,
+    "units_by_kind": {
+     "file-unparsed": 0,
+     "function": 314,
+     "module": 25
+    }
+   },
+   "codemap_complete": true,
+   "codemap_files_skipped": 0,
+   "codemap_sha256": "99b0dd7a66c6b1637ac3f64cce909a5ed003984f68d2ef2658f1b75586a8bccd"
+  },
+  "T13": {
+   "A": {
+    "files": 2,
+    "slices": 41,
+    "union_lines": 1551
+   },
+   "BC": {
+    "functions_covered_exactly_once": 90,
+    "functions_in_scope": 90,
+    "lines_covered_exactly_once": 1761,
+    "lines_in_scope": 1761,
+    "py_files_in_scope": 3,
+    "py_files_unparsed": 0,
+    "py_files_unreadable": 0,
+    "unit_parts": 88,
+    "units": 88,
+    "units_by_kind": {
+     "file-unparsed": 0,
+     "function": 86,
+     "module": 2
+    }
+   },
+   "codemap_complete": true,
+   "codemap_files_skipped": 0,
+   "codemap_sha256": "299f78a86e0cb590e62ba2e74fe6ce9c1b9bd8e001546e6ee6b0759a1abb2e4f"
+  }
+ },
+ "prereg_version": "al090-prereg-v1",
+ "private_sha256": {
+  "aliases.json": "67bf74bc9465b9461ad27c61c3129ef9d1105b4cce15db52c065956fdcf81dfe",
+  "ranges.json": "7e1d51597abbae24aa31365ef0ff77fa0ae1d35f40407563aff917212f13c0df",
+  "slices-A.json": "a2a5037554c54d58461229af18d3e43f3629fbbcd94a9b378ad6e5338362aed2"
+ },
+ "resume_message_c_sha256": "65609a37164f95ac89ebf2efe8a63a544cf95027806755c8895962178e0052a6",
+ "reviewer_prompt_version": "aegis-al090-reviewer-v1",
+ "set": "cve4",
+ "targets": 13,
+ "targets_file_sha256": "e99780a133a3368f4cd2399f39279d70421d6aaa022347d31904c3cab57d2abe"
+}

@@ -288,4 +288,10 @@ cve3 の取得 2.6 GB、パケット作成は cve3 で約 1 分。
 
 ## 14. 逸脱の記録
 
-（事前登録のコミットの後に変えたことがあれば、ここに日付・内容・影響を書く。現時点で無し。）
+（事前登録のコミットの後に変えたことがあれば、ここに日付・内容・影響を書く。）
+
+- 2026-12-02、段 2（cve4 のパケット作成）: 既存の取得ツール `benchmark_oss.subset_commit` が、include が空文字列（リポジトリ直下。cve4 の
+  blender-mcp だけ）の対象で `git ls-tree -- ''` を呼んで失敗した（git は空の pathspec を受け付けない）。`subset_commit` で空文字列を `.` に
+  読み替えるよう直し、合成の一時リポジトリの試験（`tests/unit/test_benchmark_subset.py`）を足した。採点範囲（`target_in_scope`、空文字列は全体に一致）・
+  構成・指示書・採点器・`abc_packets.py`（sha256 `3d646b34…8db1`、事前登録と同一）は変えていない。cve・cve2・cve3・heldout には空の include が無く、
+  影響しない。これは事前登録の内容の変更ではなく、凍結時に未実行だった配線（benchmark-independent4.md §4）の不具合の修正である。

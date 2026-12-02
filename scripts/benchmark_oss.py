@@ -579,9 +579,12 @@ def subset_commit(t: Target, repo: Path) -> str:
     大きなモノレポ（skf-labs）は製品の書き出し上限（総バイト数）に達して採点対象のファイルが
     書き出されないため、採点範囲だけを書き出せるようにする。blob は固定コミットのものを
     そのまま使い（ls-tree → update-index）、作業ツリーは変更しない。
+    include の空文字列（リポジトリ直下。cve4 の blender-mcp、``target_in_scope`` では全体に一致）は
+    git の pathspec に空文字列を渡せないため ``.`` にする（AL-090 で判明。採点範囲は変わらない）。
     """
 
-    listing = _git(repo, "ls-tree", "-r", t.commit, "--", *t.include)
+    specs = [p if p else "." for p in t.include]
+    listing = _git(repo, "ls-tree", "-r", t.commit, "--", *specs)
     if not listing:
         raise SystemExit(f"{t.name}: include paths not found at {t.commit}")
     env = _SUBSET_ENV | {"GIT_INDEX_FILE": str(repo / ".git" / "aegis-bench-subset.index")}
