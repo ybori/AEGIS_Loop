@@ -1,0 +1,800 @@
+{
+ "description": "Ground truth for --set cve3: vulnerable locations (file:line at the vulnerable commit) of real advisories. Labeled from the advisory text and the fix diff BEFORE any scanner or slicer was run on these targets; committed separately before the first scan.",
+ "labeler": "single labeler (Claude, AI agent); see docs/evidence/benchmark-independent3.md for limitations",
+ "labeled_at": "2026-12-01",
+ "counting": "one item per vulnerable sink call (or flawed check) that the fix commit changes or removes; when the fix does not touch the location of the assigned class, the location named in the advisory text (noted per item). Per-advisory recall = advisory counted as detected if any of its items is matched.",
+ "line_convention": "injection classes: the sink call line; config/secret classes: the assignment line; flawed validation without a local sink: the check line",
+ "detectable": "true = a pattern or taint rule (possibly inter-procedural) could flag this line in principle; false = needs semantics beyond such a rule (library-internal logic, completeness of a denylist/sanitiser, missing authorisation option, escaping inside a generated script)",
+ "items": [
+  {
+   "target": "searchor",
+   "advisory": "GHSA-66m2-493m-crh2",
+   "commit": "ddbe198467ef2bd37096c5bd7b3fe313eabed39d",
+   "path": "src/searchor/main.py",
+   "line": 32,
+   "class": "code-eval",
+   "detectable": true,
+   "note": "eval() of an f-string built from the CLI engine/query arguments"
+  },
+  {
+   "target": "pgadmin4",
+   "advisory": "GHSA-w2p4-p4rh-qcm3",
+   "commit": "ed52a44b176a9a78eb65ac08a961cbaa295d4654",
+   "path": "web/pgadmin/tools/restore/__init__.py",
+   "line": 378,
+   "class": "code-eval",
+   "detectable": false,
+   "note": "use_sql_utility runs an uploaded PLAIN SQL file through psql without blocking psql meta-commands (the fix inserts the check at the start of this function)"
+  },
+  {
+   "target": "smolagents",
+   "advisory": "GHSA-6v92-r5mx-h5fx",
+   "commit": "41b1d7fd3034f386f9d1e64d082a16956bded0e8",
+   "path": "src/smolagents/local_python_executor.py",
+   "line": 827,
+   "class": "code-eval",
+   "detectable": false,
+   "note": "evaluate_name returns a static tool without the safer-result check, so modules are reachable through attributes of allowed functions (sandbox escape)"
+  },
+  {
+   "target": "salt",
+   "advisory": "GHSA-fcr4-h6c4-rvvp",
+   "commit": "884324da7f570890e4bb28fd96ce0e058e8f0663",
+   "path": "salt/utils/gitfs.py",
+   "line": 2627,
+   "class": "command-injection",
+   "detectable": false,
+   "note": "git remote URL from on-demand pillar data passed to the git provider without validation"
+  },
+  {
+   "target": "salt",
+   "advisory": "GHSA-fcr4-h6c4-rvvp",
+   "commit": "884324da7f570890e4bb28fd96ce0e058e8f0663",
+   "path": "salt/pillar/__init__.py",
+   "line": 638,
+   "class": "command-injection",
+   "detectable": false,
+   "note": "__valid_on_demand_ext_pillar returns False but leaves self.ext set, so the disallowed on-demand pillar is still rendered"
+  },
+  {
+   "target": "apkleaks",
+   "advisory": "GHSA-8434-v7xw-8m9x",
+   "commit": "8577b7af6224bf0a5455b552963c46721308d2ff",
+   "path": "apkleaks/apkleaks.py",
+   "line": 88,
+   "class": "command-injection",
+   "detectable": true,
+   "note": "os.system(dec) with dec built by % formatting from the APK-derived path"
+  },
+  {
+   "target": "paddle",
+   "advisory": "GHSA-j5h9-9r39-43q5",
+   "commit": "5252c5d358807edcb5b61b06e4853b894478c0bf",
+   "path": "python/paddle/incubate/distributed/fleet/fleet_util.py",
+   "line": 1320,
+   "class": "command-injection",
+   "detectable": true,
+   "note": "os.popen(\"echo -n \" + days)"
+  },
+  {
+   "target": "paddle",
+   "advisory": "GHSA-j5h9-9r39-43q5",
+   "commit": "5252c5d358807edcb5b61b06e4853b894478c0bf",
+   "path": "python/paddle/incubate/distributed/fleet/fleet_util.py",
+   "line": 1321,
+   "class": "command-injection",
+   "detectable": true,
+   "note": "os.popen(\"echo -n \" + hours)"
+  },
+  {
+   "target": "vllm",
+   "advisory": "GHSA-hjq4-87xh-g4fv",
+   "commit": "9420a1fc30af1a632bbc2c66eb8668f3af41f026",
+   "path": "vllm/distributed/utils.py",
+   "line": 170,
+   "class": "deserialization",
+   "detectable": true,
+   "note": "pickle.loads of data received through the TCPStore in StatelessProcessGroup.recv_obj (root cause named in the advisory; the fix only restricts the listening address)"
+  },
+  {
+   "target": "sglang",
+   "advisory": "GHSA-9w53-xr52-mwgj",
+   "commit": "f80371ff8cb7d7308aea818e54d68de464972856",
+   "path": "python/sglang/srt/utils/common.py",
+   "line": 2102,
+   "class": "deserialization",
+   "detectable": true,
+   "note": "ForkingPickler.loads(data) in MultiprocessingSerializer.deserialize (request-supplied serialized tensors)"
+  },
+  {
+   "target": "python-socketio",
+   "advisory": "GHSA-g8c6-8fjj-2r4m",
+   "commit": "a59c6f520059eb095ab4472e5192ce3e486875d9",
+   "path": "src/socketio/async_aiopika_manager.py",
+   "line": 116,
+   "class": "deserialization",
+   "detectable": true,
+   "note": "pickle.loads of a message-queue body"
+  },
+  {
+   "target": "python-socketio",
+   "advisory": "GHSA-g8c6-8fjj-2r4m",
+   "commit": "a59c6f520059eb095ab4472e5192ce3e486875d9",
+   "path": "src/socketio/async_pubsub_manager.py",
+   "line": 207,
+   "class": "deserialization",
+   "detectable": true,
+   "note": "pickle.loads of a pub/sub message"
+  },
+  {
+   "target": "python-socketio",
+   "advisory": "GHSA-g8c6-8fjj-2r4m",
+   "commit": "a59c6f520059eb095ab4472e5192ce3e486875d9",
+   "path": "src/socketio/kafka_manager.py",
+   "line": 65,
+   "class": "deserialization",
+   "detectable": true,
+   "note": "pickle.loads of a Kafka message value"
+  },
+  {
+   "target": "python-socketio",
+   "advisory": "GHSA-g8c6-8fjj-2r4m",
+   "commit": "a59c6f520059eb095ab4472e5192ce3e486875d9",
+   "path": "src/socketio/pubsub_manager.py",
+   "line": 201,
+   "class": "deserialization",
+   "detectable": true,
+   "note": "pickle.loads of a pub/sub message"
+  },
+  {
+   "target": "python-socketio",
+   "advisory": "GHSA-g8c6-8fjj-2r4m",
+   "commit": "a59c6f520059eb095ab4472e5192ce3e486875d9",
+   "path": "src/socketio/zmq_manager.py",
+   "line": 97,
+   "class": "deserialization",
+   "detectable": true,
+   "note": "pickle.loads of a ZeroMQ message"
+  },
+  {
+   "target": "lxdui",
+   "advisory": "GHSA-p4xh-4869-8vrg",
+   "commit": "5ef2bb4100dfc4781e3b775cb86465c39d64d38b",
+   "path": "app/__metadata__.py",
+   "line": 31,
+   "class": "hardcoded-secret",
+   "detectable": true,
+   "note": "fixed JWT secret key in the embedded default configuration (value not recorded here)"
+  },
+  {
+   "target": "lemur",
+   "advisory": "GHSA-5fqv-mpj8-h7gm",
+   "commit": "f5c0c643ab2cfee2c672b0059702759bfc29913b",
+   "path": "lemur/common/utils.py",
+   "line": 61,
+   "class": "insecure-random",
+   "detectable": true,
+   "note": "random.choice for the challenge string"
+  },
+  {
+   "target": "lemur",
+   "advisory": "GHSA-5fqv-mpj8-h7gm",
+   "commit": "f5c0c643ab2cfee2c672b0059702759bfc29913b",
+   "path": "lemur/common/utils.py",
+   "line": 62,
+   "class": "insecure-random",
+   "detectable": true,
+   "note": "random.choice for the challenge string"
+  },
+  {
+   "target": "lemur",
+   "advisory": "GHSA-5fqv-mpj8-h7gm",
+   "commit": "f5c0c643ab2cfee2c672b0059702759bfc29913b",
+   "path": "lemur/common/utils.py",
+   "line": 63,
+   "class": "insecure-random",
+   "detectable": true,
+   "note": "random.choice for the challenge string"
+  },
+  {
+   "target": "lemur",
+   "advisory": "GHSA-5fqv-mpj8-h7gm",
+   "commit": "f5c0c643ab2cfee2c672b0059702759bfc29913b",
+   "path": "lemur/common/utils.py",
+   "line": 64,
+   "class": "insecure-random",
+   "detectable": true,
+   "note": "random.choice for the challenge string"
+  },
+  {
+   "target": "lemur",
+   "advisory": "GHSA-5fqv-mpj8-h7gm",
+   "commit": "f5c0c643ab2cfee2c672b0059702759bfc29913b",
+   "path": "lemur/common/utils.py",
+   "line": 70,
+   "class": "insecure-random",
+   "detectable": true,
+   "note": "random.choice for get_random_secret"
+  },
+  {
+   "target": "lemur",
+   "advisory": "GHSA-5fqv-mpj8-h7gm",
+   "commit": "f5c0c643ab2cfee2c672b0059702759bfc29913b",
+   "path": "lemur/common/utils.py",
+   "line": 71,
+   "class": "insecure-random",
+   "detectable": true,
+   "note": "random.choice for get_random_secret"
+  },
+  {
+   "target": "lemur",
+   "advisory": "GHSA-5fqv-mpj8-h7gm",
+   "commit": "f5c0c643ab2cfee2c672b0059702759bfc29913b",
+   "path": "lemur/common/utils.py",
+   "line": 72,
+   "class": "insecure-random",
+   "detectable": true,
+   "note": "random.choice for get_random_secret"
+  },
+  {
+   "target": "lemur",
+   "advisory": "GHSA-5fqv-mpj8-h7gm",
+   "commit": "f5c0c643ab2cfee2c672b0059702759bfc29913b",
+   "path": "lemur/common/utils.py",
+   "line": 73,
+   "class": "insecure-random",
+   "detectable": true,
+   "note": "random.choice for get_random_secret"
+  },
+  {
+   "target": "lemur",
+   "advisory": "GHSA-5fqv-mpj8-h7gm",
+   "commit": "f5c0c643ab2cfee2c672b0059702759bfc29913b",
+   "path": "docker/src/lemur.conf.py",
+   "line": 21,
+   "class": "insecure-random",
+   "detectable": true,
+   "note": "random.choice for config secrets"
+  },
+  {
+   "target": "lemur",
+   "advisory": "GHSA-5fqv-mpj8-h7gm",
+   "commit": "f5c0c643ab2cfee2c672b0059702759bfc29913b",
+   "path": "docker/src/lemur.conf.py",
+   "line": 22,
+   "class": "insecure-random",
+   "detectable": true,
+   "note": "random.choice for config secrets"
+  },
+  {
+   "target": "lemur",
+   "advisory": "GHSA-5fqv-mpj8-h7gm",
+   "commit": "f5c0c643ab2cfee2c672b0059702759bfc29913b",
+   "path": "docker/src/lemur.conf.py",
+   "line": 23,
+   "class": "insecure-random",
+   "detectable": true,
+   "note": "random.choice for config secrets"
+  },
+  {
+   "target": "lemur",
+   "advisory": "GHSA-5fqv-mpj8-h7gm",
+   "commit": "f5c0c643ab2cfee2c672b0059702759bfc29913b",
+   "path": "docker/src/lemur.conf.py",
+   "line": 24,
+   "class": "insecure-random",
+   "detectable": true,
+   "note": "random.choice for config secrets"
+  },
+  {
+   "target": "vantage6",
+   "advisory": "GHSA-m3mq-f375-5vgh",
+   "commit": "e0f1841b310f6f610e8137db2506cf683ce154d0",
+   "path": "vantage6-server/vantage6/server/__init__.py",
+   "line": 304,
+   "class": "insecure-random",
+   "detectable": true,
+   "note": "default JWT secret key generated with uuid.uuid1()"
+  },
+  {
+   "target": "pyrad",
+   "advisory": "GHSA-q4v3-wmm6-hcrx",
+   "commit": "ddfedb2993b9dd66940da52d9bda281ab54aaaf4",
+   "path": "pyrad/packet.py",
+   "line": 37,
+   "class": "insecure-random",
+   "detectable": true,
+   "note": "packet id from random.randrange"
+  },
+  {
+   "target": "pyrad",
+   "advisory": "GHSA-q4v3-wmm6-hcrx",
+   "commit": "ddfedb2993b9dd66940da52d9bda281ab54aaaf4",
+   "path": "pyrad/packet.py",
+   "line": 211,
+   "class": "insecure-random",
+   "detectable": true,
+   "note": "RADIUS authenticator bytes from random.randrange"
+  },
+  {
+   "target": "pyrad",
+   "advisory": "GHSA-q4v3-wmm6-hcrx",
+   "commit": "ddfedb2993b9dd66940da52d9bda281ab54aaaf4",
+   "path": "pyrad/packet.py",
+   "line": 226,
+   "class": "insecure-random",
+   "detectable": true,
+   "note": "CreateID uses random.randrange"
+  },
+  {
+   "target": "flask-security",
+   "advisory": "GHSA-6qmf-fj6m-686c",
+   "commit": "25161c0ecf94e2c042082eb8f3a28df5fa326eff",
+   "path": "flask_security/utils.py",
+   "line": 505,
+   "class": "open-redirect",
+   "detectable": false,
+   "note": "validate_redirect_url relies on urlsplit netloc/scheme, which accepts \\\\\\host and ///host forms that browsers treat as absolute"
+  },
+  {
+   "target": "omero-web",
+   "advisory": "GHSA-g4rf-pc26-6hmr",
+   "commit": "9a545ba2d658ec9821103bda892141670cd13d15",
+   "path": "omeroweb/webclient/views.py",
+   "line": 260,
+   "class": "open-redirect",
+   "detectable": true,
+   "note": "HttpResponseRedirect(url) with url from request.GET after login"
+  },
+  {
+   "target": "omero-web",
+   "advisory": "GHSA-g4rf-pc26-6hmr",
+   "commit": "9a545ba2d658ec9821103bda892141670cd13d15",
+   "path": "omeroweb/webclient/views.py",
+   "line": 338,
+   "class": "open-redirect",
+   "detectable": true,
+   "note": "HttpResponseRedirect(url) in change_active_group"
+  },
+  {
+   "target": "taguette",
+   "advisory": "GHSA-5923-r76v-mprm",
+   "commit": "b34e2156a49a313c8af13885d9b0ae6fe3b1b93e",
+   "path": "taguette/web/views.py",
+   "line": 85,
+   "class": "open-redirect",
+   "detectable": true,
+   "note": "self.redirect(next_) in CookiesPrompt.post"
+  },
+  {
+   "target": "taguette",
+   "advisory": "GHSA-5923-r76v-mprm",
+   "commit": "b34e2156a49a313c8af13885d9b0ae6fe3b1b93e",
+   "path": "taguette/web/views.py",
+   "line": 144,
+   "class": "open-redirect",
+   "detectable": true,
+   "note": "self.redirect(next_) in Login._go_to_next"
+  },
+  {
+   "target": "nsupdate",
+   "advisory": "GHSA-mwvp-qr62-cvjx",
+   "commit": "1732ace5a055fd77b01226165b79783026edc142",
+   "path": "src/nsupdate/settings/base.py",
+   "line": 286,
+   "class": "other",
+   "detectable": true,
+   "note": "CSRF_COOKIE_HTTPONLY = False"
+  },
+  {
+   "target": "rdiffweb",
+   "advisory": "GHSA-m748-hjqg-rpp8",
+   "commit": "20fc0d304412cc569b21f31e52cb8b94094d6314",
+   "path": "rdiffweb/tools/secure_headers.py",
+   "line": 55,
+   "class": "other",
+   "detectable": false,
+   "note": "Secure cookie attribute is set only in a before_finalize hook attached by a HandlerTool, which does not run for error/redirect responses"
+  },
+  {
+   "target": "turbogears",
+   "advisory": "GHSA-8q38-w56m-qq2c",
+   "commit": "b5420cb7e55757d418d8fadb512dbd7803c4279c",
+   "path": "turbogears/controllers.py",
+   "line": 676,
+   "class": "other",
+   "detectable": false,
+   "note": "redirect() raises HTTPRedirect with the path without rejecting CR/LF (library API)"
+  },
+  {
+   "target": "coderedcms",
+   "advisory": "GHSA-h454-rq3m-89rc",
+   "commit": "acc37d2c1002b6242718c467da73caeaf2826709",
+   "path": "coderedcms/views.py",
+   "line": 117,
+   "class": "path-traversal",
+   "detectable": true,
+   "note": "open(fullpath) with fullpath = os.path.join(PROTECTED_MEDIA_ROOT, path) from the URL"
+  },
+  {
+   "target": "copyparty",
+   "advisory": "GHSA-pxfv-7rr3-2qjg",
+   "commit": "8f59afb1593a75b8ce8c91ceee304097a07aea6e",
+   "path": "copyparty/httpcli.py",
+   "line": 783,
+   "class": "path-traversal",
+   "detectable": true,
+   "note": "tx_file(static_path) with static_path joined from the request path under /.cpr/"
+  },
+  {
+   "target": "dagster",
+   "advisory": "GHSA-h7x8-jv97-fvvm",
+   "commit": "cb0f186667b55086346165fc8c00defa1f44a9c2",
+   "path": "python_modules/dagster/dagster/_grpc/impl.py",
+   "line": 580,
+   "class": "path-traversal",
+   "detectable": true,
+   "note": "open(os.path.abspath(notebook_path)) on a gRPC request field (only an extension check)"
+  },
+  {
+   "target": "arches",
+   "advisory": "GHSA-gmpq-xrxj-xh8m",
+   "commit": "75ce8f7cb9c08caf608569797a40ca9be585b182",
+   "path": "arches/app/models/concept.py",
+   "line": 723,
+   "class": "sql-injection",
+   "detectable": true,
+   "note": "cursor.execute(sql) with sql built by str.format from conceptid/query/languageid"
+  },
+  {
+   "target": "arches",
+   "advisory": "GHSA-gmpq-xrxj-xh8m",
+   "commit": "75ce8f7cb9c08caf608569797a40ca9be585b182",
+   "path": "arches/app/models/concept.py",
+   "line": 1216,
+   "class": "sql-injection",
+   "detectable": true,
+   "note": "cursor.execute(sql) with conceptid formatted into the query"
+  },
+  {
+   "target": "arches",
+   "advisory": "GHSA-gmpq-xrxj-xh8m",
+   "commit": "75ce8f7cb9c08caf608569797a40ca9be585b182",
+   "path": "arches/app/views/concept.py",
+   "line": 426,
+   "class": "sql-injection",
+   "detectable": true,
+   "note": "cursor.execute(sql) with request.GET query formatted into the query"
+  },
+  {
+   "target": "langgraph",
+   "advisory": "GHSA-9rwj-6rc7-p77c",
+   "commit": "02965fb5f5345d67c94af21e0663262e140e5e00",
+   "path": "libs/checkpoint-sqlite/langgraph/checkpoint/sqlite/utils.py",
+   "line": 48,
+   "class": "sql-injection",
+   "detectable": true,
+   "note": "metadata filter key interpolated into the SQL predicate f-string (executed by SqliteSaver.list)"
+  },
+  {
+   "target": "tortoise-orm",
+   "advisory": "GHSA-9j2c-x8qm-qmjq",
+   "commit": "816ff00e988f79b4ff1601f247062bb5eb9db802",
+   "path": "tortoise/filters.py",
+   "line": 82,
+   "class": "sql-injection",
+   "detectable": false,
+   "note": "LIKE pattern built from the filter value without escaping (ORM-internal quoting)"
+  },
+  {
+   "target": "tortoise-orm",
+   "advisory": "GHSA-9j2c-x8qm-qmjq",
+   "commit": "816ff00e988f79b4ff1601f247062bb5eb9db802",
+   "path": "tortoise/filters.py",
+   "line": 86,
+   "class": "sql-injection",
+   "detectable": false,
+   "note": "LIKE pattern built from the filter value without escaping (ORM-internal quoting)"
+  },
+  {
+   "target": "tortoise-orm",
+   "advisory": "GHSA-9j2c-x8qm-qmjq",
+   "commit": "816ff00e988f79b4ff1601f247062bb5eb9db802",
+   "path": "tortoise/filters.py",
+   "line": 90,
+   "class": "sql-injection",
+   "detectable": false,
+   "note": "LIKE pattern built from the filter value without escaping (ORM-internal quoting)"
+  },
+  {
+   "target": "tortoise-orm",
+   "advisory": "GHSA-9j2c-x8qm-qmjq",
+   "commit": "816ff00e988f79b4ff1601f247062bb5eb9db802",
+   "path": "tortoise/filters.py",
+   "line": 98,
+   "class": "sql-injection",
+   "detectable": false,
+   "note": "LIKE pattern built from the filter value without escaping (ORM-internal quoting)"
+  },
+  {
+   "target": "tortoise-orm",
+   "advisory": "GHSA-9j2c-x8qm-qmjq",
+   "commit": "816ff00e988f79b4ff1601f247062bb5eb9db802",
+   "path": "tortoise/filters.py",
+   "line": 102,
+   "class": "sql-injection",
+   "detectable": false,
+   "note": "LIKE pattern built from the filter value without escaping (ORM-internal quoting)"
+  },
+  {
+   "target": "tortoise-orm",
+   "advisory": "GHSA-9j2c-x8qm-qmjq",
+   "commit": "816ff00e988f79b4ff1601f247062bb5eb9db802",
+   "path": "tortoise/filters.py",
+   "line": 106,
+   "class": "sql-injection",
+   "detectable": false,
+   "note": "LIKE pattern built from the filter value without escaping (ORM-internal quoting)"
+  },
+  {
+   "target": "tortoise-orm",
+   "advisory": "GHSA-9j2c-x8qm-qmjq",
+   "commit": "816ff00e988f79b4ff1601f247062bb5eb9db802",
+   "path": "tortoise/backends/mysql/executor.py",
+   "line": 20,
+   "class": "sql-injection",
+   "detectable": false,
+   "note": "MySQL LIKE pattern built from the filter value without escaping (ORM-internal quoting)"
+  },
+  {
+   "target": "tortoise-orm",
+   "advisory": "GHSA-9j2c-x8qm-qmjq",
+   "commit": "816ff00e988f79b4ff1601f247062bb5eb9db802",
+   "path": "tortoise/backends/mysql/executor.py",
+   "line": 24,
+   "class": "sql-injection",
+   "detectable": false,
+   "note": "MySQL LIKE pattern built from the filter value without escaping (ORM-internal quoting)"
+  },
+  {
+   "target": "tortoise-orm",
+   "advisory": "GHSA-9j2c-x8qm-qmjq",
+   "commit": "816ff00e988f79b4ff1601f247062bb5eb9db802",
+   "path": "tortoise/backends/mysql/executor.py",
+   "line": 28,
+   "class": "sql-injection",
+   "detectable": false,
+   "note": "MySQL LIKE pattern built from the filter value without escaping (ORM-internal quoting)"
+  },
+  {
+   "target": "tortoise-orm",
+   "advisory": "GHSA-9j2c-x8qm-qmjq",
+   "commit": "816ff00e988f79b4ff1601f247062bb5eb9db802",
+   "path": "tortoise/backends/mysql/executor.py",
+   "line": 36,
+   "class": "sql-injection",
+   "detectable": false,
+   "note": "MySQL LIKE pattern built from the filter value without escaping (ORM-internal quoting)"
+  },
+  {
+   "target": "tortoise-orm",
+   "advisory": "GHSA-9j2c-x8qm-qmjq",
+   "commit": "816ff00e988f79b4ff1601f247062bb5eb9db802",
+   "path": "tortoise/backends/mysql/executor.py",
+   "line": 40,
+   "class": "sql-injection",
+   "detectable": false,
+   "note": "MySQL LIKE pattern built from the filter value without escaping (ORM-internal quoting)"
+  },
+  {
+   "target": "tortoise-orm",
+   "advisory": "GHSA-9j2c-x8qm-qmjq",
+   "commit": "816ff00e988f79b4ff1601f247062bb5eb9db802",
+   "path": "tortoise/backends/mysql/executor.py",
+   "line": 44,
+   "class": "sql-injection",
+   "detectable": false,
+   "note": "MySQL LIKE pattern built from the filter value without escaping (ORM-internal quoting)"
+  },
+  {
+   "target": "mobsf",
+   "advisory": "GHSA-m435-9v6r-v5f6",
+   "commit": "7645cee99e29af0dcedddcfba73b8d2c048a63a0",
+   "path": "mobsf/StaticAnalyzer/views/android/manifest_analysis.py",
+   "line": 86,
+   "class": "ssrf",
+   "detectable": true,
+   "note": "requests.get(w_url, allow_redirects=True) for a host taken from the APK manifest"
+  },
+  {
+   "target": "local-deep-research",
+   "advisory": "GHSA-9c54-gxh7-ppjc",
+   "commit": "efa556c6ae808fc69ce1ee96a3a7de662333444a",
+   "path": "src/local_deep_research/research_library/services/download_service.py",
+   "line": 1038,
+   "class": "ssrf",
+   "detectable": true,
+   "note": "requests.get(url) on a stored resource URL without the SSRF-protected wrapper"
+  },
+  {
+   "target": "local-deep-research",
+   "advisory": "GHSA-9c54-gxh7-ppjc",
+   "commit": "efa556c6ae808fc69ce1ee96a3a7de662333444a",
+   "path": "src/local_deep_research/research_library/services/download_service.py",
+   "line": 1276,
+   "class": "ssrf",
+   "detectable": true,
+   "note": "requests.get(url) fallback page fetch on the resource URL"
+  },
+  {
+   "target": "glance",
+   "advisory": "GHSA-j6mr-cm6x-h6jg",
+   "commit": "cc6ce4acbc2f72ab8d3ae62f8e7effc36fd54302",
+   "path": "glance/api/v1/images.py",
+   "line": 687,
+   "class": "ssrf",
+   "detectable": false,
+   "note": "image create proceeds with x-glance-api-copy-from without a copy_from policy check (the fix inserts the check before this line)"
+  },
+  {
+   "target": "skyvern",
+   "advisory": "GHSA-h92g-3xc3-ww2r",
+   "commit": "4905c03fd593b5ee86499a2342e97d818c26fbcb",
+   "path": "skyvern/forge/sdk/workflow/models/block.py",
+   "line": 187,
+   "class": "ssti",
+   "detectable": true,
+   "note": "jinja2 Template(potential_template) on a workflow-supplied string (not sandboxed)"
+  },
+  {
+   "target": "nonebot2",
+   "advisory": "GHSA-59j8-776v-xxxg",
+   "commit": "580d6bab36b03c3567163651080a26b7085a98e3",
+   "path": "nonebot/internal/adapter/template.py",
+   "line": 156,
+   "class": "ssti",
+   "detectable": false,
+   "note": "MessageTemplate resolves fields with the inherited string.Formatter.get_field, allowing private attribute traversal in user-built templates"
+  },
+  {
+   "target": "spacy-llm",
+   "advisory": "GHSA-793v-gxfp-9q9h",
+   "commit": "117f68963870fd2a4af4c706c40cf223c6ae6fde",
+   "path": "spacy_llm/tasks/builtin_task.py",
+   "line": 68,
+   "class": "ssti",
+   "detectable": true,
+   "note": "jinja2.Environment().from_string(self._template) (not sandboxed)"
+  },
+  {
+   "target": "django-unicorn",
+   "advisory": "GHSA-c87f-fq5g-63r2",
+   "commit": "b11b4c121b5684b042b46a88a1266e0326d64cc5",
+   "path": "django_unicorn/components/unicorn_view.py",
+   "line": 366,
+   "class": "xss",
+   "detectable": false,
+   "note": "component values serialised to the frontend without escaping (the frontend writes them into the DOM)"
+  },
+  {
+   "target": "ckan",
+   "advisory": "GHSA-6w9p-88qg-p3g3",
+   "commit": "da5dbd26da3f6d60d5ba4189b1f28619e6c2b835",
+   "path": "ckan/logic/action/create.py",
+   "line": 1015,
+   "class": "xss",
+   "detectable": false,
+   "note": "user_create stores the uploaded profile image without content-type verification (SVG with script)"
+  },
+  {
+   "target": "ckan",
+   "advisory": "GHSA-6w9p-88qg-p3g3",
+   "commit": "da5dbd26da3f6d60d5ba4189b1f28619e6c2b835",
+   "path": "ckan/logic/action/create.py",
+   "line": 765,
+   "class": "xss",
+   "detectable": false,
+   "note": "group/organization create stores the uploaded image without content-type verification"
+  },
+  {
+   "target": "sentry",
+   "advisory": "GHSA-fm88-hc3v-3www",
+   "commit": "f4e7e243bc574d60492a7bf7b7a1f0eebf90df5f",
+   "path": "src/sentry/models/platformexternalissue.py",
+   "line": 38,
+   "class": "xss",
+   "detectable": true,
+   "note": "HTML anchor built with an f-string from integration-supplied web_url/display_name"
+  },
+  {
+   "target": "sentry",
+   "advisory": "GHSA-fm88-hc3v-3www",
+   "commit": "f4e7e243bc574d60492a7bf7b7a1f0eebf90df5f",
+   "path": "src/sentry/integrations/mixins/issues.py",
+   "line": 351,
+   "class": "xss",
+   "detectable": true,
+   "note": "HTML anchor built with an f-string from the external issue link/label"
+  },
+  {
+   "target": "biopython",
+   "advisory": "GHSA-x3vf-39hj-gxr4",
+   "commit": "ead54d7b2cca66226681ee37e355f7aa783881f2",
+   "path": "Bio/Entrez/Parser.py",
+   "line": 1098,
+   "class": "xxe",
+   "detectable": false,
+   "note": "verify_security sets self.secure = True after the first trusted DTD URL, disabling host checks for later external entities"
+  },
+  {
+   "target": "python-docx",
+   "advisory": "GHSA-34wj-p5jm-2p96",
+   "commit": "19b16648093f4893bf96d7f4e008f8ea7bbf6231",
+   "path": "docx/opc/oxml.py",
+   "line": 19,
+   "class": "xxe",
+   "detectable": true,
+   "note": "lxml etree.XMLParser without resolve_entities=False"
+  },
+  {
+   "target": "python-docx",
+   "advisory": "GHSA-34wj-p5jm-2p96",
+   "commit": "19b16648093f4893bf96d7f4e008f8ea7bbf6231",
+   "path": "docx/oxml/__init__.py",
+   "line": 17,
+   "class": "xxe",
+   "detectable": true,
+   "note": "lxml etree.XMLParser without resolve_entities=False"
+  },
+  {
+   "target": "guardrails",
+   "advisory": "GHSA-f8hx-f4xw-c646",
+   "commit": "6a8c217c91d6fc1701f26f63e4442a7e2ab00512",
+   "path": "guardrails/schema/rail_schema.py",
+   "line": 353,
+   "class": "xxe",
+   "detectable": true,
+   "note": "lxml XMLParser without resolve_entities=False for a RAIL string"
+  },
+  {
+   "target": "guardrails",
+   "advisory": "GHSA-f8hx-f4xw-c646",
+   "commit": "6a8c217c91d6fc1701f26f63e4442a7e2ab00512",
+   "path": "guardrails/classes/templating/constants_container.py",
+   "line": 20,
+   "class": "xxe",
+   "detectable": true,
+   "note": "lxml XMLParser without resolve_entities=False for the constants file"
+  },
+  {
+   "target": "pyanyapi",
+   "advisory": "GHSA-vg8g-jpm9-jh8r",
+   "commit": "aebee636ad26f387850a6c8ab820ce4aac3f9adb",
+   "path": "pyanyapi/interfaces.py",
+   "line": 277,
+   "class": "yaml-load",
+   "detectable": true,
+   "note": "yaml.load(self.content) without a safe Loader"
+  },
+  {
+   "target": "django-tastypie",
+   "advisory": "GHSA-qgvw-qc2q-gv5q",
+   "commit": "bc39633ebdc99cb78f3657b2c94112efff05698b",
+   "path": "tastypie/serializers.py",
+   "line": 357,
+   "class": "yaml-load",
+   "detectable": true,
+   "note": "yaml.load(content) in from_yaml on request bodies"
+  },
+  {
+   "target": "pydrive2",
+   "advisory": "GHSA-v5f6-hjmf-9mc5",
+   "commit": "4d83d04948f16804026eaf4449ac02c75ba907a4",
+   "path": "pydrive2/settings.py",
+   "line": 117,
+   "class": "yaml-load",
+   "detectable": true,
+   "note": "yaml load(stream, Loader=Loader) with CLoader"
+  }
+ ]
+}
