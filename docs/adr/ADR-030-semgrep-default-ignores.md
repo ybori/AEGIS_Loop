@@ -1,7 +1,7 @@
 # ADR-030 Semgrep の既定の除外と大きさの上限: 検査範囲を広げるか、欠けとして記録するだけにするか
 
-- 状態: 提案（人の決定待ち）。欠けの記録（下の「全案に共通」）は AL-085 で実装済み。引数（検査範囲）は変えていない
-- 日付: 2026-12-02（提案）
+- 状態: 採用（2026-12-02、利用者の「すべて推奨で検証を進めて」により案 C）
+- 日付: 2026-12-02（提案）/ 2026-12-02（採用。調整役のエージェントが利用者の常設の指示「すべて推奨で検証を進めて」を適用して伝えた。ADR-025〜029 と同じ扱い）。Q1〜Q3 は推奨の回答（案 C・指摘を受け入れる・上限 1 MB）。AL-085 で実装
 - 関連: AL-085, AL-082（F2）, AL-081, ADR-007, ADR-018, ADR-019, FR05, FR06, NFR01, T05, T06,
   [AL-085 の記録](../evidence/AL-085-semgrep-skips.md)
 - 番号について: 同時に進んでいる作業（AL-084・AL-086）が同じ番号を使った場合は、統合時に振り直す。
@@ -47,7 +47,7 @@ run の監査とレポートに出すようにした（安全な最小限。こ�
   ラッパー推定（ADR-018）は 1 MB 超を読まないので、1 MB 超のファイルは固定ルールだけで検査される（範囲の差が残る）。
   `--x-` は Semgrep の非公開フラグで、版を上げると変わりうる（実行時に警告を出す。1.187.0 では動くことを実測）。
 
-### 案 C（推奨）: 既定の除外を外し、上限は 1 MB のまま明示する（Opengrep と同じ）
+### 案 C（推奨・採用）: 既定の除外を外し、上限は 1 MB のまま明示する（Opengrep と同じ）
 - 引数に `--x-ignore-semgrepignore-files` と `--max-target-bytes=1000000`（既定と同じ値を明示）を加える。
   1 MB 超のファイルは今回の記録で `too_large` の欠けとして partial になる。
 - 長所: `tests/`・`vendor/`・`build/` 等の欠けが無くなり、F2 の本体（修正の差分が触れうる `vendor/` 等が検査されない）が塞がる。
@@ -72,8 +72,13 @@ run の監査とレポートに出すようにした（安全な最小限。こ�
 - Q2: 案 C で `tests/`・`vendor/` 等の指摘がレポートに出ることを受け入れるか（推奨: 受け入れる。指摘の場所はパスで分かる）。
 - Q3: 上限を 1 MB のままにするか、10 MiB に上げるか（案 B）。推奨: 1 MB（Opengrep・ラッパー推定と同じ。超えたものは欠けとして出る）。
 
-## 採用した場合の作業（別 Issue）
-- `semgrep._SEMGREP_ARGS` に 2 つのフラグを加え、`tests/contract/test_semgrep_skips.py::test_semgrep_argv_is_unchanged` を
-  新しい決定に合わせて変える（この試験は「AL-085 では引数を変えていない」ことを固定している）。
-- 実イメージの試験（`tests/integration/test_semgrep_skips_docker.py`）の期待値を、`tests/` 等が検査される形に変える。
-- 既存の実 Semgrep の試験（`fixtures/semgrep-cases` 等）の指摘が変わらないことを確かめる（対象に既定の除外のディレクトリは無い）。
+## 決定と実装（2026-12-02、AL-085 の 2 つ目のコミット）
+- 案 C を採用。`semgrep._SEMGREP_ARGS` に `--x-ignore-semgrepignore-files` と `--max-target-bytes=1000000` を加えた
+  （`config/scanners.lock.json` の `required_flags` と `IMAGE_PIN.required_flags` にも記録）。
+- 欠けの記録は残す。既定の除外は引数で無効にしたので、分類では使わない（1 MB 超は `too_large`、ほかに検査されなかったものは `other`）。
+- AL-085 の 1 つ目のコミットで「引数を変えていない」ことを固定した試験（`test_semgrep_argv_is_unchanged`）は、この決定に合わせて
+  `test_semgrep_argv_disables_default_ignores_with_explicit_size_limit` に置き換えた（AL-085 で追加した試験。AL-085 以前からの試験は変えていない）。
+- 実 Semgrep で確かめたこと（[記録 §6](../evidence/AL-085-semgrep-skips.md)）: 1.187.0 でフラグが動く／`tests/` `vendor/` `build/` 等
+  14 種の下のファイルが検査され指摘が出る／1 MB 超は partial のまま／対象の `.semgrepignore` はスナップショットに書き出されず、
+  仮にスナップショットにあっても検査を外せない／既存のフィクスチャ（`semgrep-cases`・`synthetic-app`・`interfile-cases`・`codemap-cases`）の
+  検査したファイルと指摘は旧引数と完全に一致。

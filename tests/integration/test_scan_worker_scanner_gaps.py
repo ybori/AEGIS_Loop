@@ -2,7 +2,9 @@
 
 scan worker（`execute_run`）に、実物の Semgrep アダプター（`SemgrepScanner`）と、固定イメージの
 Semgrep 1.187.0 の振る舞い（既定の除外・1,000,000 バイトの上限。docs/evidence/AL-085 §2 で実測）を
-写した決定的なランナーを渡す。Docker は使わない（実 Semgrep での確認は
+写した決定的なランナーを渡す。ランナーは渡された引数に従う
+（``--x-ignore-semgrepignore-files`` があれば既定の除外を使わない、``--max-target-bytes=N`` があれば
+その上限。ADR-030 案 C）。Docker は使わない（実 Semgrep での確認は
 tests/integration/test_semgrep_skips_docker.py）。フィクスチャは実行時に作る合成リポジトリだけで、
 1 MB を超える .py も決定的な内容で作る。
 """
@@ -74,6 +76,11 @@ class EmulatedSemgrep:
         if list(args)[:1] == ["python3"]:  # ラッパー推定（ADR-018）
             return CompletedProcess(args=[], returncode=0, stdout=_EMPTY_ANALYSIS, stderr="")
         (root,) = [src for src, dst in mounts if dst == "/input"]
+        ignored = set() if "--x-ignore-semgrepignore-files" in args else _MEASURED_IGNORED
+        limit = _MEASURED_MAX_BYTES
+        for a in args:
+            if a.startswith("--max-target-bytes="):
+                limit = int(a.split("=", 1)[1])
         scanned: list[str] = []
         for dirpath, _dirs, files in os.walk(root):
             for name in files:
@@ -81,9 +88,9 @@ class EmulatedSemgrep:
                 rel = p.relative_to(root).as_posix()
                 if not name.endswith(".py"):
                     continue
-                if set(rel.split("/")[:-1]) & _MEASURED_IGNORED:
+                if set(rel.split("/")[:-1]) & ignored:
                     continue
-                if p.stat().st_size > _MEASURED_MAX_BYTES:
+                if p.stat().st_size > limit:
                     continue
                 scanned.append(rel)
         self.scanned = sorted(scanned)
@@ -145,26 +152,24 @@ def test_semgrep_skipped_files_make_run_partial_with_gap_recorded(ctx: Ctx) -> N
     run_id = ctx.start(sha=sha)
     run = ctx.execute(run_id, [SemgrepScanner(runner)])
 
-    assert runner.scanned == sorted(FILES)  # 既定の除外と 1 MB 超は検査されなかった
+    # ADR-030 案 C: tests/・vendor/ は検査され、1 MB 超だけが検査されなかった
+    assert runner.scanned == sorted([*FILES, "tests/x.py", "vendor/y.py"])
     # 検査器が黙って飛ばしたファイルがある run は completed にしない
     assert run.status == RunStatus.PARTIAL.value
     assert run.error_code == "scan_incomplete"
     # 理由ごとの件数を、終端の遷移の監査に残す（パスは残さない）
     final = _transitions(ctx, run_id)[-1]
     assert final["to"] == "partial"
-    assert final["scanner_coverage_gaps"] == [
-        "semgrep:excluded_by_default:2",
-        "semgrep:too_large:1",
-    ]
+    assert final["scanner_coverage_gaps"] == ["semgrep:too_large:1"]
     assert "coverage_gaps" not in final  # スナップショットの欠けは無い
-    assert "tests/x.py" not in json.dumps(final)
+    assert "app/big.py" not in json.dumps(final)
     # レポート（JSON・Markdown）でも未検査として、理由と件数つきで見える
     report = _report(ctx, run_id)
     assert report["run_status"] == "partial"
     (line,) = [n for n in report["not_scanned"] if "検査できなかったファイル" in n]
     assert line.startswith("semgrep: ")
-    assert "既定の除外" in line and "2 件" in line
     assert "大きすぎる" in line and "1 件" in line
+    assert "既定の除外" not in line
     md = _report(ctx, run_id, "markdown")
     assert f"- {line}" in md
     assert "（未検査の検査はありません）" not in md
@@ -183,6 +188,23 @@ def test_repo_without_skipped_files_is_unchanged(ctx: Ctx) -> None:
     assert run.error_code is None
     final = _transitions(ctx, run_id)[-1]
     assert "scanner_coverage_gaps" not in final and "coverage_gaps" not in final
+    assert _report(ctx, run_id)["not_scanned"] == []
+
+
+def test_formerly_ignored_dirs_are_scanned_and_run_completes(ctx: Ctx) -> None:
+    """ADR-030 案 C: tests/ vendor/ build/ 等だけなら（1 MB 超が無ければ）completed。"""
+
+    sha = _commit(
+        ctx.repo,
+        {"tests/x.py": "x = 1\n", "vendor/y.py": "x = 1\n", "build/g.py": "x = 1\n"},
+    )
+    runner = EmulatedSemgrep()
+    run_id = ctx.start(sha=sha)
+    run = ctx.execute(run_id, [SemgrepScanner(runner)])
+    assert runner.scanned == sorted([*FILES, "build/g.py", "tests/x.py", "vendor/y.py"])
+    assert (run.status, run.error_code) == (RunStatus.COMPLETED.value, None)
+    final = _transitions(ctx, run_id)[-1]
+    assert "scanner_coverage_gaps" not in final
     assert _report(ctx, run_id)["not_scanned"] == []
 
 
@@ -214,10 +236,7 @@ def test_scanner_and_snapshot_gaps_are_both_recorded(ctx: Ctx) -> None:
     assert run.status == RunStatus.PARTIAL.value
     final = _transitions(ctx, run_id)[-1]
     assert final["coverage_gaps"] == ["unrepresentable_filename:1"]
-    assert final["scanner_coverage_gaps"] == [
-        "semgrep:excluded_by_default:2",
-        "semgrep:too_large:1",
-    ]
+    assert final["scanner_coverage_gaps"] == ["semgrep:too_large:1"]
     not_scanned = _report(ctx, run_id)["not_scanned"]
     assert any("UTF-8" in n for n in not_scanned)
     assert any(n.startswith("semgrep: ") and "検査できなかったファイル" in n for n in not_scanned)

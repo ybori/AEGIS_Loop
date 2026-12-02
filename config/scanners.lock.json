@@ -13,7 +13,7 @@
       "license_source": "PyPI wheel METADATA License-Expression",
       "license_status": "confirmed_metadata_only",
       "output_format": "semgrep --json (results[].check_id/path/start/end, version)",
-      "required_flags": ["--metrics=off", "--disable-version-check", "--config <repo-pinned local rules>"],
+      "required_flags": ["--metrics=off", "--disable-version-check", "--config <repo-pinned local rules>", "--x-ignore-semgrepignore-files", "--max-target-bytes=1000000"],
       "notes": "Semgrep Registry rules are not used (separate rules license). extra.lines is not stored."
     },
     {

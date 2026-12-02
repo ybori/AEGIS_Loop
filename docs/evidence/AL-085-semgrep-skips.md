@@ -2,7 +2,9 @@
 
 - 実施日: 2026-12-02 / 要件: FR05 FR06 NFR01 / テスト: T05 T06 / 依存: AL-039 AL-082
 - 判断: 2026-12-02 利用者「推奨で進めて」（[AL-085](../issues/AL-085.md)）。既定の除外を外すかは [ADR-030](../adr/ADR-030-semgrep-default-ignores.md)
-  （提案・人の決定待ち）。今回は安全な最小限（欠けの記録）だけを入れ、Semgrep の引数は変えていない。
+  で提案し、2026-12-02 に利用者の「すべて推奨で検証を進めて」により案 C を採用した。
+- コミットは 2 つ。1 つ目（`06526af`）は安全な最小限（欠けの記録。Semgrep の引数は不変）、2 つ目は ADR-030 案 C の実装
+  （既定の除外を外し、上限 1 MB を明示。§6）。§1〜§5 は 1 つ目の時点の記録で、案 C で変わった点は §6 にまとめた。
 - ブランチ: `claude/al-085-semgrep-skips`（基点 `72d2379`）。自動コミットは指示によるもの。push・PR 公開はしていない。
 - 環境: Python 3.13、Docker、Semgrep 1.187.0（`semgrep/semgrep@sha256:0c8dfa7a…`、ローカルにあったものを `--pull never` で使用）、
   Gitleaks 8.30.1・Trivy 0.76.2（同じく固定イメージ）。依存の追加・更新は無い（`uv sync --frozen`）。
@@ -18,8 +20,13 @@
 | `apps/api/src/aegis_api/scan_worker.py` | 終端の遷移の監査 `run.transition` に `scanner_coverage_gaps`（`"検査器:理由:件数"` の列。パスは残さない）を追加。欠けの無い run の監査は従来どおり。多重防御として、`coverage_gaps` のある結果は検査器が success と言っても run を completed にしない（`scan_incomplete`） |
 | `apps/api/src/aegis_api/verify_worker.py` | 修正の確認の片側の検査も、`coverage_gaps` があれば完全な検査とみなさない（verified にしない。Semgrep は partial を返すので通常はこの経路の前に partial になる） |
 | `apps/api/src/aegis_api/reporting.py` | レポートの「まだ分からないこと・未検査」に、検査器ごとの欠けの行（理由と件数）を加える。例 `semgrep: 検査できなかったファイルがあります（検査器の既定の除外（tests/・vendor/・build/ 等）に当たるファイル 4 件、大きすぎるため検査器が飛ばしたファイル 1 件）。その分は未検査です。` |
-| `docs/adr/ADR-030-semgrep-default-ignores.md`・`docs/adr/README.md` | 既定の除外を外すかの提案（案 A〜D、推奨は案 C） |
+| `docs/adr/ADR-030-semgrep-default-ignores.md`・`docs/adr/README.md` | 既定の除外を外すかの提案（案 A〜D、推奨は案 C）。2 つ目のコミットで採用に更新 |
 | 試験 | §3 |
+| **2 つ目のコミット（ADR-030 案 C）** | |
+| `packages/adapters/src/aegis_adapters/semgrep.py` | `_SEMGREP_ARGS` に `--x-ignore-semgrepignore-files` と `--max-target-bytes=1000000` を追加（対象パス `/input` の前）。欠けの分類で既定の除外の名前を使わない（1 MB 超は `too_large`、ほかは `other`）。`IMAGE_PIN.required_flags` に `--x-ignore-semgrepignore-files` |
+| `config/scanners.lock.json` | semgrep の `required_flags` に `--x-ignore-semgrepignore-files`・`--max-target-bytes=1000000` を記録（イメージ・版・ダイジェストは不変） |
+| `packages/adapters/src/aegis_adapters/coverage.py` | 既定の除外の名前は「無効にしたものの実測記録」とする注記のみ（値は不変） |
+| 試験 | AL-085 の 1 つ目のコミットで追加した 3 ファイルの期待値を案 C に合わせて更新・追加（§6）。AL-085 以前からの試験は変えていない |
 
 ### 理由の語について
 最初は `excluded_by_default_ignore` としたが、監査のメタデータは保存時に再マスクされ、`semgrep:excluded_by_default_ignore:2` が
@@ -79,13 +86,13 @@ Semgrep は飛ばした理由を JSON に出さない（`--verbose` は `--quiet
 ## 3. 試験
 | 試験 | 内容 | マーカー |
 |---|---|---|
-| `tests/contract/test_semgrep_skips.py`（37 件） | 固定の合成 JSON。`tests/x.py`・`vendor/y.py`・`sub/tests/n.py`・1,000,001 バイトの `.py` で partial と理由ごとの件数、`other`、対照（全て検査済み・`.pyi`・テンプレート・`Tests/`・ちょうど 1,000,000 バイト → success・注記なし）、検査対象の無いスナップショット、`paths.scanned` が無い・不正（6 形）、実測した 14 種それぞれ、除外の集合と上限の値、除外の下の大きなファイルは 1 回だけ数える、リンクは数えない、`errors` との併発、**引数が変わっていない**こと、分類・注記の補助、監査の再マスクで理由の語が消えないこと、Opengrep・Bandit の欠けの構造化と従来の注記・対照 | safety |
-| `tests/integration/test_scan_worker_scanner_gaps.py`（5 件） | scan worker に実物の `SemgrepScanner` と、固定イメージの振る舞いを写した決定的なランナーを渡す。`tests/x.py`・`vendor/y.py`・1,100,000 バイトの `.py` で run が partial・`scan_incomplete`、監査に `["semgrep:excluded_by_default:2", "semgrep:too_large:1"]`（パスなし）、レポート（JSON・Markdown）と `GET /runs/{id}` で見える／対照（欠けなし → completed・監査に項目なし・`not_scanned` 空）／success と称して欠けを返す検査器でも completed にしない／スナップショットの欠け（AL-081）と併発／修正の確認で verified にしない | safety |
-| `tests/integration/test_semgrep_skips_docker.py`（4 件） | 実 Semgrep（固定イメージ、取得しない）。アダプター単体で partial と `{"excluded_by_default": 4, "too_large": 1}`、対照（ちょうど 1,000,000 バイトを含む）で success、scan worker で partial と監査・レポート、対照で completed | なし（Docker・イメージが無ければ skip するため） |
+| `tests/contract/test_semgrep_skips.py`（1 つ目 37 件。案 C で 38 件。内容の変化は §6） | 固定の合成 JSON。`tests/x.py`・`vendor/y.py`・`sub/tests/n.py`・1,000,001 バイトの `.py` で partial と理由ごとの件数、`other`、対照（全て検査済み・`.pyi`・テンプレート・`Tests/`・ちょうど 1,000,000 バイト → success・注記なし）、検査対象の無いスナップショット、`paths.scanned` が無い・不正（6 形）、実測した 14 種それぞれ、除外の集合と上限の値、除外の下の大きなファイルは 1 回だけ数える、リンクは数えない、`errors` との併発、**引数が変わっていない**こと、分類・注記の補助、監査の再マスクで理由の語が消えないこと、Opengrep・Bandit の欠けの構造化と従来の注記・対照 | safety |
+| `tests/integration/test_scan_worker_scanner_gaps.py`（1 つ目 5 件。案 C で 6 件） | scan worker に実物の `SemgrepScanner` と、固定イメージの振る舞いを写した決定的なランナーを渡す。`tests/x.py`・`vendor/y.py`・1,100,000 バイトの `.py` で run が partial・`scan_incomplete`、監査に `["semgrep:excluded_by_default:2", "semgrep:too_large:1"]`（パスなし）、レポート（JSON・Markdown）と `GET /runs/{id}` で見える／対照（欠けなし → completed・監査に項目なし・`not_scanned` 空）／success と称して欠けを返す検査器でも completed にしない／スナップショットの欠け（AL-081）と併発／修正の確認で verified にしない | safety |
+| `tests/integration/test_semgrep_skips_docker.py`（1 つ目 4 件。案 C で 8 件） | 実 Semgrep（固定イメージ、取得しない）。アダプター単体で partial と `{"excluded_by_default": 4, "too_large": 1}`、対照（ちょうど 1,000,000 バイトを含む）で success、scan worker で partial と監査・レポート、対照で completed | なし（Docker・イメージが無ければ skip するため） |
 
 この環境では Docker と固定イメージがあり、実 Semgrep の 4 件は skip せず実行・成功した。
 
-### 結果
+### 結果（1 つ目のコミット）
 - 関連の試験（`tests/contract`、`test_scan_worker*.py`、`test_reporting.py`、`test_verify_worker.py`、`test_semgrep_docker.py`、
   `test_wrapper_sinks_docker.py`、`tests/security/test_redteam_inputs_docker.py`）: 239 passed（実装直後、新規の 3 ファイルを除いて実行）。
   新規の 3 ファイル: 46 passed（Docker の 4 件を含む）。
@@ -93,6 +100,7 @@ Semgrep は飛ばした理由を JSON に出さない（`--verbose` は `--quiet
   Bandit のイメージ未作成 7 件、Opengrep のイメージ未作成 8 件、Trivy の DB 取得失敗 1 件（AL-081 の記録と同じ内訳）。
 - `uv run ruff check .`・`uv run ruff format --check .`・`uv run mypy`: 問題なし。
 - 既存の試験は変更していない。
+- 2 つ目のコミットの結果は §6。
 
 ### 再現手順
 ```
@@ -123,14 +131,95 @@ AEGIS と同じ隔離条件（`--memory 2g --cpus 2`）で、引数だけを変�
 案 B では 10 MB の `.py` は「検査した」一覧に載るが、ルールの時間切れで穴を見落とし、`errors` で partial になる。上限を上げても
 大きなファイルの検査は完全にはならず、時間だけが増えた。案 C の推奨の根拠の一つ（ADR-030）。
 
-## 6. 既知の制限
-- **`tests/`・`vendor/`・`build/` 等を含むリポジトリは、検査 run が常に partial、修正の確認は verified にならない**（Semgrep が既定で検査しないため）。
-  これは正直な表示で、検査範囲を広げるかは ADR-030 の決定待ち（推奨は案 C）。
-- 理由（`excluded_by_default`・`too_large`・`other`）は AEGIS 側の推定（§1）。Semgrep の版を上げて既定の除外が変われば、
-  件数の合計は正しいまま理由の内訳がずれうる（`other` に寄る）。版を上げるときは §2 の実測をやり直す。
+## 6. ADR-030 案 C の実装（2 つ目のコミット）
+
+### フラグの確認（固定イメージ 1.187.0、`--pull never`）
+- §2 の 34 種のディレクトリ名の実測で、`--x-ignore-semgrepignore-files` を付けると既定の除外の 14 種も `paths.scanned` に出た
+  （終了コード 0。stderr に `--x-` の警告）。`--max-target-bytes=1000000` は既定と同じ境界（1,000,000 バイトは検査、1,000,001 は検査しない）。
+- 製品のアダプター（新しい引数）で、14 種（`.git` を除く 13 種と `sub/tests/`）の下に置いた穴が全て指摘された（`test_real_semgrep_scans_formerly_ignored_dirs`）。
+
+### 対象の `.semgrepignore` で検査を外せないこと
+- スナップショット: 対象リポジトリにコミットした `.semgrepignore`（`app/`・`tests/`・`*.py`）と `app/.semgrepignore`（`*`）は
+  書き出されず、`skipped` に `scanner_control_file` として残る（AL-039 以降の仕組み。設計上の除外で欠けには数えない）。その run は
+  completed、`tests/x.py` の指摘が取り込まれた（`test_repo_semgrepignore_is_not_exported_and_cannot_hide_files`）。
+- 多重防御: スナップショットに直接 `.semgrepignore`（`app/`・`*.py`）と `app/.semgrepignore`（`*`）を置いても、新しい引数では
+  `app/main.py`・`tests/x.py` とも検査・指摘された（`test_target_semgrepignore_in_snapshot_cannot_hide_files`）。
+  1 つ目のコミットの引数では、この配置で **`app/main.py` が `.semgrepignore` で隠され、`tests/x.py` が既定の除外で飛ばされた**
+  （`excluded_by_default=1, other=1` の partial。欠けの記録が正しく働いた例）。
+
+### 変更前後（実 Semgrep、合成リポジトリ）
+アダプター単体（§2 と同じスナップショット: `app/main.py`・1.1 MB の `app/big.py`・既定の除外 8 か所に同じ穴）:
+
+| 項目 | `72d2379`（AL-085 前） | `06526af`（欠けの記録） | 案 C |
+|---|---|---|---|
+| 状態 | success | partial | partial |
+| `coverage_gaps` | （項目なし） | `excluded_by_default=8, too_large=1` | `too_large=1` |
+| 指摘のあったファイル | `app/main.py` | `app/main.py` | `app/main.py` と 8 か所すべて（`.venv/` `build/` `dist/` `node_modules/x/` `sub/tests/` `test/` `tests/` `vendor/`） |
+| `duration_ms`（ラッパー推定 + 本検査の 2 コンテナ） | 3,459 | 3,224 | 3,156 |
+| 対照（`app/main.py`・`app/util.py`）の状態 | success | success | success |
+
+製品の検査 run（`execute_run`、検査器は実 Semgrep だけ。`FILES` に `tests/x.py`・`vendor/y.py`・`build/g.py`・`sub/tests/n.py` を足す。
+「+big」はさらに 1.1 MB の `app/big.py`）:
+
+| 構成 | `72d2379` | `06526af` | 案 C |
+|---|---|---|---|
+| +4 か所 +big | completed・指摘 0・`not_scanned` 空 | partial（`excluded_by_default:4`、`too_large:1`）・指摘 0 | **partial**（`too_large:1` のみ）・**指摘 4** |
+| +4 か所（big なし） | completed・指摘 0 | partial（`excluded_by_default:4`）・指摘 0 | **completed**・**指摘 4**・`not_scanned` 空 |
+| 対照（`FILES` のみ） | completed | completed | completed |
+
+案 C のレポートの行: `semgrep: 検査できなかったファイルがあります（大きすぎるため検査器が飛ばしたファイル 1 件）。その分は未検査です。`
+
+### 検査時間
+同じ 1 台の共有ホストでの壁時計の実測（他の作業と同時に動いており、ばらつきが大きい。目安）。
+
+| 対象 | 旧引数 | 案 C |
+|---|---|---|
+| 上のスナップショット（9 ファイル）の Semgrep 本検査のみ、3 回 | 3.1・2.9・3.0 秒（検査 1 ファイル） | 3.1・3.2・3.1 秒（検査 9 ファイル） |
+| `execute_run` +4 か所 +big、3 回 | 3.3・3.9・3.4 秒（`72d2379`） | 4.0・5.7・3.4 秒 |
+| `execute_run` +4 か所、3 回 | 3.3・3.4・3.8 秒（`72d2379`） | 7.2・6.0・3.5 秒 |
+| `execute_run` 対照、3 回 | 3.5・3.6・4.1 秒（`72d2379`） | 11.9・4.1・3.5 秒 |
+
+検査するファイルの集合が変わらない対照でも 3.5〜11.9 秒ばらついたので、`execute_run` の差はホストの負荷によるものと見ている。
+Semgrep 本検査だけを繰り返した 1 行目では、検査するファイルが 1 → 9 に増えても約 0.1〜0.2 秒の増加だった。
+
+### 既存の試験の期待値への影響
+- 既存の実 Semgrep のフィクスチャ 4 つで、旧引数と新引数の `paths.scanned` と指摘（ルール・パス・行）が**完全に一致**した:
+  `fixtures/semgrep-cases`（22 ファイル・89 件）、`fixtures/synthetic-app`（2・2）、`fixtures/interfile-cases`（8・16）、
+  `fixtures/codemap-cases`（27・13）。どれも `errors` 0。フィクスチャに既定の除外の名前のディレクトリは無い。
+- AL-085 以前からの試験は変えていない。期待値が変わった既存の試験は無い。
+- 変えたのは AL-085 の 1 つ目のコミットで追加した試験だけ（ADR-030 に予告したとおり）:
+  - `test_semgrep_argv_is_unchanged` → `test_semgrep_argv_disables_default_ignores_with_explicit_size_limit`（2 つのフラグがあること）。
+  - 契約試験の分類の期待値: `paths.scanned` に無い `tests/` 等は `excluded_by_default` ではなく `other`（既定の除外は無効にしたため）。
+    既定の除外 14 種それぞれの試験は「それでも報告されなければ `other` の欠け」に、除外の下の 1 MB 超は `too_large` に。
+  - scan worker の試験の決定的なランナーは渡された引数に従う（`--x-ignore-semgrepignore-files` で既定の除外を使わない・
+    `--max-target-bytes` を読む）。期待値は `["semgrep:too_large:1"]`、`tests/`・`vendor/` だけなら completed（追加）。
+  - 実 Semgrep の試験: 既定の除外の下の指摘が出て success／1 MB 超は partial（`too_large`）／対象の `.semgrepignore` で外せない
+    （スナップショット直置き・リポジトリのコミットの 2 件）／scan run の partial・completed（追加）。
+
+### 試験を先に書いた結果（`06526af` のコード）
+新しい期待値で 27 件失敗・25 件成功（3 ファイル合計 52 件）。失敗の例: 実 Semgrep で `14 target files were not scanned by semgrep
+(excluded_by_default=14)` の partial、直置きの `.semgrepignore` で `excluded_by_default=1, other=1`、scan run が partial
+（期待は completed）、引数にフラグが無い。実装後は 52 件すべて成功。
+
+### 結果（2 つ目のコミット）
+- 関連の試験（`tests/contract`・`tests/unit`・`tests/security`・`test_semgrep_docker.py`・`test_wrapper_sinks_docker.py`・
+  `test_scan_worker.py`・`test_verify_worker.py`・`test_opengrep_docker.py`）: 2601 passed, 8 skipped（Opengrep のイメージ未作成）。
+- `scripts/check-python.sh -q -rs`: **3254 passed, 16 skipped**（548 秒）、`safety tests: no skips`。skip の内訳は 1 つ目と同じ（Bandit 7・Opengrep 8・Trivy 1。いずれも環境依存で safety マーカーなし）。新規・更新の 3 ファイル 52 件（実 Semgrep の 8 件を含む）は skip せず成功。
+- `uv run ruff check .`・`uv run ruff format --check .`・`uv run mypy`: 問題なし。
+
+## 7. 既知の制限
+- 1 MB を超える検査対象のファイル（`.py`・`.pyi`・テンプレート）があるリポジトリは、検査 run が partial、修正の確認は verified にならない
+  （`too_large` の欠け。ADR-030 Q3 の決定どおり上限は上げない。10 MB では時間切れで穴を見落とすことを §5 で実測）。
+- `tests/`・`vendor/`・`node_modules/` 等の指摘もレポートに出る（ADR-030 Q2 の決定）。第三者のコード・試験のコードの指摘が増えうる。
+  ルールの一部は `paths.exclude: tests/` を持つので、その分は増えない。
+- `--x-ignore-semgrepignore-files` は Semgrep の非公開フラグ（`--x-`）。Semgrep の版を上げるときは、フラグが残っているか・既定の除外が
+  無効になるかを実イメージの試験（`test_semgrep_skips_docker.py`）で確かめる。フラグが無くなれば引数エラー（終了コード 2・JSON なし）で
+  error になり、合格にはならない。
+- 理由の内訳は AEGIS 側の推定（1 MB 超は `too_large`、ほかは `other`）。件数の合計（欠けの有無）は突き合わせの結果。
 - 検査すべきファイルは拡張子で決める（`.py`・`.pyi`・テンプレート 5 種）。`.pyw` など Semgrep が Python と見なさないファイルは
   Semgrep の範囲外として数えない（Bandit は `.pyw` を検査する）。
-- 欠けたファイルのパスは監査・DB に残さない（検査器・理由・件数だけ）。どのファイルかは対象の `tests/` 等を見れば分かる。
+- 欠けたファイルのパスは監査・DB に残さない（検査器・理由・件数だけ）。
 - 修正の確認（verify-run）の両側の run の監査には、`scanner_coverage_gaps` を残していない（AL-081 と同じ制限。状態は partial、判定は不合格）。
 - 週のまとめ（`digest`）の「まだ分からないこと」は検査器の状態（partial）だけを数え、理由と件数は出さない（従来からの制限）。
 - Gitleaks・Trivy の黙って飛ばす経路は §4 のとおり未修正（後続）。
+- 検査時間の実測は共有ホストでの少数回で、ばらつきが大きい（上の表）。

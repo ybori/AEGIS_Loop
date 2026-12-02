@@ -1,4 +1,8 @@
-"""AL-085: 実 Semgrep（固定イメージ 1.187.0）が既定で飛ばすファイルを欠けとして記録する。
+"""AL-085 / ADR-030 案 C: 実 Semgrep（固定イメージ 1.187.0）の検査範囲と欠けの記録。
+
+- 既定の除外（tests/ vendor/ build/ 等）を外したので、その下のファイルも検査され、指摘が出る。
+- 対象側の .semgrepignore では検査を外せない（引数で無視する・スナップショットにも書き出さない）。
+- 1 MB を超えるファイルは引き続き検査されず、`too_large` の欠けとして partial になる。
 
 Docker が無い・固定イメージがローカルに無い場合は skip する（イメージを取得しない）。skip し得るので
 safety マーカーは付けない（同じ性質は tests/contract/test_semgrep_skips.py と
@@ -9,6 +13,7 @@ tests/integration/test_scan_worker_scanner_gaps.py が Docker 非依存・safety
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import uuid
@@ -21,6 +26,7 @@ from sqlalchemy import select
 from aegis_adapters.base import ScanRequest
 from aegis_adapters.semgrep import IMAGE_PIN, DockerRunner, SemgrepScanner
 from aegis_api.db.models import AuditEvent
+from aegis_api.db.models import Observation as ObservationRow
 from aegis_api.snapshot import export_snapshot
 from aegis_core.states import RunStatus, ScannerRunStatus
 from tests.integration.test_scan_worker import FILES, Ctx, _setup
@@ -51,19 +57,34 @@ needs_image = pytest.mark.skipif(
 )
 
 SINK = "import subprocess\n\n\ndef run(cmd):\n    subprocess.run(cmd, shell=True)\n"
+RULE = "aegis.python.subprocess-shell-true"
 
 
 def _big_py(size: int) -> str:
     return SINK + "#" * (size - len(SINK) - 1) + "\n"
 
 
-SKIPPED = {
-    "tests/x.py": SINK,
-    "vendor/y.py": SINK,
-    "build/g.py": SINK,
-    "sub/tests/n.py": SINK,
-    "app/big.py": _big_py(1_100_000),
+# Semgrep 1.187.0 が既定で検査しないディレクトリ名（実測。.git は Git の木に載らないので除く）
+FORMERLY_IGNORED = {
+    f"{d}/m.py": SINK
+    for d in (
+        "tests",
+        "test",
+        "vendor",
+        "build",
+        "dist",
+        "node_modules/x",
+        ".venv",
+        ".tox",
+        ".env",
+        ".hg",
+        ".svn",
+        ".npm",
+        ".yarn",
+        "sub/tests",
+    )
 }
+BIG = {"app/big.py": _big_py(1_100_000)}
 
 
 def _snapshot(tmp_path: Path, files: dict[str, str]) -> Path:
@@ -75,30 +96,80 @@ def _snapshot(tmp_path: Path, files: dict[str, str]) -> Path:
     return snap
 
 
+def _scan(snap: Path):  # type: ignore[no-untyped-def]
+    return SemgrepScanner(DockerRunner()).scan(ScanRequest(snap, "python-static-v1", "p"))
+
+
+def _found(result) -> set[str]:  # type: ignore[no-untyped-def]
+    return {o.relative_path for o in result.observations if o.rule_id == RULE}
+
+
 @needs_image
-def test_real_semgrep_default_skips_are_partial(tmp_path: Path) -> None:
-    snap = _snapshot(tmp_path, {"app/main.py": SINK, **SKIPPED})
+def test_real_semgrep_scans_formerly_ignored_dirs(tmp_path: Path) -> None:
+    snap = _snapshot(tmp_path, {"app/main.py": SINK, **FORMERLY_IGNORED})
+    result = _scan(snap)
+    assert result.status is ScannerRunStatus.SUCCESS, result.notes
+    assert result.coverage_gaps == ()
+    assert _found(result) == {"app/main.py", *FORMERLY_IGNORED}
+
+
+@needs_image
+def test_real_semgrep_too_large_is_still_partial(tmp_path: Path) -> None:
+    snap = _snapshot(tmp_path, {"app/main.py": SINK, "tests/x.py": SINK, **BIG})
     assert (snap / "app" / "big.py").stat().st_size == 1_100_000
-    result = SemgrepScanner(DockerRunner()).scan(ScanRequest(snap, "python-static-v1", "p"))
+    result = _scan(snap)
     assert result.status is ScannerRunStatus.PARTIAL, result.notes
-    assert dict(result.coverage_gaps) == {"excluded_by_default": 4, "too_large": 1}
-    assert {o.relative_path for o in result.observations} == {"app/main.py"}
+    assert dict(result.coverage_gaps) == {"too_large": 1}
+    assert _found(result) == {"app/main.py", "tests/x.py"}
 
 
 @needs_image
 def test_real_semgrep_without_skips_is_success(tmp_path: Path) -> None:
-    """対照: 飛ばされるファイルが無ければ従来どおり success・欠けなし。"""
+    """対照: ちょうど 1,000,000 バイトは検査される。飛ばされなければ success・欠けなし。"""
 
     snap = _snapshot(tmp_path, {"app/main.py": SINK, "app/exact.py": _big_py(1_000_000)})
-    result = SemgrepScanner(DockerRunner()).scan(ScanRequest(snap, "python-static-v1", "p"))
+    result = _scan(snap)
     assert result.status is ScannerRunStatus.SUCCESS, result.notes
     assert result.coverage_gaps == ()
-    assert {o.relative_path for o in result.observations} == {"app/main.py", "app/exact.py"}
+    assert _found(result) == {"app/main.py", "app/exact.py"}
+
+
+@needs_image
+def test_target_semgrepignore_in_snapshot_cannot_hide_files(tmp_path: Path) -> None:
+    """多重防御: 仮にスナップショットに .semgrepignore があっても、Semgrep はそれを使わない。"""
+
+    root = tmp_path / "snap"
+    for rel, body in {
+        "app/main.py": SINK,
+        "tests/x.py": SINK,
+        ".semgrepignore": "app/\n*.py\n",
+        "app/.semgrepignore": "*\n",
+    }.items():
+        p = root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(body, encoding="utf-8")
+    for dirpath, _dirs, files in os.walk(root):
+        os.chmod(dirpath, 0o755)  # noqa: S103 - 合成フィクスチャを検査コンテナ（別利用者）に読ませる
+        for name in files:
+            os.chmod(os.path.join(dirpath, name), 0o644)
+    result = _scan(root)
+    assert result.status is ScannerRunStatus.SUCCESS, result.notes
+    assert _found(result) == {"app/main.py", "tests/x.py"}
 
 
 @pytest.fixture
 def ctx(tmp_path: Path) -> Iterator[Ctx]:
     yield from _setup(tmp_path)
+
+
+def _commit(c: Ctx, files: dict[str, str]) -> str:
+    for rel, body in files.items():
+        p = c.repo / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(body, encoding="utf-8")
+    git(c.repo, "add", "-A")
+    git(c.repo, "commit", "-q", "-m", "synthetic files")
+    return git(c.repo, "rev-parse", "HEAD")
 
 
 def _final_transition(c: Ctx, run_id: uuid.UUID) -> dict[str, object]:
@@ -111,26 +182,59 @@ def _final_transition(c: Ctx, run_id: uuid.UUID) -> dict[str, object]:
         return dict(json.loads(rows[-1].metadata_redacted))
 
 
-@needs_image
-def test_real_semgrep_scan_run_is_partial_and_reported(ctx: Ctx) -> None:
-    for rel, body in SKIPPED.items():
-        p = ctx.repo / rel
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(body, encoding="utf-8")
-    git(ctx.repo, "add", "-A")
-    git(ctx.repo, "commit", "-q", "-m", "skipped by semgrep defaults")
-    sha = git(ctx.repo, "rev-parse", "HEAD")
+def _observed(c: Ctx) -> set[str]:
+    with c.db() as db:
+        return {
+            o.relative_path
+            for o in db.scalars(select(ObservationRow).where(ObservationRow.rule_id == RULE))
+        }
 
+
+@needs_image
+def test_real_semgrep_scan_run_with_big_file_is_partial_and_reported(ctx: Ctx) -> None:
+    sha = _commit(ctx, {**FORMERLY_IGNORED, **BIG})
     run_id = ctx.start(sha=sha)
     run = ctx.execute(run_id, [SemgrepScanner(DockerRunner())])
     assert (run.status, run.error_code) == (RunStatus.PARTIAL.value, "scan_incomplete")
-    assert _final_transition(ctx, run_id)["scanner_coverage_gaps"] == [
-        "semgrep:excluded_by_default:4",
-        "semgrep:too_large:1",
-    ]
+    assert _final_transition(ctx, run_id)["scanner_coverage_gaps"] == ["semgrep:too_large:1"]
     r = ctx.h.client.get(f"/api/v1/runs/{run_id}/report", params={"format": "json"})
     (line,) = [n for n in r.json()["not_scanned"] if "検査できなかったファイル" in n]
-    assert "4 件" in line and "1 件" in line
+    assert "大きすぎる" in line and "1 件" in line and "既定の除外" not in line
+    # 以前は黙って飛ばされていたディレクトリの指摘が取り込まれる
+    assert _observed(ctx) == set(FORMERLY_IGNORED)
+
+
+@needs_image
+def test_real_semgrep_scan_run_with_formerly_ignored_dirs_completes(ctx: Ctx) -> None:
+    """何も飛ばされなければ completed。tests/ vendor/ 等の指摘も取り込まれる。"""
+
+    sha = _commit(ctx, FORMERLY_IGNORED)
+    run_id = ctx.start(sha=sha)
+    run = ctx.execute(run_id, [SemgrepScanner(DockerRunner())])
+    assert (run.status, run.error_code) == (RunStatus.COMPLETED.value, None)
+    assert "scanner_coverage_gaps" not in _final_transition(ctx, run_id)
+    assert _observed(ctx) == set(FORMERLY_IGNORED)
+
+
+@needs_image
+def test_repo_semgrepignore_is_not_exported_and_cannot_hide_files(ctx: Ctx) -> None:
+    """対象リポジトリの .semgrepignore は書き出されず（AL-039 以降）、検査を外せない。"""
+
+    sha = _commit(
+        ctx,
+        {".semgrepignore": "app/\ntests/\n*.py\n", "app/.semgrepignore": "*\n", "tests/x.py": SINK},
+    )
+    snap = ctx.h.settings.work_dir / "probe-snap"
+    info = export_snapshot(ctx.repo, sha, snap)
+    assert not (snap / ".semgrepignore").exists()
+    assert not (snap / "app" / ".semgrepignore").exists()
+    assert (".semgrepignore", "scanner_control_file") in info.skipped
+    shutil.rmtree(snap)
+
+    run_id = ctx.start(sha=sha)
+    run = ctx.execute(run_id, [SemgrepScanner(DockerRunner())])
+    assert (run.status, run.error_code) == (RunStatus.COMPLETED.value, None)
+    assert _observed(ctx) == {"tests/x.py"}
 
 
 @needs_image

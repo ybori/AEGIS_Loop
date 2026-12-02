@@ -8,10 +8,12 @@
 - docker 引数は固定テンプレート。対象パスはシェル文字列へ展開せず argv とマウント元に渡す。
 - `extra.lines`（ソース行）は保存しない。safe_summary はルール由来の短い一文に限る。
 - 出力は必ず validate_result を通し、秘密値・コード片の混入を多重防御で拒否する。
+- 対象側の設定で検査範囲を狭めさせない（ADR-030 案 C）: ``--x-ignore-semgrepignore-files`` で
+  対象の .semgrepignore と組み込みの既定の除外（tests/ vendor/ build/ 等）を使わない。上限は
+  ``--max-target-bytes=1000000`` を明示する（Opengrep と同じ）。
 - 検査不能を合格にしない（AL-085）: スナップショット内の検査すべきファイル（.py・.pyi・
-  テンプレート）のうち ``paths.scanned`` に無いもの（Semgrep の既定の除外 tests/ vendor/ build/ 等と
-  1 MB 超）があれば partial にし、理由ごとの件数を ``coverage_gaps`` に返す。既定の除外そのものを
-  外すかは ADR-030（人の決定待ち）。引数は変えていない。
+  テンプレート）のうち ``paths.scanned`` に無いもの（1 MB 超など）があれば partial にし、
+  理由ごとの件数を ``coverage_gaps`` に返す。
 """
 
 from __future__ import annotations
@@ -76,6 +78,12 @@ _SEMGREP_ARGS: tuple[str, ...] = (
     "--metrics=off",
     "--disable-version-check",
     "--quiet",
+    # ADR-030 案 C（採用）: 対象の .semgrepignore と組み込みの既定の除外（tests/ vendor/
+    # build/ dist/ node_modules/ .venv/ 等）を使わない（Opengrep と同じ。1.187.0 で動作を実測）。
+    # スナップショットも .semgrepignore を書き出さない（AL-039）。
+    "--x-ignore-semgrepignore-files",
+    # 1 ファイルの上限（既定と同じ値を明示）。超えるファイルは検査されず too_large の欠けになる
+    f"--max-target-bytes={coverage.SEMGREP_MAX_TARGET_BYTES}",
     _INPUT_MOUNT,
 )
 
@@ -312,9 +320,10 @@ def _coverage_gaps(data: object, snapshot_dir: Path) -> tuple[dict[str, int], tu
         counts = {coverage.REASON_OTHER: len(expected)}
         notes: tuple[str, ...] = ("semgrep output did not list scanned files",)
     else:
+        # 既定の除外は引数で無効にしている（ADR-030）。上限超え以外は理由不明（other）として数える
         counts = coverage.classify_unscanned(
             coverage.unscanned(expected, scanned),
-            ignored_dirs=coverage.SEMGREP_DEFAULT_IGNORED_DIRS,
+            ignored_dirs=frozenset(),
             max_bytes=coverage.SEMGREP_MAX_TARGET_BYTES,
         )
         notes = ()
@@ -536,7 +545,11 @@ class _ImagePin:
     image_digest: str = _IMAGE_DIGEST
     version: str = _VERSION
     required_flags: tuple[str, ...] = field(
-        default_factory=lambda: ("--metrics=off", "--disable-version-check")
+        default_factory=lambda: (
+            "--metrics=off",
+            "--disable-version-check",
+            "--x-ignore-semgrepignore-files",  # ADR-030 案 C
+        )
     )
 
 

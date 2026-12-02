@@ -6,8 +6,9 @@ Docker 非依存。FakeRunner が固定の合成 Semgrep JSON（``paths.scanned`
 
 確かめること:
 - 検査すべきファイル（.py・.pyi・テンプレート）のうち ``paths.scanned`` に無いものがあれば
-  success にせず partial にし、理由ごとの件数（既定の除外・大きすぎる・その他）を構造化して返す。
-- 既定の除外の名前と 1 MB の境界は、固定イメージ（1.187.0）で実測した値（docs/evidence/AL-085）。
+  success にせず partial にし、理由ごとの件数（大きすぎる・その他）を構造化して返す。
+- ADR-030 案 C（採用）: 引数で既定の除外を無効にし（--x-ignore-semgrepignore-files）、上限 1 MB を
+  明示する。1 MB の境界と、無効にした既定の除外の名前は、固定イメージ（1.187.0）で実測した値。
 - 欠けの無いスナップショットでは従来どおり success・注記なし（対照）。
 - Opengrep・Bandit の既存の突き合わせも、同じ形で理由と件数を返す（注記の文言は従来どおり）。
 """
@@ -97,22 +98,30 @@ SKIPPY = {
     "app/templates/page.html": "<p>{{ x|safe }}</p>\n",
     "tests/x.py": BODY,
     "vendor/y.py": BODY,
-    "sub/tests/n.py": BODY,  # 入れ子でも既定の除外に当たる
+    "sub/tests/n.py": BODY,  # 入れ子でも Semgrep の既定の除外に当たる名前
 }
 
 
-def test_default_ignored_and_too_large_files_make_result_partial(tmp_path: Path) -> None:
+def test_unreported_files_and_too_large_files_make_result_partial(tmp_path: Path) -> None:
     root = _snapshot(tmp_path, {**SKIPPY, "app/big.py": _big_body(OVER_1MB)})
     assert (root / "app/big.py").stat().st_size == OVER_1MB
     # Semgrep が実際に検査したと報告したのは app/ の小さいファイルだけ
     result = _scan(root, FakeRunner(scanned=["app/main.py", "app/templates/page.html"]))
     assert result.status is ScannerRunStatus.PARTIAL  # 検査不能を合格にしない
     assert result.error_code is None
-    assert dict(result.coverage_gaps) == {"excluded_by_default": 3, "too_large": 1}
-    assert (
-        "4 target files were not scanned by semgrep"
-        " (excluded_by_default=3, too_large=1)" in result.notes
-    )
+    # ADR-030 案 C: 既定の除外は無効にしてあるので、tests/ 等が報告されないのは理由不明（other）
+    assert dict(result.coverage_gaps) == {"too_large": 1, "other": 3}
+    assert "4 target files were not scanned by semgrep (too_large=1, other=3)" in result.notes
+
+
+def test_default_ignored_dir_names_are_scanned_and_succeed(tmp_path: Path) -> None:
+    """ADR-030 案 C: tests/ vendor/ 等も検査され、報告されれば欠けにならない。"""
+
+    root = _snapshot(tmp_path, SKIPPY)
+    result = _scan(root, FakeRunner(scanned=sorted(SKIPPY)))
+    assert result.status is ScannerRunStatus.SUCCESS
+    assert result.coverage_gaps == ()
+    assert result.notes == ()
 
 
 def test_unreported_file_outside_known_reasons_is_other(tmp_path: Path) -> None:
@@ -168,11 +177,15 @@ def test_missing_or_malformed_scanned_list_is_not_success(
 
 
 @pytest.mark.parametrize("name", sorted(coverage.SEMGREP_DEFAULT_IGNORED_DIRS))
-def test_each_measured_default_ignored_dir_is_classified(tmp_path: Path, name: str) -> None:
+def test_each_measured_default_ignored_dir_is_a_gap_if_unreported(
+    tmp_path: Path, name: str
+) -> None:
+    """既定の除外は無効にしてある。それでも報告されなければ欠け（理由は other）。"""
+
     root = _snapshot(tmp_path, {"ok.py": BODY, f"{name}/m.py": BODY, f"a/{name}/m.py": BODY})
     result = _scan(root, FakeRunner(scanned=["ok.py"]))
     assert result.status is ScannerRunStatus.PARTIAL
-    assert dict(result.coverage_gaps) == {"excluded_by_default": 2}
+    assert dict(result.coverage_gaps) == {"other": 2}
 
 
 def test_measured_default_ignore_set() -> None:
@@ -202,10 +215,10 @@ def test_measured_default_ignore_set() -> None:
     assert coverage.SEMGREP_MAX_TARGET_BYTES == 1_000_000
 
 
-def test_too_large_file_inside_ignored_dir_counts_once(tmp_path: Path) -> None:
+def test_too_large_file_inside_formerly_ignored_dir_is_too_large(tmp_path: Path) -> None:
     root = _snapshot(tmp_path, {"ok.py": BODY, "vendor/big.py": _big_body(OVER_1MB)})
     result = _scan(root, FakeRunner(scanned=["ok.py"]))
-    assert dict(result.coverage_gaps) == {"excluded_by_default": 1}
+    assert dict(result.coverage_gaps) == {"too_large": 1}
 
 
 def test_symlinks_are_not_expected(tmp_path: Path) -> None:
@@ -222,11 +235,11 @@ def test_scanner_errors_and_gaps_are_both_noted(tmp_path: Path) -> None:
     result = _scan(root, runner)
     assert result.status is ScannerRunStatus.PARTIAL
     assert "1 scanner errors" in result.notes
-    assert dict(result.coverage_gaps) == {"excluded_by_default": 1}
+    assert dict(result.coverage_gaps) == {"other": 1}
 
 
-def test_semgrep_argv_is_unchanged(tmp_path: Path) -> None:
-    """安全な最小限（欠けの記録）だけを入れる。既定の除外を外すかは ADR-030（人の決定待ち）。"""
+def test_semgrep_argv_disables_default_ignores_with_explicit_size_limit(tmp_path: Path) -> None:
+    """ADR-030 案 C（採用）: 対象の .semgrepignore と既定の除外を使わず、上限 1 MB を明示する。"""
 
     from aegis_adapters import semgrep
 
@@ -234,8 +247,12 @@ def test_semgrep_argv_is_unchanged(tmp_path: Path) -> None:
     _scan(tmp_path, runner)
     (scan,) = [c for c in runner.calls if c[:1] == ["semgrep"]]
     assert scan == list(semgrep._SEMGREP_ARGS)
-    assert "--x-ignore-semgrepignore-files" not in scan
-    assert not [a for a in scan if a.startswith("--max-target-bytes")]
+    assert "--x-ignore-semgrepignore-files" in scan
+    assert [a for a in scan if a.startswith("--max-target-bytes")] == ["--max-target-bytes=1000000"]
+    # Opengrep と同じ上限、記録側の分類と同じ値
+    assert coverage.SEMGREP_MAX_TARGET_BYTES == 1_000_000
+    assert scan[-1] == "/input"  # 対象はマウント先の固定値だけ（フラグは対象より前）
+    assert str(tmp_path) not in " ".join(scan)
 
 
 # --- 共通の補助（coverage）: Opengrep・Bandit の既存の突き合わせも同じ形で数える ------------

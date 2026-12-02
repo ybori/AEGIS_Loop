@@ -25,7 +25,9 @@ REASONS: tuple[str, ...] = (REASON_DEFAULT_IGNORE, REASON_TOO_LARGE, REASON_OTHE
 
 # Semgrep 1.187.0（固定イメージ）が既定で検査しないディレクトリ名（どの深さでも。
 # 大文字小文字を区別）。対象に .semgrepignore が無いときの組み込みの除外。
-# 実測: docs/evidence/AL-085-semgrep-skips.md §2
+# 実測: docs/evidence/AL-085-semgrep-skips.md §2。ADR-030 案 C で AEGIS は引数でこれを
+# 無効にしている（分類には使わない）。版を上げるときに既定の除外が変わっていないかを
+# 再実測するための記録として残す。
 SEMGREP_DEFAULT_IGNORED_DIRS: frozenset[str] = frozenset(
     {
         ".env",
@@ -44,8 +46,8 @@ SEMGREP_DEFAULT_IGNORED_DIRS: frozenset[str] = frozenset(
         "vendor",
     }
 )
-# Semgrep の --max-target-bytes の既定。これを超える（> 1,000,000 バイト）ファイルは
-# 検査されない（実測）
+# Semgrep の --max-target-bytes（既定と同じ値を AEGIS が明示する）。これを超える
+# （> 1,000,000 バイト）ファイルは検査されない（実測）
 SEMGREP_MAX_TARGET_BYTES = 1_000_000
 
 
