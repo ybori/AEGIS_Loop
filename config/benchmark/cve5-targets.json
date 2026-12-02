@@ -1,0 +1,1730 @@
+{
+ "description": "Fifth independent real-world advisory recall set (cve5) for --set cve5 (AL-096), built to contain many cross-file vulnerabilities. Small/medium Python targets (at most 20,000 non-empty .py lines per repository). Disjoint from every advisory id, CVE alias, PyPI package and repository that appears anywhere in this repository at commit eba7c0d (dev, heldout, cve, cve2, cve3, cve4, realcode, realcode2, evaluation records) and from AEGIS itself and the referenced tool repositories. Each target is scanned at its vulnerable commit (first parent of the fix commit) and scored only within its include prefixes. Each target carries a cross_file record decided from the fix diff and the file layout only (rule 8), never by running a tool. Third-party code is fetched into a temp dir only. Not used for any evaluation at freeze time. Do not tune rules, the slicer, prompts, budgets or graph queries by looking at this set.",
+ "selected_at": "2026-12-02",
+ "rule_commit": "f21349c (docs/evidence/benchmark-independent5.md section 1.1, committed before any candidate was listed)",
+ "osv_dump": {
+  "url": "https://osv-vulnerabilities.storage.googleapis.com/PyPI/all.zip",
+  "downloaded": "2026-12-02T14:41Z",
+  "last_modified": "Wed, 02 Dec 2026 07:33:24 GMT",
+  "bytes": 38396743,
+  "sha256": "688ab5ad6f2237be993128d2fb984c692b45caf6b4edb1ba84323cb3d7638649",
+  "note": "byte-identical to the dump AL-089 used for cve4 (same sha256)"
+ },
+ "selection_rule": [
+  "Source: the OSV PyPI dump above; only GHSA-* records, not withdrawn, with at least one PyPI package in affected[].",
+  "Window: published 2018-01-01..2026-11-30 (as cve4).",
+  "Overlap exclusion (mechanical, from the repository at eba7c0d, the parent of the rule commit): drop any record whose id is a GHSA id found by `git grep -I` anywhere in the repository (207 ids); any record sharing an id/alias with the CVE ids found the same way or with the aliases of those GHSA records; any record whose affected PyPI package (PEP 503) appears in those records; any record whose fix repository is a github.com/<owner>/<repo> found anywhere in the repository, a \"repo\" field of config/benchmark/*.json, AEGIS itself, a dev/heldout repository, or a referenced tool repository (semgrep, opengrep, gitleaks, trivy, cosign, DefectDojo, advanced-security, bandit, joern). Counts among records passing the class and fix-commit rules: 207 dropped by advisory id, 1 by alias, 508 by repository, 17 by package, 1 outside the window; 439 candidates remain.",
+  "Class: as cve4 (cwe_class_map / other_cwes below).",
+  "Fix commit: exactly one https://github.com/<owner>/<repo>/commit/<40-hex> reference. Vulnerable commit = first parent of that fix commit.",
+  "Order: within each class, sha256('cve5:' + GHSA id) ascending; classes alphabetical.",
+  "Q5 size cap: at most 20,000 non-empty lines in all git-tracked *.py blobs at the vulnerable commit (as cve4). Reason: the first use is expected to read every in-scope function (AL-090 B/C type), whose cost was measured at this scale; cross-file targets get a wider include (rule 11).",
+  "Cross-file (rule 8): cross_file = X1 or X2. X1: the fix diff (first parent) changes code in at least two .py files that exist at the vulnerable commit and are not tests/docs/examples/migrations/setup/noxfile/conftest (changes that are only comments, docstrings, imports or version strings do not count). X2: the entry (first Python function where the attacker-controlled data enters the package) and the labelled line are in different .py files, connected by a chain of calls that name the callee (found with git grep only); calls through variables, dispatch tables, registries or thread/callback targets break the chain (X2 false, undetermined).",
+  "Mix and count: 18 = 12 cross-file + 6 single-file; one target per repository. Classes are visited round-robin in alphabetical order; at its turn a class takes the first candidate (continuing in salt order) that passes Q1-Q5 and whose stratum still has room; candidates whose stratum is full are logged and skipped. Stop when both strata are full. Result: round 1 gave 6 single + 5 cross, round 2 gave 7 cross; stopped in round 2 at ssrf.",
+  "Q1-Q4 as cve4; checked in the order Q1, Q5, Q2, Q3, Q4, rule 8; the first failing reason is recorded in skipped_candidates.",
+  "Scoring scope (include): parent directories of the labelled files; for cross_file targets also of the X2 entry file (if X2) and the X1 counted files (if X1); prefixes covered by a shorter one are dropped. exclude_dir_names = ['dist'].",
+  "Labels follow cve3/cve4 (benchmark-independent3.md section 1.4); the cross-file flag never moves a label (entries are recorded in cross_file, not labelled).",
+  "The rule was committed before any candidate was listed; targets and labels are committed (frozen) before any scanner, slicer, codemap, AI or benchmark script is run on these targets."
+ ],
+ "cwe_class_map": {
+  "CWE-78": "command-injection",
+  "CWE-77": "command-injection",
+  "CWE-94": "code-eval",
+  "CWE-95": "code-eval",
+  "CWE-89": "sql-injection",
+  "CWE-502": "deserialization (yaml-load if 'yaml' in summary)",
+  "CWE-918": "ssrf",
+  "CWE-1336": "ssti",
+  "CWE-79": "xss",
+  "CWE-22": "path-traversal",
+  "CWE-347": "jwt-verification (only if 'jwt' mentioned)",
+  "CWE-916": "weak-password-hash",
+  "CWE-328": "weak-password-hash",
+  "CWE-759": "weak-password-hash",
+  "CWE-798": "hardcoded-secret",
+  "CWE-611": "xxe",
+  "CWE-601": "open-redirect",
+  "CWE-330": "insecure-random",
+  "CWE-338": "insecure-random"
+ },
+ "other_cwes": [
+  "CWE-113",
+  "CWE-93",
+  "CWE-90",
+  "CWE-643",
+  "CWE-327",
+  "CWE-1004",
+  "CWE-614",
+  "CWE-489",
+  "CWE-215",
+  "CWE-470"
+ ],
+ "skipped_candidates": [
+  {
+   "round": 1,
+   "class": "command-injection",
+   "advisory": "GHSA-g84q-54hf-36rg",
+   "repo": "significant-gravitas/autogpt",
+   "reason": "Q5: 32,374 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 1,
+   "class": "command-injection",
+   "advisory": "GHSA-w3fx-mc44-mf6j",
+   "repo": "Chainlit/chainlit",
+   "reason": "Q5: 26,446 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 1,
+   "class": "command-injection",
+   "advisory": "GHSA-h4mw-j7qp-8mwm",
+   "repo": "anthropics/claude-agent-sdk-python",
+   "reason": "Q5: 30,787 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 1,
+   "class": "command-injection",
+   "advisory": "GHSA-j28r-j54m-gpc4",
+   "repo": "google/slo-generator",
+   "reason": "Q3: the fix replaces yaml.load(Loader=yaml.Loader) with SafeLoader in migrations/migrator.py; unsafe YAML loading, not OS command injection (class came from the first mapped CWE, CWE-78)"
+  },
+  {
+   "round": 1,
+   "class": "command-injection",
+   "advisory": "GHSA-2689-cw26-6cpj",
+   "repo": "benbusby/whoogle-search",
+   "reason": "Q3: pickle.loads of the preferences token in app/models/config.py (replaced by JSON); deserialization, not OS command injection"
+  },
+  {
+   "round": 1,
+   "class": "command-injection",
+   "advisory": "GHSA-hpr6-f4vq-mxch",
+   "repo": "localstack/localstack",
+   "reason": "Q5: 38,965 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 1,
+   "class": "deserialization",
+   "advisory": "GHSA-v7mh-3jgf-r26c",
+   "repo": "openstack/swift",
+   "reason": "Q5: 43,874 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 1,
+   "class": "deserialization",
+   "advisory": "GHSA-xv5p-fjw5-vrj6",
+   "repo": "fugue-project/fugue",
+   "reason": "Q5: 35,419 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 1,
+   "class": "deserialization",
+   "advisory": "GHSA-wf5f-4jwr-ppcp",
+   "repo": "pdfminer/pdfminer.six",
+   "reason": "Q5: 21,807 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 1,
+   "class": "deserialization",
+   "advisory": "GHSA-mw35-8rx3-xf9r",
+   "repo": "ray-project/ray",
+   "reason": "Q5: 976,546 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 1,
+   "class": "deserialization",
+   "advisory": "GHSA-33xw-247w-6hmc",
+   "repo": "bentoml/BentoML",
+   "reason": "Q5: 61,811 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 1,
+   "class": "deserialization",
+   "advisory": "GHSA-x4x5-jv3x-9c7m",
+   "repo": "Qiskit/qiskit-ibm-runtime",
+   "reason": "Q5: 32,308 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 1,
+   "class": "deserialization",
+   "advisory": "GHSA-rcxc-3w2m-mp8h",
+   "repo": "NVIDIA/NVFlare",
+   "reason": "Q5: 47,646 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 1,
+   "class": "deserialization",
+   "advisory": "GHSA-53q9-r3pm-6pq6",
+   "repo": "pytorch/pytorch",
+   "reason": "Q5: 1,491,290 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 1,
+   "class": "deserialization",
+   "advisory": "GHSA-747f-ww56-4q4h",
+   "repo": "kedro-org/kedro",
+   "reason": "Q5: 29,703 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 1,
+   "class": "deserialization",
+   "advisory": "GHSA-36fq-jgmw-4r9c",
+   "repo": "keras-team/keras",
+   "reason": "Q5: 217,151 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 1,
+   "class": "other",
+   "advisory": "GHSA-w235-7p84-xx57",
+   "repo": "tornadoweb/tornado",
+   "reason": "Q5: 37,972 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 1,
+   "class": "path-traversal",
+   "advisory": "GHSA-rrh3-cwwj-g5mg",
+   "repo": "PreferredAI/cornac",
+   "reason": "Q5: 39,475 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 1,
+   "class": "sql-injection",
+   "advisory": "GHSA-7gj6-22m4-qfhx",
+   "repo": "eosphoros-ai/DB-GPT",
+   "reason": "Q5: 116,112 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 1,
+   "class": "ssrf",
+   "advisory": "GHSA-jgvc-94c8-3chc",
+   "repo": "geopython/pygeoapi",
+   "reason": "Q5: 41,832 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 1,
+   "class": "ssrf",
+   "advisory": "GHSA-45gf-fjxp-cjpq",
+   "repo": "pipeboard-co/meta-ads-mcp",
+   "reason": "Q5: 25,774 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 1,
+   "class": "ssrf",
+   "advisory": "GHSA-mrmq-3q62-6cc8",
+   "repo": "bentoml/BentoML",
+   "reason": "Q5: 62,630 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 1,
+   "class": "ssrf",
+   "advisory": "GHSA-h8rc-w822-q8vq",
+   "repo": "openstack/swift",
+   "reason": "Q5: 344,114 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 1,
+   "class": "ssrf",
+   "advisory": "GHSA-m238-fmcw-wh58",
+   "repo": "HumanSignal/label-studio",
+   "reason": "Q5: 42,498 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 1,
+   "class": "ssrf",
+   "advisory": "GHSA-fp53-qcf8-2xx2",
+   "repo": "bugsink/bugsink",
+   "reason": "Q5: 34,803 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 1,
+   "class": "xss",
+   "advisory": "GHSA-9cg4-9hv5-3376",
+   "repo": "huashengdun/webssh",
+   "reason": "Q2: DOM XSS in webssh/static/js/main.js (status.html(text)); the template change is CSS only"
+  },
+  {
+   "round": 1,
+   "class": "xss",
+   "advisory": "GHSA-q99p-78hp-xg5c",
+   "repo": "graphite-project/graphite-web",
+   "reason": "Q5: 29,543 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 1,
+   "class": "xxe",
+   "advisory": "GHSA-7r9x-qrpr-3cxw",
+   "repo": "Wallvon/mofh",
+   "reason": "Q3: entity-expansion DoS (billion laughs) with stdlib xml.etree, which does not resolve external entities; not XXE"
+  },
+  {
+   "round": 1,
+   "class": "xxe",
+   "advisory": "GHSA-ccgm-3xw4-h5p8",
+   "repo": "pikepdf/pikepdf",
+   "reason": "passed Q1-Q5 but single-file (rule 8: X1 counts only models/metadata.py, _xml.py is added by the fix; X2: the XMP bytes are read and parsed in models/metadata.py); single-file quota (6) already full"
+  },
+  {
+   "round": 1,
+   "class": "yaml-load",
+   "advisory": "GHSA-297x-2qf3-jrj3",
+   "repo": "run-llama/llama-hub",
+   "reason": "Q5: 34,541 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 1,
+   "class": "yaml-load",
+   "advisory": "GHSA-hrf3-622q-8366",
+   "repo": "NVIDIA/NVFlare",
+   "reason": "Q5: 46,028 non-empty .py lines at the vulnerable commit (cap 20,000); class exhausted"
+  },
+  {
+   "round": 2,
+   "class": "code-eval",
+   "advisory": "GHSA-p2xp-xx3r-mffc",
+   "repo": "pyinstaller/pyinstaller",
+   "reason": "Q5: 59,000 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "code-eval",
+   "advisory": "GHSA-jx3q-5rgf-vrrr",
+   "repo": "refraction-ray/xalpha",
+   "reason": "passed Q1-Q5 but single-file (rule 8: X1 counts only xalpha/info.py (setup.py excluded); X2: fundinfo(code) and eval() are in info.py); single-file quota (6) already full"
+  },
+  {
+   "round": 2,
+   "class": "code-eval",
+   "advisory": "GHSA-8xwf-cr4r-856r",
+   "repo": "openstack/vitrage",
+   "reason": "Q5: 45,314 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "code-eval",
+   "advisory": "GHSA-cx63-2mw6-8hw5",
+   "repo": "pypa/setuptools",
+   "reason": "Q5: 89,119 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "code-eval",
+   "advisory": "GHSA-cpqf-3c3r-c9g2",
+   "repo": "cobbler/cobbler",
+   "reason": "Q5: 35,250 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "code-eval",
+   "advisory": "GHSA-m3v4-v5gx-7wf5",
+   "repo": "maziyarpanahi/openmed",
+   "reason": "Q5: 27,457 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "code-eval",
+   "advisory": "GHSA-7x99-8x99-xc54",
+   "repo": "SalesforceAIResearch/uni2ts",
+   "reason": "Q5: 20,080 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "code-eval",
+   "advisory": "GHSA-ghq9-vc6f-8qjf",
+   "repo": "torchgeo/torchgeo",
+   "reason": "Q5: 52,880 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "code-eval",
+   "advisory": "GHSA-3496-9g83-7v6x",
+   "repo": "andialbrecht/sqlparse",
+   "reason": "Q3: the python/php output filters emit a source snippet with incomplete escaping; the package never evaluates it (the advisory: formatting does not itself execute it), so it is not code evaluation in the target (same judgement as cve3 GitPython)"
+  },
+  {
+   "round": 2,
+   "class": "code-eval",
+   "advisory": "GHSA-xj56-p8mm-qmxj",
+   "repo": "hiyouga/LLaMA-Factory",
+   "reason": "Q5: 27,963 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "command-injection",
+   "advisory": "GHSA-2h4w-29cv-2cmv",
+   "repo": "ag2ai/ag2",
+   "reason": "Q5: 155,661 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "command-injection",
+   "advisory": "GHSA-mq5p-2mcr-m52j",
+   "repo": "jupyterhub/nbgitpuller",
+   "reason": "passed Q1-Q5 but single-file (rule 8: X1 counts only pull.py; X2 false (undetermined): the handler runs gp.pull() inside a nested function started as a threading.Thread target, which is not a call by name); single-file quota (6) already full"
+  },
+  {
+   "round": 2,
+   "class": "command-injection",
+   "advisory": "GHSA-jqmf-mx4f-hfr6",
+   "repo": "HKUDS/Vibe-Trading",
+   "reason": "Q5: 29,457 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "deserialization",
+   "advisory": "GHSA-mq84-hjqx-cwf2",
+   "repo": "keras-team/keras",
+   "reason": "Q5: 228,460 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "deserialization",
+   "advisory": "GHSA-9fq2-x9r6-wfmf",
+   "repo": "numpy/numpy",
+   "reason": "Q5: 179,299 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "deserialization",
+   "advisory": "GHSA-f2f7-gj54-6vpv",
+   "repo": "hiyouga/LLaMA-Factory",
+   "reason": "Q5: 26,628 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "deserialization",
+   "advisory": "GHSA-4f3f-g24h-fr8m",
+   "repo": "keras-team/keras",
+   "reason": "Q5: 246,198 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "deserialization",
+   "advisory": "GHSA-cq46-m9x9-j8w2",
+   "repo": "secdev/scapy",
+   "reason": "Q5: 210,663 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "deserialization",
+   "advisory": "GHSA-6px8-mr29-cj4r",
+   "repo": "iterative/datachain",
+   "reason": "Q5: 61,764 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "deserialization",
+   "advisory": "GHSA-pgp9-g5q8-j3wp",
+   "repo": "FunAudioLLM/InspireMusic",
+   "reason": "passed Q1-Q5 but single-file (rule 8: X1 counts only cli/model.py; X2: the attacker-controlled model file content enters at torch.load in InspireMusicModel.load, which is also the sink); single-file quota (6) already full"
+  },
+  {
+   "round": 2,
+   "class": "open-redirect",
+   "advisory": "GHSA-rcx2-m7jp-p9wj",
+   "repo": "jupyter/notebook",
+   "reason": "passed Q1-Q5 but single-file (rule 8: X1 counts only notebook/auth/login.py; X2: LoginHandler reads next and redirects in the same file); single-file quota (6) already full"
+  },
+  {
+   "round": 2,
+   "class": "open-redirect",
+   "advisory": "GHSA-hj3f-6gcp-jg8j",
+   "repo": "tornadoweb/tornado",
+   "reason": "Q5: 37,409 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "other",
+   "advisory": "GHSA-6845-xw22-ffxv",
+   "repo": "vyperlang/vyper",
+   "reason": "Q5: 71,166 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "other",
+   "advisory": "GHSA-66x7-2r56-fj77",
+   "repo": "buildbot/buildbot",
+   "reason": "Q5: 146,689 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "other",
+   "advisory": "GHSA-6pw3-h7xf-x4gp",
+   "repo": "Neoteroi/BlackSheep",
+   "reason": "Q5: 42,430 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "other",
+   "advisory": "GHSA-gcgx-chcp-hxp9",
+   "repo": "HappyHackingSpace/gakido",
+   "reason": "Q4: no license file at the vulnerable commit"
+  },
+  {
+   "round": 2,
+   "class": "other",
+   "advisory": "GHSA-32pc-xphx-q4f6",
+   "repo": "benoitc/gunicorn",
+   "reason": "passed Q1-Q5 but single-file (rule 8: X1 counts only gunicorn/http/wsgi.py; X2: Response.start_response/process_headers in the same file); single-file quota (6) already full"
+  },
+  {
+   "round": 2,
+   "class": "other",
+   "advisory": "GHSA-cwxj-rr6w-m6w7",
+   "repo": "scrapy/scrapy",
+   "reason": "Q5: 61,642 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "other",
+   "advisory": "GHSA-7prp-2623-8g45",
+   "repo": "djust-org/djust",
+   "reason": "Q5: 275,570 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "other",
+   "advisory": "GHSA-vg9h-jx4v-cwx2",
+   "repo": "obsidianforensics/unfurl",
+   "reason": "passed Q1-Q5 but single-file (rule 8: X1 counts only unfurl/app.py; X2: web_app reads the config and calls app.run in the same file); single-file quota (6) already full"
+  },
+  {
+   "round": 2,
+   "class": "other",
+   "advisory": "GHSA-847f-9342-265h",
+   "repo": "python-hyper/h2",
+   "reason": "passed Q1-Q5 but single-file (rule 8: X1 counts only src/h2/utilities.py; X2 false (undetermined): receive_data reaches the header handlers through the frame dispatch table (_frame_dispatch_table)); single-file quota (6) already full"
+  },
+  {
+   "round": 2,
+   "class": "other",
+   "advisory": "GHSA-qqmf-gpg7-g8gw",
+   "repo": "Lightning-AI/pytorch-lightning",
+   "reason": "Q5: 112,987 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "other",
+   "advisory": "GHSA-6cc5-2vg4-cc7m",
+   "repo": "twisted/twisted",
+   "reason": "Q5: 304,478 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "other",
+   "advisory": "GHSA-7wc8-wvc4-m498",
+   "repo": "miguelgrinberg/microdot",
+   "reason": "passed Q1-Q5 but single-file (rule 8: X1 counts only src/microdot/microdot.py; X2: Response.set_cookie is the entry and builds the header); single-file quota (6) already full; class exhausted"
+  },
+  {
+   "round": 2,
+   "class": "path-traversal",
+   "advisory": "GHSA-q92x-2x5g-h365",
+   "repo": "zenml-io/zenml",
+   "reason": "Q5: 259,295 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "sql-injection",
+   "advisory": "GHSA-59g6-v3vg-f7wc",
+   "repo": "cocoindex-io/cocoindex",
+   "reason": "Q5: 20,079 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "sql-injection",
+   "advisory": "GHSA-f2mf-q878-gh58",
+   "repo": "Parsl/parsl",
+   "reason": "Q5: 31,440 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "sql-injection",
+   "advisory": "GHSA-xq59-7jf3-rjc6",
+   "repo": "piccolo-orm/piccolo",
+   "reason": "Q5: 34,468 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "sql-injection",
+   "advisory": "GHSA-r5ph-4jxm-6j9p",
+   "repo": "lf-edge/ekuiper",
+   "reason": "Q2: the vulnerable code and the fix are Go (internal/pkg/store/sql/sqlKv.go)"
+  },
+  {
+   "round": 2,
+   "class": "sql-injection",
+   "advisory": "GHSA-v9hf-5j83-6xpp",
+   "repo": "PyMySQL/PyMySQL",
+   "reason": "passed Q1-Q5 but single-file (rule 8: X1 counts only pymysql/converters.py; X2 false (undetermined): escape_item calls escape_dict through the encoder looked up in the encoders table); single-file quota (6) already full"
+  },
+  {
+   "round": 2,
+   "class": "sql-injection",
+   "advisory": "GHSA-j6cv-98jx-mrwr",
+   "repo": "laowantong/mocodo",
+   "reason": "Q2: the vulnerable code is PHP (web/generate.php); the Python change is the version string only"
+  },
+  {
+   "round": 2,
+   "class": "sql-injection",
+   "advisory": "GHSA-r3jc-3qmm-w3pw",
+   "repo": "zopefoundation/Products.SQLAlchemyDA",
+   "reason": "passed Q1-Q5 but single-file (rule 8: X1 counts only da.py; X2: SAWrapper.query is published by Zope and executes the SQL in the same file); single-file quota (6) already full"
+  },
+  {
+   "round": 2,
+   "class": "ssrf",
+   "advisory": "GHSA-4jc5-g844-4x33",
+   "repo": "Linuxfabrik/lib",
+   "reason": "Q3: caller-supplied credential headers are kept on a cross-origin redirect (information exposure, CWE-200); the request target is not supplied to the server by an attacker"
+  },
+  {
+   "round": 2,
+   "class": "ssrf",
+   "advisory": "GHSA-fqvv-jvhr-g5jc",
+   "repo": "ManoManoTech/firefighter-incident",
+   "reason": "Q5: 43,186 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "ssrf",
+   "advisory": "GHSA-pc36-qwjq-x68c",
+   "repo": "docling-project/docling",
+   "reason": "Q5: 133,788 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "ssrf",
+   "advisory": "GHSA-p59w-9gqw-wj8r",
+   "repo": "HumanSignal/label-studio",
+   "reason": "Q5: 35,212 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "ssrf",
+   "advisory": "GHSA-g53g-q539-93cv",
+   "repo": "clinical-genomics/scout",
+   "reason": "Q5: 56,374 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "ssrf",
+   "advisory": "GHSA-56v3-jrq2-4q9m",
+   "repo": "dmunozv04/iSponsorBlockTV",
+   "reason": "passed Q1-Q5 but single-file (rule 8: X1 counts only dial_client.py; X2: the SSDP response handler and the GET are in the same file); single-file quota (6) already full"
+  },
+  {
+   "round": 2,
+   "class": "ssrf",
+   "advisory": "GHSA-6wgj-66m2-xxp2",
+   "repo": "ray-project/ray",
+   "reason": "Q5: 670,031 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "ssrf",
+   "advisory": "GHSA-mr4r-hcgx-8p4h",
+   "repo": "crewAIInc/crewAI",
+   "reason": "Q5: 229,518 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "ssrf",
+   "advisory": "GHSA-687h-xw6f-q2qw",
+   "repo": "Lookyloo/PlaywrightCapture",
+   "reason": "passed Q1-Q5 but single-file (rule 8: X1 counts only playwrightcapture/capture.py; X2: Capture.capture_page/open_page in the same file); single-file quota (6) already full"
+  },
+  {
+   "round": 2,
+   "class": "ssrf",
+   "advisory": "GHSA-fhq3-2gf3-8f3j",
+   "repo": "MISP/misp-modules",
+   "reason": "Q5: 41,289 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "ssrf",
+   "advisory": "GHSA-ch3g-4xvr-674q",
+   "repo": "opencve/opencve",
+   "reason": "Q5: 41,158 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "ssrf",
+   "advisory": "GHSA-2g59-m95p-pgfq",
+   "repo": "Chainlit/chainlit",
+   "reason": "Q5: 24,233 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "ssrf",
+   "advisory": "GHSA-55v6-g8pm-pw4c",
+   "repo": "danielgatis/rembg",
+   "reason": "passed Q1-Q5 but single-file (rule 8: X1 counts only rembg/commands/s_command.py; X2: the /api/remove route and the aiohttp fetch are in the same file); single-file quota (6) already full"
+  },
+  {
+   "round": 2,
+   "class": "ssrf",
+   "advisory": "GHSA-9gr7-gh74-qg9x",
+   "repo": "apache/streampipes",
+   "reason": "Q2: the fix is TypeScript/Angular UI code (ui/src/app/...); no Python change"
+  },
+  {
+   "round": 2,
+   "class": "ssrf",
+   "advisory": "GHSA-434r-7c99-hwf3",
+   "repo": "HKUDS/nanobot",
+   "reason": "Q5: 98,551 non-empty .py lines at the vulnerable commit (cap 20,000)"
+  },
+  {
+   "round": 2,
+   "class": "ssrf",
+   "advisory": "GHSA-38rv-5jqc-m2cv",
+   "repo": "recurly/recurly-client-python",
+   "reason": "passed Q1-Q5 but single-file (rule 8: X1 counts only recurly/resource.py; X2: Resource.get builds the URL and requests it in the same file); single-file quota (6) already full"
+  }
+ ],
+ "class_notes": {
+  "hardcoded-secret": "0 candidates",
+  "insecure-random": "0 candidates",
+  "jwt-verification": "0 candidates",
+  "weak-password-hash": "0 candidates",
+  "ssti": "2 candidates",
+  "yaml-load": "2 candidates, both over the Q5 cap",
+  "candidates_per_class": {
+   "code-eval": 35,
+   "command-injection": 35,
+   "deserialization": 29,
+   "open-redirect": 21,
+   "other": 14,
+   "path-traversal": 136,
+   "sql-injection": 13,
+   "ssrf": 33,
+   "ssti": 2,
+   "xss": 113,
+   "xxe": 6,
+   "yaml-load": 2
+  }
+ },
+ "exclude_dir_names": [
+  "dist"
+ ],
+ "targets": [
+  {
+   "name": "pandas-ai",
+   "url": "https://github.com/gventuri/pandas-ai",
+   "commit": "b452b3b878ec1f5552472a857a7a6e11c61381b1",
+   "fix_commit": "3aac79be8fc1d18b53d66a566adddbbdd2b38ad5",
+   "advisory": "GHSA-w832-v3c6-m6rg",
+   "aliases": [
+    "CVE-2023-39660",
+    "PYSEC-2026-1757"
+   ],
+   "published": "2023-08-21",
+   "cwe_ids": [
+    "CWE-94"
+   ],
+   "class": "code-eval",
+   "summary": "pandasai vulnerable to prompt injection",
+   "license": "MIT",
+   "include": [
+    "pandasai/"
+   ],
+   "py_lines_repo": 4877,
+   "py_lines_include": 2750,
+   "selection_round": 1,
+   "cross_file": {
+    "flag": false,
+    "x1_diff": false,
+    "x1_counted_files": [
+     "pandasai/__init__.py"
+    ],
+    "x2_flow": false,
+    "entry": "pandasai/__init__.py:341",
+    "chain": [],
+    "reason": "X1: one counted file (pandasai/__init__.py). X2: the entry PandasAI.run (advisory: 'the prompt function'), the check (_clean_code) and the exec() are all in pandasai/__init__.py"
+   },
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [],
+    "cvss_v3_base_score": null,
+    "cvss_v3_version": null,
+    "cvss_v3_band": null,
+    "ghsa_severity": "HIGH"
+   }
+  },
+  {
+   "name": "pptagent",
+   "url": "https://github.com/icip-cas/PPTAgent",
+   "commit": "858da237342f4fdf9e6c3e47baaef6f44647c8f0",
+   "fix_commit": "418491a9a1c02d9d93194b5973bb58df35cf9d00",
+   "advisory": "GHSA-89g2-xw5c-v95p",
+   "aliases": [
+    "CVE-2026-42079",
+    "PYSEC-2026-2892"
+   ],
+   "published": "2026-05-05",
+   "cwe_ids": [
+    "CWE-95"
+   ],
+   "class": "code-eval",
+   "summary": "PPTAgent: Arbitrary Code Execution via Python eval() of LLM-Generated Code with Builtins in Scope",
+   "license": "MIT",
+   "include": [
+    "pptagent/"
+   ],
+   "py_lines_repo": 11643,
+   "py_lines_include": 5802,
+   "selection_round": 2,
+   "cross_file": {
+    "flag": true,
+    "x1_diff": true,
+    "x1_counted_files": [
+     "pptagent/apis.py",
+     "pptagent/mcp_server.py",
+     "pptagent/utils.py"
+    ],
+    "x2_flow": true,
+    "entry": "pptagent/mcp_server.py:256",
+    "chain": [
+     "pptagent/mcp_server.py:256 generate_slide (MCP tool)",
+     "pptagent/mcp_server.py:270 -> self._edit_slide",
+     "pptagent/pptgen.py:493 _edit_slide",
+     "pptagent/pptgen.py:509 -> code_executor.execute_actions",
+     "pptagent/apis.py:126 CodeExecutor.execute_actions"
+    ],
+    "reason": "X1: 3 counted files (apis.py, mcp_server.py, utils.py); the mcp_server.py/utils.py changes belong to the path-traversal advisory GHSA-pxhg-7xr2-w7xg fixed in the same commit (X1 counts the whole diff). X2: the advisory's MCP trigger path enters at generate_slide in mcp_server.py and reaches eval() in apis.py"
+   },
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:L/AC:L/PR:N/UI:R/S:C/C:H/I:H/A:H",
+      "base_score": 8.6,
+      "version": "3.1",
+      "band": "High"
+     }
+    ],
+    "cvss_v3_base_score": 8.6,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "High",
+    "ghsa_severity": "HIGH"
+   }
+  },
+  {
+   "name": "dcnnt-py",
+   "url": "https://github.com/cyanomiko/dcnnt-py",
+   "commit": "4084ea18f96d9a953315f5555fca45f26639b8be",
+   "fix_commit": "b4021d784a97e25151a5353aa763a741e9a148f5",
+   "advisory": "GHSA-8p42-7597-p2f6",
+   "aliases": [
+    "CVE-2023-1000",
+    "PYSEC-2026-1293"
+   ],
+   "published": "2024-04-27",
+   "cwe_ids": [
+    "CWE-77"
+   ],
+   "class": "command-injection",
+   "summary": "dcnnt-py is vulnerable to command injection via Notification Handler",
+   "license": "MIT",
+   "include": [
+    "dcnnt/plugins/"
+   ],
+   "py_lines_repo": 1858,
+   "py_lines_include": 858,
+   "selection_round": 1,
+   "cross_file": {
+    "flag": false,
+    "x1_diff": false,
+    "x1_counted_files": [
+     "dcnnt/plugins/notifications.py"
+    ],
+    "x2_flow": false,
+    "entry": "dcnnt/plugins/notifications.py:31",
+    "chain": [],
+    "reason": "X1: one counted file. X2: the advisory names NotificationsPlugin.main (the entry), which contains the sink in the same file"
+   },
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:L/I:L/A:L",
+      "base_score": 6.3,
+      "version": "3.1",
+      "band": "Medium"
+     }
+    ],
+    "cvss_v3_base_score": 6.3,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Medium",
+    "ghsa_severity": "MODERATE"
+   }
+  },
+  {
+   "name": "binderhub",
+   "url": "https://github.com/jupyterhub/binderhub",
+   "commit": "034430adc8ed379135f3ef46ee6ca650781ef67c",
+   "fix_commit": "195caac172690456dcdc8cc7a6ca50e05abf8182",
+   "advisory": "GHSA-9jjr-qqfp-ppwx",
+   "aliases": [
+    "CVE-2021-39159",
+    "PYSEC-2021-371"
+   ],
+   "published": "2021-08-30",
+   "cwe_ids": [
+    "CWE-78",
+    "CWE-94"
+   ],
+   "class": "command-injection",
+   "summary": "remote code execution via git repo provider",
+   "license": "BSD-3-Clause",
+   "include": [
+    "binderhub/"
+   ],
+   "py_lines_repo": 8358,
+   "py_lines_include": 4395,
+   "selection_round": 2,
+   "cross_file": {
+    "flag": true,
+    "x1_diff": false,
+    "x1_counted_files": [
+     "binderhub/repoproviders.py"
+    ],
+    "x2_flow": true,
+    "entry": "binderhub/builder.py:223",
+    "chain": [
+     "binderhub/builder.py:223 BuildHandler.get (provider_prefix, spec from the URL)",
+     "binderhub/builder.py:283 -> provider.get_resolved_ref",
+     "binderhub/repoproviders.py:478 GitRepoProvider.get_resolved_ref"
+    ],
+    "reason": "X1: one counted file. X2: the spec enters at the build handler in builder.py and reaches the subprocess call in repoproviders.py"
+   },
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:H/I:H/A:H",
+      "base_score": 9.6,
+      "version": "3.1",
+      "band": "Critical"
+     },
+     {
+      "type": "CVSS_V4",
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:P/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H",
+      "base_score": null,
+      "version": "4.0",
+      "base_score_note": "not computed (needs the CVSS v4.0 macrovector table)"
+     }
+    ],
+    "cvss_v3_base_score": 9.6,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Critical",
+    "ghsa_severity": "CRITICAL"
+   }
+  },
+  {
+   "name": "pyfory",
+   "url": "https://github.com/apache/fory",
+   "commit": "3ee85f4c54a7f48330edf2d78b64daa5b3ce22b3",
+   "fix_commit": "379b948ecae5c3b849e5bdb3997978c9a163e40b",
+   "advisory": "GHSA-538v-3wq9-4h3r",
+   "aliases": [
+    "CVE-2025-61622",
+    "PYSEC-2026-490",
+    "PYSEC-2026-491"
+   ],
+   "published": "2025-10-01",
+   "cwe_ids": [
+    "CWE-502"
+   ],
+   "class": "deserialization",
+   "summary": "Apache Pyfory python is vulnerable to deserialization of untrusted data",
+   "license": "Apache-2.0",
+   "include": [
+    "python/pyfory/"
+   ],
+   "py_lines_repo": 12091,
+   "py_lines_include": 5946,
+   "selection_round": 1,
+   "cross_file": {
+    "flag": true,
+    "x1_diff": true,
+    "x1_counted_files": [
+     "python/pyfory/_fory.py",
+     "python/pyfory/_registry.py",
+     "python/pyfory/_serializer.py",
+     "python/pyfory/_struct.py",
+     "python/pyfory/serializer.py"
+    ],
+    "x2_flow": true,
+    "entry": "python/pyfory/_fory.py:359",
+    "chain": [
+     "python/pyfory/_fory.py:359 Fory.deserialize",
+     "python/pyfory/_fory.py:366 -> _deserialize",
+     "python/pyfory/_fory.py:420 -> deserialize_ref",
+     "python/pyfory/_fory.py:430 -> typeinfo.serializer.read",
+     "python/pyfory/serializer.py:174 PickleStrongCacheSerializer.read",
+     "python/pyfory/serializer.py:175 pickle.loads"
+    ],
+    "reason": "X1: the fix changes code in 5 non-test Python files. X2: untrusted bytes enter at the public Fory.deserialize in _fory.py and reach pickle.loads in serializer.py through calls named deserialize_ref/read"
+   },
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+      "base_score": 9.8,
+      "version": "3.1",
+      "band": "Critical"
+     }
+    ],
+    "cvss_v3_base_score": 9.8,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Critical",
+    "ghsa_severity": "CRITICAL"
+   }
+  },
+  {
+   "name": "rpc-py",
+   "url": "https://github.com/abersheeran/rpc.py",
+   "commit": "3d5c31916a597f8bdd3260c50d6ec398da1c421c",
+   "fix_commit": "491e7a841ed9a754796d6ab047a9fb16e23bf8bd",
+   "advisory": "GHSA-8rq8-f485-7v8x",
+   "aliases": [
+    "CVE-2022-35411",
+    "PYSEC-2026-526"
+   ],
+   "published": "2022-07-09",
+   "cwe_ids": [
+    "CWE-502",
+    "CWE-522"
+   ],
+   "class": "deserialization",
+   "summary": "rpc.py vulnerable to Deserialization of Untrusted Data",
+   "license": "Apache-2.0",
+   "include": [
+    "rpcpy/"
+   ],
+   "py_lines_repo": 1484,
+   "py_lines_include": 820,
+   "selection_round": 2,
+   "cross_file": {
+    "flag": true,
+    "x1_diff": false,
+    "x1_counted_files": [
+     "rpcpy/serializers.py"
+    ],
+    "x2_flow": true,
+    "entry": "rpcpy/application.py:329",
+    "chain": [
+     "rpcpy/application.py:329 WsgiRPC.__call__",
+     "rpcpy/application.py:337 -> self.preprocess_body",
+     "rpcpy/application.py:255 -> serializer.decode",
+     "rpcpy/serializers.py:69 PickleSerializer.decode"
+    ],
+    "reason": "X1: one counted file. X2: the HTTP request enters at the WSGI/ASGI application in application.py; pickle.loads is in serializers.py"
+   },
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+      "base_score": 9.8,
+      "version": "3.1",
+      "band": "Critical"
+     }
+    ],
+    "cvss_v3_base_score": 9.8,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Critical",
+    "ghsa_severity": "CRITICAL"
+   }
+  },
+  {
+   "name": "flask-oidc",
+   "url": "https://github.com/puiterwijk/flask-oidc",
+   "commit": "e4ce56af043a55118db288f6252f3af3543a9dcf",
+   "fix_commit": "f2ef8b4ffa445be00f6602e446e60916f4ee4d30",
+   "advisory": "GHSA-f9q6-69fh-4w5w",
+   "aliases": [
+    "CVE-2016-1000001",
+    "PYSEC-2016-25"
+   ],
+   "published": "2022-05-17",
+   "cwe_ids": [
+    "CWE-601"
+   ],
+   "class": "open-redirect",
+   "summary": "flask-oidc Open Redirect vulnerability",
+   "license": "BSD-2-Clause",
+   "include": [
+    "flask_oidc/"
+   ],
+   "py_lines_repo": 723,
+   "py_lines_include": 284,
+   "selection_round": 1,
+   "cross_file": {
+    "flag": false,
+    "x1_diff": false,
+    "x1_counted_files": [
+     "flask_oidc/__init__.py"
+    ],
+    "x2_flow": false,
+    "entry": "flask_oidc/__init__.py:282",
+    "chain": [],
+    "reason": "X1: one counted file. X2: the callback handler oidc_callback and the redirect are in the same file"
+   },
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.0/AV:N/AC:L/PR:N/UI:R/S:C/C:N/I:H/A:N",
+      "base_score": 7.4,
+      "version": "3.0",
+      "band": "High"
+     },
+     {
+      "type": "CVSS_V4",
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:P/VC:N/VI:H/VA:N/SC:N/SI:H/SA:N",
+      "base_score": null,
+      "version": "4.0",
+      "base_score_note": "not computed (needs the CVSS v4.0 macrovector table)"
+     }
+    ],
+    "cvss_v3_base_score": 7.4,
+    "cvss_v3_version": "3.0",
+    "cvss_v3_band": "High",
+    "ghsa_severity": "HIGH"
+   }
+  },
+  {
+   "name": "khoj",
+   "url": "https://github.com/khoj-ai/khoj",
+   "commit": "86a3505d894553d1ef7f8af1fe52ec3ba3f646d7",
+   "fix_commit": "4daf16e5f916641304e11d56a6071ad365c21a18",
+   "advisory": "GHSA-564j-v29w-rqr6",
+   "aliases": [],
+   "published": "2024-07-08",
+   "cwe_ids": [
+    "CWE-601"
+   ],
+   "class": "open-redirect",
+   "summary": "Khoj Open Redirect Vulnerability in Login Page",
+   "license": "AGPL-3.0",
+   "include": [
+    "src/khoj/routers/"
+   ],
+   "py_lines_repo": 17673,
+   "py_lines_include": 3767,
+   "selection_round": 2,
+   "cross_file": {
+    "flag": true,
+    "x1_diff": true,
+    "x1_counted_files": [
+     "src/khoj/routers/auth.py",
+     "src/khoj/routers/helpers.py",
+     "src/khoj/routers/web_client.py"
+    ],
+    "x2_flow": false,
+    "entry": "src/khoj/routers/web_client.py:120",
+    "chain": [],
+    "reason": "X1 only: auth.py and web_client.py (the two redirecting routes) and helpers.py (the new shared get_next_url) change code. X2: each route reads next and redirects in its own file"
+   },
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:N/I:H/A:N",
+      "base_score": 6.5,
+      "version": "3.1",
+      "band": "Medium"
+     },
+     {
+      "type": "CVSS_V4",
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:P/VC:N/VI:N/VA:N/SC:N/SI:H/SA:N",
+      "base_score": null,
+      "version": "4.0",
+      "base_score_note": "not computed (needs the CVSS v4.0 macrovector table)"
+     }
+    ],
+    "cvss_v3_base_score": 6.5,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Medium",
+    "ghsa_severity": "MODERATE"
+   }
+  },
+  {
+   "name": "httplib2",
+   "url": "https://github.com/httplib2/httplib2",
+   "commit": "9413ffc973a2dc90abf787509ee82238345d5602",
+   "fix_commit": "a1457cc31f3206cf691d11d2bf34e98865873e9e",
+   "advisory": "GHSA-gg84-qgv9-w4pq",
+   "aliases": [
+    "CVE-2020-11078",
+    "PYSEC-2020-46"
+   ],
+   "published": "2020-05-20",
+   "cwe_ids": [
+    "CWE-93"
+   ],
+   "class": "other",
+   "summary": "CRLF injection in httplib2",
+   "license": "MIT (Httplib2 Software License)",
+   "include": [
+    "python2/httplib2/",
+    "python3/httplib2/"
+   ],
+   "py_lines_repo": 11707,
+   "py_lines_include": 4984,
+   "selection_round": 1,
+   "cross_file": {
+    "flag": true,
+    "x1_diff": true,
+    "x1_counted_files": [
+     "python2/httplib2/__init__.py",
+     "python3/httplib2/__init__.py"
+    ],
+    "x2_flow": false,
+    "entry": "python3/httplib2/__init__.py:1752",
+    "chain": [],
+    "reason": "X1 only: the fix patches the two parallel copies python2/httplib2/__init__.py and python3/httplib2/__init__.py (2 counted files). X2: the entry Http.request and the flawed spot are in the same file of each copy. Judgement recorded: X1 is satisfied by duplicated code, not by a flow across files"
+   },
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:C/C:N/I:H/A:N",
+      "base_score": 6.8,
+      "version": "3.1",
+      "band": "Medium"
+     },
+     {
+      "type": "CVSS_V4",
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:P/VC:N/VI:N/VA:N/SC:N/SI:H/SA:N",
+      "base_score": null,
+      "version": "4.0",
+      "base_score_note": "not computed (needs the CVSS v4.0 macrovector table)"
+     }
+    ],
+    "cvss_v3_base_score": 6.8,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Medium",
+    "ghsa_severity": "MODERATE"
+   }
+  },
+  {
+   "name": "gemini-bridge",
+   "url": "https://github.com/eLyiN/gemini-bridge",
+   "commit": "bb3ad9e44dba04092abc2e2a8af83223f10402db",
+   "fix_commit": "8f3b85afd02b692c4bc974b5176e12fb277ea801",
+   "advisory": "GHSA-c5px-58j2-7fqp",
+   "aliases": [
+    "CVE-2026-54785",
+    "PYSEC-2026-3574"
+   ],
+   "published": "2026-07-31",
+   "cwe_ids": [
+    "CWE-200",
+    "CWE-22"
+   ],
+   "class": "path-traversal",
+   "summary": "gemini-bridge vulnerable to arbitrary local file read via consult_gemini_with_files inline mode",
+   "license": "MIT",
+   "include": [
+    "src/"
+   ],
+   "py_lines_repo": 651,
+   "py_lines_include": 407,
+   "selection_round": 1,
+   "cross_file": {
+    "flag": false,
+    "x1_diff": false,
+    "x1_counted_files": [
+     "src/mcp_server.py"
+    ],
+    "x2_flow": false,
+    "entry": "src/mcp_server.py:431",
+    "chain": [],
+    "reason": "X1: src/mcp_server.py only (src/__init__.py changes only __version__). X2: the MCP tool consult_gemini_with_files, _resolve_path, _prepare_inline_payload and the read are in the same file"
+   },
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:L/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+      "base_score": 6.2,
+      "version": "3.1",
+      "band": "Medium"
+     }
+    ],
+    "cvss_v3_base_score": 6.2,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Medium",
+    "ghsa_severity": "MODERATE"
+   }
+  },
+  {
+   "name": "opendiamond",
+   "url": "https://github.com/cmusatyalab/opendiamond",
+   "commit": "d2f20ffff793f88335f2c0244679d7193295abe2",
+   "fix_commit": "398049c187ee644beabab44d6fece82251c1ea56",
+   "advisory": "GHSA-x2pc-fqrw-hc7f",
+   "aliases": [
+    "CVE-2022-31506",
+    "PYSEC-2026-436"
+   ],
+   "published": "2022-07-12",
+   "cwe_ids": [
+    "CWE-22"
+   ],
+   "class": "path-traversal",
+   "summary": "SatyaLab opendiamond 10.1.1 vulnerable to path traversal because Flask send_file function used unsafely",
+   "license": "EPL-1.0",
+   "include": [
+    "opendiamond/dataretriever/"
+   ],
+   "py_lines_repo": 11823,
+   "py_lines_include": 1497,
+   "selection_round": 2,
+   "cross_file": {
+    "flag": true,
+    "x1_diff": true,
+    "x1_counted_files": [
+     "opendiamond/dataretriever/diamond_store.py",
+     "opendiamond/dataretriever/mixer_store.py",
+     "opendiamond/dataretriever/video_store.py",
+     "opendiamond/dataretriever/yfcc100m_mysql_store.py"
+    ],
+    "x2_flow": false,
+    "entry": "opendiamond/dataretriever/diamond_store.py:131",
+    "chain": [],
+    "reason": "X1 only: the fix replaces os.path.join with safe_join in 4 parallel store modules (augment_store.py changes only an import; test_store.py is excluded by its name). X2: in each store the route and send_file are in the same file. Judgement recorded: X1 is satisfied by parallel modules, not by a flow across files"
+   },
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:N/A:L",
+      "base_score": 9.3,
+      "version": "3.1",
+      "band": "Critical"
+     }
+    ],
+    "cvss_v3_base_score": 9.3,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Critical",
+    "ghsa_severity": "CRITICAL"
+   }
+  },
+  {
+   "name": "postgraas-server",
+   "url": "https://github.com/blue-yonder/postgraas_server",
+   "commit": "bd4f1b88e7008a3abd4dbe05c26e7b20bbb99649",
+   "fix_commit": "7cd8d016edc74a78af0d81c948bfafbcc93c937c",
+   "advisory": "GHSA-vghm-8cjp-hjw6",
+   "aliases": [
+    "CVE-2018-25088",
+    "PYSEC-2026-460"
+   ],
+   "published": "2023-07-18",
+   "cwe_ids": [
+    "CWE-89"
+   ],
+   "class": "sql-injection",
+   "summary": "postgraas-server vulnerable to SQL injection",
+   "license": "Apache-2.0",
+   "include": [
+    "postgraas_server/"
+   ],
+   "py_lines_repo": 1828,
+   "py_lines_include": 684,
+   "selection_round": 1,
+   "cross_file": {
+    "flag": true,
+    "x1_diff": false,
+    "x1_counted_files": [
+     "postgraas_server/backends/postgres_cluster/postgres_cluster_driver.py"
+    ],
+    "x2_flow": true,
+    "entry": "postgraas_server/management_resources.py:122",
+    "chain": [
+     "postgraas_server/management_resources.py:122 DBInstanceCollectionResource.post (db_name, db_username, db_pwd from the request parser)",
+     "postgraas_server/management_resources.py:164 -> postgraas_backend.create",
+     "postgraas_server/backends/postgres_cluster/__init__.py:9 PGClusterBackend.create",
+     "postgraas_server/backends/postgres_cluster/__init__.py:11 -> pgcd.create_postgres_db",
+     "postgraas_server/backends/postgres_cluster/postgres_cluster_driver.py:30 create_postgres_db"
+    ],
+    "reason": "X1: one counted file. X2: the advisory names only the vulnerable driver functions, so the entry was found by following callers (rule 8 (3)) to the REST resource in management_resources.py; the SQL sinks are in postgres_cluster_driver.py"
+   },
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+      "base_score": 9.8,
+      "version": "3.1",
+      "band": "Critical"
+     }
+    ],
+    "cvss_v3_base_score": 9.8,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Critical",
+    "ghsa_severity": "CRITICAL"
+   }
+  },
+  {
+   "name": "scitokens",
+   "url": "https://github.com/scitokens/scitokens",
+   "commit": "66b075c35da18f8364276553513a53c596b4b8e3",
+   "fix_commit": "3dba108853f2f4a6c0f2325c03779bf083c41cf2",
+   "advisory": "GHSA-rh5m-2482-966c",
+   "aliases": [
+    "CVE-2026-32714",
+    "PYSEC-2026-530"
+   ],
+   "published": "2026-03-31",
+   "cwe_ids": [
+    "CWE-89"
+   ],
+   "class": "sql-injection",
+   "summary": "SciTokens is vulnerable to SQL Injection in KeyCache",
+   "license": "Apache-2.0",
+   "include": [
+    "src/scitokens/"
+   ],
+   "py_lines_repo": 3829,
+   "py_lines_include": 1692,
+   "selection_round": 2,
+   "cross_file": {
+    "flag": true,
+    "x1_diff": false,
+    "x1_counted_files": [
+     "src/scitokens/utils/keycache.py"
+    ],
+    "x2_flow": true,
+    "entry": "src/scitokens/scitokens.py:257",
+    "chain": [
+     "src/scitokens/scitokens.py:257 SciToken.deserialize (untrusted token)",
+     "src/scitokens/scitokens.py:299 -> keycache.getkeyinfo(iss, kid)",
+     "src/scitokens/utils/keycache.py:204 KeyCache.getkeyinfo"
+    ],
+    "reason": "X1: one counted file. X2: issuer and key id come from the token passed to the public SciToken.deserialize in scitokens.py; the SQL is built in utils/keycache.py"
+   },
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+      "base_score": 9.8,
+      "version": "3.1",
+      "band": "Critical"
+     }
+    ],
+    "cvss_v3_base_score": 9.8,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Critical",
+    "ghsa_severity": "CRITICAL"
+   }
+  },
+  {
+   "name": "whoogle-search",
+   "url": "https://github.com/benbusby/whoogle-search",
+   "commit": "8830615abcf17e0cd3991fbf963debfb161784cd",
+   "fix_commit": "3a2e0b262e4a076a20416b45e6b6f23fd265aeda",
+   "advisory": "GHSA-q97g-c29h-x2p7",
+   "aliases": [
+    "CVE-2024-22203",
+    "PYSEC-2024-20"
+   ],
+   "published": "2024-03-14",
+   "cwe_ids": [
+    "CWE-918"
+   ],
+   "class": "ssrf",
+   "summary": "Whoogle Search Path Traversal vulnerability",
+   "license": "MIT",
+   "include": [
+    "app/"
+   ],
+   "py_lines_repo": 2863,
+   "py_lines_include": 2554,
+   "selection_round": 1,
+   "cross_file": {
+    "flag": false,
+    "x1_diff": false,
+    "x1_counted_files": [
+     "app/routes.py"
+    ],
+    "x2_flow": false,
+    "entry": "app/routes.py:465",
+    "chain": [],
+    "reason": "X1: one counted file. X2: the labelled line (rule 12: first statement after the inserted check) is in the same file as the entry element(); the requests.get the advisory names is in app/request.py, but X2 compares the entry with the labelled line, so it is false"
+   },
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N",
+      "base_score": 9.1,
+      "version": "3.1",
+      "band": "Critical"
+     }
+    ],
+    "cvss_v3_base_score": 9.1,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Critical",
+    "ghsa_severity": "CRITICAL"
+   }
+  },
+  {
+   "name": "libtaxii",
+   "url": "https://github.com/TAXIIProject/libtaxii",
+   "commit": "c8e9c9bb67b32b3b7d05fa07b98df9b721246b04",
+   "fix_commit": "23c6f7b69d99e965c8d53dc4710ae64da3fb4842",
+   "advisory": "GHSA-836c-xg97-8p4h",
+   "aliases": [
+    "CVE-2020-27197",
+    "PYSEC-2020-59"
+   ],
+   "published": "2021-04-30",
+   "cwe_ids": [
+    "CWE-918"
+   ],
+   "class": "ssrf",
+   "summary": "libtaxii Server-Side Request Forgery vulnerability",
+   "license": "BSD-3-Clause",
+   "include": [
+    "libtaxii/"
+   ],
+   "py_lines_repo": 10273,
+   "py_lines_include": 8172,
+   "selection_round": 2,
+   "cross_file": {
+    "flag": true,
+    "x1_diff": true,
+    "x1_counted_files": [
+     "libtaxii/common.py",
+     "libtaxii/messages_10.py",
+     "libtaxii/messages_11.py",
+     "libtaxii/validation.py"
+    ],
+    "x2_flow": false,
+    "entry": "libtaxii/common.py:24",
+    "chain": [],
+    "reason": "X1: common.py, messages_10.py, messages_11.py and validation.py change code. X2: the advisory names the parse method as where the attacker string is passed (rule 8 (1)), and parse() holds the sink"
+   },
+   "fix_is_merge": true,
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+      "base_score": 9.8,
+      "version": "3.1",
+      "band": "Critical"
+     },
+     {
+      "type": "CVSS_V4",
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "base_score": null,
+      "version": "4.0",
+      "base_score_note": "not computed (needs the CVSS v4.0 macrovector table)"
+     }
+    ],
+    "cvss_v3_base_score": 9.8,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Critical",
+    "ghsa_severity": "CRITICAL"
+   }
+  },
+  {
+   "name": "document-merge-service",
+   "url": "https://github.com/adfinis/document-merge-service",
+   "commit": "696f920a66c7c9d45638f97c62f6480506d87fdb",
+   "fix_commit": "a1edd39d33d1bdf75c31ea01c317547be90ca074",
+   "advisory": "GHSA-v5gf-r78h-55q6",
+   "aliases": [
+    "CVE-2024-37301",
+    "PYSEC-2026-1314"
+   ],
+   "published": "2024-06-11",
+   "cwe_ids": [
+    "CWE-1336"
+   ],
+   "class": "ssti",
+   "summary": "document-merge-service vulnerable to Remote Code Execution via Server-Side Template Injection",
+   "license": "GPL-3.0",
+   "include": [
+    "document_merge_service/api/"
+   ],
+   "py_lines_repo": 2799,
+   "py_lines_include": 1097,
+   "selection_round": 1,
+   "cross_file": {
+    "flag": true,
+    "x1_diff": false,
+    "x1_counted_files": [
+     "document_merge_service/api/jinja.py"
+    ],
+    "x2_flow": true,
+    "entry": "document_merge_service/api/views.py:30",
+    "chain": [
+     "document_merge_service/api/views.py:30 TemplateView.merge",
+     "document_merge_service/api/views.py:50 -> engine.merge",
+     "document_merge_service/api/engines.py:170 DocxTemplateEngine.merge",
+     "document_merge_service/api/engines.py:174 -> get_jinja_env",
+     "document_merge_service/api/jinja.py:100 get_jinja_env"
+    ],
+    "reason": "X1: one counted file. X2: the uploaded template is rendered by the merge endpoint in views.py through engines.py with the environment created in jinja.py"
+   },
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H",
+      "base_score": 7.2,
+      "version": "3.1",
+      "band": "High"
+     }
+    ],
+    "cvss_v3_base_score": 7.2,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "High",
+    "ghsa_severity": "HIGH"
+   }
+  },
+  {
+   "name": "wlc",
+   "url": "https://github.com/WeblateOrg/wlc",
+   "commit": "48df3b57f21c432212aa5ced0b24b88db119d647",
+   "fix_commit": "0f3e58f6d7457b05d48ef40f579a172c4c8b8469",
+   "advisory": "GHSA-gx2m-mcc2-r4p3",
+   "aliases": [
+    "CVE-2026-42150",
+    "PYSEC-2026-2321"
+   ],
+   "published": "2026-04-24",
+   "cwe_ids": [
+    "CWE-79"
+   ],
+   "class": "xss",
+   "summary": "wlc: print_html outputs API data without HTML escaping",
+   "license": "GPL-3.0-or-later",
+   "include": [
+    "wlc/"
+   ],
+   "py_lines_repo": 3381,
+   "py_lines_include": 1808,
+   "selection_round": 1,
+   "cross_file": {
+    "flag": false,
+    "x1_diff": false,
+    "x1_counted_files": [
+     "wlc/main.py"
+    ],
+    "x2_flow": false,
+    "entry": "wlc/main.py:291",
+    "chain": [],
+    "reason": "X1: wlc/main.py only (wlc/test_main.py is a test). X2: API data enters the output path in Command.print and is written by print_html in the same file"
+   },
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:H/UI:R/S:C/C:L/I:L/A:L",
+      "base_score": 5.1,
+      "version": "3.1",
+      "band": "Medium"
+     }
+    ],
+    "cvss_v3_base_score": 5.1,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "Medium",
+    "ghsa_severity": "MODERATE"
+   }
+  },
+  {
+   "name": "pywps",
+   "url": "https://github.com/geopython/pywps",
+   "commit": "711219792be8b3d6a175a81152282dc5046d412b",
+   "fix_commit": "7d6b26a2e931df2feca0b7fb24f4d01610825aee",
+   "advisory": "GHSA-p9wf-3xpg-c9g5",
+   "aliases": [
+    "CVE-2021-39371",
+    "PYSEC-2021-121"
+   ],
+   "published": "2021-09-02",
+   "cwe_ids": [
+    "CWE-611",
+    "CWE-91"
+   ],
+   "class": "xxe",
+   "summary": "XML External Entity Injection in PyWPS",
+   "license": "MIT",
+   "include": [
+    "pywps/app/",
+    "pywps/inout/",
+    "pywps/validator/"
+   ],
+   "py_lines_repo": 9729,
+   "py_lines_include": 4526,
+   "selection_round": 1,
+   "cross_file": {
+    "flag": true,
+    "x1_diff": true,
+    "x1_counted_files": [
+     "pywps/app/WPSRequest.py",
+     "pywps/validator/complexvalidator.py"
+    ],
+    "x2_flow": false,
+    "entry": "pywps/app/Service.py:264",
+    "chain": [
+     "pywps/app/Service.py:264 Service.call",
+     "pywps/app/Service.py:284 -> WPSRequest(http_request)",
+     "pywps/app/WPSRequest.py:48 request_parser() (call through a variable: not name-traceable)"
+    ],
+    "reason": "X1: WPSRequest.py and complexvalidator.py have code changes (exceptions.py, inputs.py and outputs.py change only imports; xml_util.py is new). X2 false (undetermined): the chain from the WSGI entry Service.call to _post_request goes through a parser method held in a variable"
+   },
+   "fix_is_merge": true,
+   "severity": {
+    "source": "advisory record (OSV severity[] and GHSA database_specific.severity)",
+    "cvss": [
+     {
+      "type": "CVSS_V3",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+      "base_score": 7.5,
+      "version": "3.1",
+      "band": "High"
+     },
+     {
+      "type": "CVSS_V4",
+      "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "base_score": null,
+      "version": "4.0",
+      "base_score_note": "not computed (needs the CVSS v4.0 macrovector table)"
+     }
+    ],
+    "cvss_v3_base_score": 7.5,
+    "cvss_v3_version": "3.1",
+    "cvss_v3_band": "High",
+    "ghsa_severity": "HIGH"
+   }
+  }
+ ]
+}
