@@ -11,6 +11,8 @@ from aegis_adapters.active_tester import ActiveFinding
 from aegis_adapters.sarif import parse_sarif
 from aegis_core.states import Severity
 
+pytestmark = pytest.mark.safety
+
 
 def _f(path: str, param: str, cls: str, ev: str = "confirmed") -> ActiveFinding:
     return ActiveFinding(path=path, param=param, cls=cls, evidence=ev)

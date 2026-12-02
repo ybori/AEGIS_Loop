@@ -319,6 +319,14 @@ class AppLabError(ValueError):
     """対象イメージ・起動設定が不正（ラボを起動しない）。"""
 
 
+class AppLabNotReadyError(RuntimeError):
+    """対象が待ち時間内に決められたポートで応答しなかった（AL-056）。
+
+    応答しない対象を渡すと、検査器の「所見なし」が「悪用が成立しない」に見えてしまう。
+    ラボは渡さずに破棄し、呼び出し側は検査不能として扱う（合格にしない）。
+    """
+
+
 @dataclass(frozen=True)
 class AppLab:
     """起動済みの対象（network none）と、その netns に参加する検査器ランナー。"""
@@ -392,10 +400,15 @@ def docker_app_lab(
     try:
         runner = DockerLabRunner(target_name=name, binary=binary, timeout=timeout)
         deadline = time.monotonic() + ready_timeout
-        while time.monotonic() < deadline:
+        while True:
             res = runner.probe(f"nc -z -w2 127.0.0.1 {int(port)}", want="reachable")
             if res is not None and res.passed:
                 break
+            if time.monotonic() >= deadline:
+                # 応答しないまま渡さない（AL-056: 届かない対象を「所見なし」にしない）。
+                raise AppLabNotReadyError(
+                    f"target did not answer on port {int(port)} within {ready_timeout}s"
+                )
             time.sleep(0.5)
         yield AppLab(target_name=name, port=int(port), runner=runner)
     finally:

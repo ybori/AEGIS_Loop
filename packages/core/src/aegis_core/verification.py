@@ -43,6 +43,10 @@ class VerificationReason(StrEnum):
     REPRO_DOES_NOT_REPRODUCE = "repro_does_not_reproduce"  # 元で合格（穴を再現できていない）
     REPRO_STILL_FAILS = "repro_still_fails"  # 候補で失敗（直っていない）
     REPRO_UNKNOWN = "repro_unknown"  # 実行できない・結果が読めない
+    # 能動検査の再検証（AL-056）: 対象に届かなかった送信がある・1 本も送っていない。どれも判断不能
+    BASELINE_UNREACHABLE = "baseline_unreachable"  # 修正前の対象に応答の無い送信があった
+    CANDIDATE_UNREACHABLE = "candidate_unreachable"  # 修正後の対象に応答の無い送信があった
+    NO_PROBES_REPLAYED = "no_probes_replayed"  # どちらかの側でプローブを 1 本も送っていない
 
 
 class TestOutcome(StrEnum):
@@ -104,9 +108,16 @@ class ActiveFixInput:
     target_key: tuple[str, str, str]
     baseline_confirmed: frozenset[tuple[str, str, str]]
     candidate_confirmed: frozenset[tuple[str, str, str]]
+    # 各側で実際に再生したプローブから計算したダイジェスト（AL-056。共通の値を両方に渡さない）
     probe_manifest_digest_baseline: str
     probe_manifest_digest_candidate: str
     patch_approved: bool
+    # 各側で送ったプローブ数と、そのうち対象から応答を受け取れた数（AL-056）。
+    # 既定の 0 は「送っていない」で、PASS にはならない（到達の根拠が無ければ直ったと言わない）。
+    baseline_probes_sent: int = 0
+    baseline_probes_reached: int = 0
+    candidate_probes_sent: int = 0
+    candidate_probes_reached: int = 0
 
 
 def verify_active_fix(vin: ActiveFixInput) -> Verdict:
@@ -115,6 +126,10 @@ def verify_active_fix(vin: ActiveFixInput) -> Verdict:
     再現テスト（ADR-020 §3）と同じ意味づけ: 修正前に悪用が再現し修正後は再現せず、同じ
     プローブを再生し、新たな悪用成立が無く、差分が承認済み。能動検査の確認は固定オラクルが
     「実際に成立した」ものだけなので、ここも固定ツールの再生結果だけで判断する（AI 出力は不使用）。
+
+    AL-056: 確認済み所見が無いことは、対象に届いて初めて「悪用が成立しない」の根拠になる。
+    どちらかの側でプローブを 1 本も送っていない・応答を受け取れなかった送信があるなら UNKNOWN
+    （検査不能を合格にしない）。確定的な不合格理由（まだ悪用可・新たな悪用・未承認）は従来どおり優先。
     """
 
     reasons: list[VerificationReason] = []
@@ -126,6 +141,13 @@ def verify_active_fix(vin: ActiveFixInput) -> Verdict:
         or vin.probe_manifest_digest_baseline != vin.probe_manifest_digest_candidate
     ):
         reasons.append(VerificationReason.REPRO_MANIFEST_MISMATCH)
+    # 対象に届いたことが示せなければ、所見が無いことは「直った」の根拠にならない（AL-056）。
+    if vin.baseline_probes_sent <= 0 or vin.candidate_probes_sent <= 0:
+        reasons.append(VerificationReason.NO_PROBES_REPLAYED)
+    if vin.baseline_probes_sent > 0 and vin.baseline_probes_reached != vin.baseline_probes_sent:
+        reasons.append(VerificationReason.BASELINE_UNREACHABLE)
+    if vin.candidate_probes_sent > 0 and vin.candidate_probes_reached != vin.candidate_probes_sent:
+        reasons.append(VerificationReason.CANDIDATE_UNREACHABLE)
     # 修正前に対象の悪用が成立していなければ「直った」とは言えない（不明扱い）。
     if vin.target_key not in vin.baseline_confirmed:
         reasons.append(VerificationReason.REPRO_DOES_NOT_REPRODUCE)
@@ -141,6 +163,9 @@ def verify_active_fix(vin: ActiveFixInput) -> Verdict:
         indeterminate = {
             VerificationReason.REPRO_MANIFEST_MISMATCH,
             VerificationReason.REPRO_DOES_NOT_REPRODUCE,
+            VerificationReason.NO_PROBES_REPLAYED,
+            VerificationReason.BASELINE_UNREACHABLE,
+            VerificationReason.CANDIDATE_UNREACHABLE,
         }
         definite = [r for r in reasons if r not in indeterminate]
         result = VerificationResult.FAIL if definite else VerificationResult.UNKNOWN

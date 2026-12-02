@@ -51,6 +51,10 @@ def _expand_entities(doc: str, *, resolve_system: bool) -> str:
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):
+    # 真なら「修正後の双子」: *_vuln の path でも安全版を返す
+    # （同じ URL・異なるビルドの代役、AL-056）
+    patched = False
+
     def log_message(self, *a: object) -> None:  # 静かに
         pass
 
@@ -72,6 +76,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self._send(500, f"error: {html.escape(str(e))}")
 
     def _route(self, route: str) -> None:
+        if self.patched and route.endswith("_vuln"):
+            route = route.removesuffix("_vuln") + "_safe"
         if route == "/xss_vuln":
             q = _q(self.path, "q")
             self._send(200, f"<html><body>results for {q}</body></html>")
@@ -173,10 +179,15 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 
 
 class VulnLab:
-    """ループバックに束ねた合成アプリ。with で起動・停止。"""
+    """ループバックに束ねた合成アプリ。with で起動・停止。
 
-    def __init__(self) -> None:
-        self._srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    patched=True は「修正後の双子」: 同じ path（*_vuln）で安全版を返す。修正の再検証で、
+    修正前（patched=False）と同じプローブを同じ URL に再生するために使う（AL-056）。
+    """
+
+    def __init__(self, *, patched: bool = False) -> None:
+        handler = type("_PatchedHandler", (_Handler,), {"patched": True}) if patched else _Handler
+        self._srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
         self.port = self._srv.server_address[1]
         self._t = threading.Thread(target=self._srv.serve_forever, daemon=True)
 

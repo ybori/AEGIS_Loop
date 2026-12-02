@@ -9,6 +9,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "fixtures"))
 
@@ -20,6 +22,8 @@ from aegis_adapters.active_tester import (  # noqa: E402
     ProbeSpec,
     run_active_tester,
 )
+
+pytestmark = pytest.mark.safety
 
 
 def _all_specs() -> list[ProbeSpec]:

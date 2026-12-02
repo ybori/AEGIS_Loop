@@ -151,3 +151,59 @@ def test_orchestrated_unattended_audit_in_isolated_lab(tmp_path: Path) -> None:
     parsed = parse_sarif(out.sarif, source_name="active-test")
     found = {o.rule_id.removeprefix("active-test/") for o in parsed.observations}
     assert found == {v["class"] for v in data["vulnerable"]}
+
+
+@needs_images
+def test_app_lab_refuses_target_that_never_answers() -> None:
+    """AL-056: 待ち時間内に応答しない対象のラボは渡さない。
+
+    渡すと検査器の「所見なし」が PASS に見えてしまう。
+    """
+
+    from aegis_api.boundary_check import AppLabNotReadyError
+
+    entered = False
+    with (
+        pytest.raises(AppLabNotReadyError),
+        docker_app_lab(TESTER_IMAGE, PORT, command=["sleep", "120"], ready_timeout=3),
+    ):
+        entered = True
+    assert not entered
+
+
+@needs_images
+def test_netns_probes_report_reach_and_reverify_is_not_pass_when_unreached(
+    tmp_path: Path,
+) -> None:
+    """AL-056: netns 内の検査器が送信ごとの到達を返し、届かない側の再検証は PASS にならない。"""
+
+    from aegis_adapters.active_reverify import reverify_active_fix
+    from aegis_api.active_netns import run_active_probes_in_netns
+    from aegis_core.states import VerificationResult
+    from aegis_core.verification import VerificationReason
+
+    app_dir = _readable_copy(ROOT / "tests/fixtures/vulnlab", tmp_path / "vulnlab")
+    xss = ProbeSpec("/xss_vuln", "q", "reflected-xss")
+    with docker_app_lab(
+        TESTER_IMAGE,
+        PORT,
+        command=["python", "-B", "/app/serve.py", str(PORT)],
+        mounts=[(str(app_dir), "/app")],
+    ) as lab:
+        live = run_active_probes_in_netns(lab.target_name, PORT, [xss])
+        dead = run_active_probes_in_netns(lab.target_name, PORT + 1, [xss])
+        # 修正前は実ラボ、修正後は同じ netns の待ち受けていないポート（届かない対象の代役）。
+        v = reverify_active_fix(
+            target_key=("/xss_vuln", "q", "reflected-xss"),
+            specs=[xss],
+            baseline_url="baseline",
+            candidate_url="candidate",
+            patch_approved=True,
+            tester=lambda url, specs: run_active_probes_in_netns(
+                lab.target_name, PORT if url == "baseline" else PORT + 1, specs
+            ),
+        )
+    assert [s.reached for s in live.sends] == [True] and live.findings
+    assert [s.reached for s in dead.sends] == [False] and dead.findings == ()
+    assert v.result is VerificationResult.UNKNOWN
+    assert VerificationReason.CANDIDATE_UNREACHABLE in v.reasons
