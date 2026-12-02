@@ -21,7 +21,7 @@ class_hint は危険な呼び出しの種類から決める（正解データは
   ファイルの行数で数える）。
 
     uv run python scripts/codemap_export_slices.py --set cve2 --workdir DIR --out slices.json \\
-        [--budget-lines 1000] [--file-pass-lines 0] [--strategy coverage|legacy]
+        [--budget-lines 2000] [--file-pass-lines 5000] [--strategy coverage|legacy]
 """
 
 from __future__ import annotations
@@ -275,8 +275,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--set", choices=bo.SET_NAMES, required=True)
     ap.add_argument("--workdir", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
-    ap.add_argument("--budget-lines", type=int, default=1_000)
-    ap.add_argument("--file-pass-lines", type=int, default=0, help="ファイル単位の第 2 パスの予算")
+    # 既定は精度優先（2026-12-02 利用者の判断）: cve3 での 1 回限りの評価で最も多くの勧告を含んだ
+    # coverage・2,000 行 + ファイル単位 5,000 行（33/40）。読む行数は従来の同構成の
+    # 約 1.27 倍（AL-062）。
+    ap.add_argument("--budget-lines", type=int, default=2_000)
+    ap.add_argument(
+        "--file-pass-lines",
+        type=int,
+        default=5_000,
+        help="ファイル単位の第 2 パスの予算（0 で無効）",
+    )
     ap.add_argument(
         "--strategy",
         choices=STRATEGIES,
