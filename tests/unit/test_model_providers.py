@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -20,6 +21,7 @@ from aegis_adapters.model_remote import (
     ModelCallFailed,
     ModelConfig,
     ModelConfigError,
+    estimate_input_tokens,
 )
 from aegis_api.settings import load_settings
 from tests.model_server_support import (
@@ -174,7 +176,11 @@ def test_openai_happy_path_request_is_minimal_and_redacted(monkeypatch: pytest.M
     assert proposal.candidate_diff.startswith("diff --git a/app/tasks.py")
     assert proposal.tests_suggested == ("test_validates_input",)
     assert proposal.usage.provider == "openai_compatible"
-    assert (proposal.usage.input_tokens, proposal.usage.output_tokens) == (120, 80)
+    # AL-059: 計上は見積もり（入力の概算・出力上限 2048）と報告値（120, 80）の大きい方
+    assert (proposal.usage.input_tokens, proposal.usage.output_tokens) == (
+        max(estimate_input_tokens(_input(excerpt)), 120),
+        max(2048, 80),
+    )
     [req] = srv.requests
     assert req.path == "/v1/chat/completions"
     assert req.headers["authorization"] == f"Bearer {key}"
@@ -299,7 +305,13 @@ def test_cost_estimate_uses_operator_prices() -> None:
         est = paid.estimate_cost_micros(_input())
         assert est >= 15000 * 2048 // 1000  # 出力上限ぶんを含む
         p = paid.propose(_input())
-    assert p.usage.cost_micros == 3000 * 120 // 1000 + 15000 * 80 // 1000
+    # AL-059: 報告値（120, 80）が見積もりを下回るため、見積もり（上限側）で計上する
+    assert p.usage.cost_micros == est
+    assert (
+        p.usage.cost_micros
+        == math.ceil(3000 * max(estimate_input_tokens(_input()), 120) / 1000)
+        + 15000 * max(2048, 80) // 1000
+    )
 
 
 # -- Anthropic ---------------------------------------------------------------------
@@ -314,7 +326,11 @@ def test_anthropic_happy_path_and_tool_use_ignored(monkeypatch: pytest.MonkeyPat
     ) as srv:
         p = AnthropicModel(_anthropic(srv)).propose(_input())
     assert p.candidate_diff.startswith("diff --git")
-    assert (p.usage.input_tokens, p.usage.output_tokens) == (110, 70)
+    # AL-059: 計上は見積もりと報告値（110, 70）の大きい方
+    assert (p.usage.input_tokens, p.usage.output_tokens) == (
+        max(estimate_input_tokens(_input()), 110),
+        max(2048, 70),
+    )
     [req] = srv.requests
     assert req.path == "/v1/messages"
     assert req.headers["x-api-key"] == key
