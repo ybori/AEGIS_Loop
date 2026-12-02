@@ -105,7 +105,15 @@ MAX_DESCRIPTION_CHARS: Final = 300
 MAX_REPRO_CHARS: Final = 4000
 
 _SLICE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/#-]{0,127}")  # fullmatch（AL-083）
-_CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")  # 自由記述用（改行・タブ・CR は許す）
+# AL-086: パス専用。制御文字をすべて（C0・DEL・C1。`\t`・`\n`・`\r` を含む）と、双方向の制御文字
+# （Bidi_Control: U+061C・U+200E・U+200F・U+202A〜U+202E・U+2066〜U+2069）、行と段落の区切り
+# （U+2028・U+2029）を拒否する。パスは AI への入力（仮名の対応表・送信本文）と読み取りに使う。
+_PATH_CTRL = re.compile(
+    r"[\x00-\x1f\x7f-\x9f"  # C0\u30fbDEL\u30fbC1
+    r"\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069"  # Bidi_Control
+    r"\u2028\u2029]"  # \u884c\u3068\u6bb5\u843d\u306e\u533a\u5207\u308a
+)
 
 AUDIT_SYSTEM_PROMPT: Final = (
     "You are a security code reviewer inside a defensive review tool. "
@@ -314,12 +322,13 @@ def _is_int(v: object) -> TypeGuard[int]:
 def check_rel_path(path: object) -> str:
     """スナップショット相対の POSIX パスだけを許す。
 
-    絶対パス・`..`・バックスラッシュ・制御文字は拒否する。
+    絶対パス・`..`・バックスラッシュ・制御文字（`\\t`・`\\n`・`\\r`・C1 を含む）・双方向の制御文字・
+    行と段落の区切りは拒否する（AL-086。自由記述の `_CTRL` とは検査を分ける）。
     """
 
     if not isinstance(path, str) or not path or len(path) > MAX_PATH_CHARS:
         raise SliceRejected("path_invalid")
-    if "\\" in path or _CTRL.search(path) or path.startswith("/") or ":" in path.split("/")[0]:
+    if "\\" in path or _PATH_CTRL.search(path) or path.startswith("/") or ":" in path.split("/")[0]:
         raise SliceRejected("path_invalid")
     parts = PurePosixPath(path).parts
     if any(p in ("", ".", "..") for p in parts) or path != "/".join(parts):
