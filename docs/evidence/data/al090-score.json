@@ -1,0 +1,1827 @@
+{
+ "advisories": 13,
+ "configs": {
+  "A": {
+   "by_threshold": {
+    "high": {
+     "advisory": {
+      "detectable": {
+       "k": 8,
+       "n": 10,
+       "ratio": 0.8
+      },
+      "detected": [
+       "GHSA-3vcg-8p79-jpcv",
+       "GHSA-64vx-6h2c-rjh7",
+       "GHSA-9mq4-9556-6qxq",
+       "GHSA-9x43-5qcq-h79q",
+       "GHSA-c84h-w6cr-5v8q",
+       "GHSA-p6gw-4frg-j7jw",
+       "GHSA-vrcf-g539-x6h3",
+       "GHSA-w9cp-3x79-2p8p"
+      ],
+      "k": 8,
+      "n": 13,
+      "per_class": {
+       "code-eval": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "command-injection": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "deserialization": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "insecure-random": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "open-redirect": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "other": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "path-traversal": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "sql-injection": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "ssrf": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "ssti": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "xss": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "xxe": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "yaml-load": {
+        "advisories": 1,
+        "detected": 1
+       }
+      },
+      "ratio": 0.615
+     },
+     "cross_file": {
+      "advisories": {
+       "k": 2,
+       "n": 2,
+       "ratio": 1.0
+      },
+      "locations": {
+       "k": 3,
+       "n": 3,
+       "ratio": 1.0
+      }
+     },
+     "cvss_weighted": {
+      "denominator": 89.3,
+      "excluded": [
+       "GHSA-p6gw-4frg-j7jw"
+      ],
+      "included": 12,
+      "numerator": 61.1,
+      "value": 0.684
+     },
+     "duplicates": 0,
+     "findings": 15,
+     "in_range_but_missed": {
+      "advisories": [
+       "GHSA-4h8q-hh2j-755w",
+       "GHSA-4r9h-x77w-mffv",
+       "GHSA-hp3v-5vw7-fx9w",
+       "GHSA-ppx3-28rw-8fpf"
+      ],
+      "advisories_count": {
+       "k": 4,
+       "n": 12,
+       "ratio": 0.333
+      },
+      "locations_count": {
+       "k": 14,
+       "n": 24,
+       "ratio": 0.583
+      }
+     },
+     "location": {
+      "detectable": {
+       "k": 10,
+       "n": 22,
+       "ratio": 0.455
+      },
+      "k": 10,
+      "n": 27,
+      "ratio": 0.37
+     },
+     "unmatched_findings": 5
+    },
+    "low": {
+     "advisory": {
+      "detectable": {
+       "k": 8,
+       "n": 10,
+       "ratio": 0.8
+      },
+      "detected": [
+       "GHSA-3vcg-8p79-jpcv",
+       "GHSA-4r9h-x77w-mffv",
+       "GHSA-64vx-6h2c-rjh7",
+       "GHSA-9mq4-9556-6qxq",
+       "GHSA-9x43-5qcq-h79q",
+       "GHSA-c84h-w6cr-5v8q",
+       "GHSA-p6gw-4frg-j7jw",
+       "GHSA-vrcf-g539-x6h3",
+       "GHSA-w9cp-3x79-2p8p"
+      ],
+      "k": 9,
+      "n": 13,
+      "per_class": {
+       "code-eval": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "command-injection": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "deserialization": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "insecure-random": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "open-redirect": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "other": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "path-traversal": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "sql-injection": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "ssrf": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "ssti": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "xss": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "xxe": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "yaml-load": {
+        "advisories": 1,
+        "detected": 1
+       }
+      },
+      "ratio": 0.692
+     },
+     "cross_file": {
+      "advisories": {
+       "k": 2,
+       "n": 2,
+       "ratio": 1.0
+      },
+      "locations": {
+       "k": 3,
+       "n": 3,
+       "ratio": 1.0
+      }
+     },
+     "cvss_weighted": {
+      "denominator": 89.3,
+      "excluded": [
+       "GHSA-p6gw-4frg-j7jw"
+      ],
+      "included": 12,
+      "numerator": 67.2,
+      "value": 0.753
+     },
+     "duplicates": 0,
+     "findings": 119,
+     "in_range_but_missed": {
+      "advisories": [
+       "GHSA-4h8q-hh2j-755w",
+       "GHSA-hp3v-5vw7-fx9w",
+       "GHSA-ppx3-28rw-8fpf"
+      ],
+      "advisories_count": {
+       "k": 3,
+       "n": 12,
+       "ratio": 0.25
+      },
+      "locations_count": {
+       "k": 8,
+       "n": 24,
+       "ratio": 0.333
+      }
+     },
+     "location": {
+      "detectable": {
+       "k": 14,
+       "n": 22,
+       "ratio": 0.636
+      },
+      "k": 16,
+      "n": 27,
+      "ratio": 0.593
+     },
+     "unmatched_findings": 103
+    },
+    "med": {
+     "advisory": {
+      "detectable": {
+       "k": 8,
+       "n": 10,
+       "ratio": 0.8
+      },
+      "detected": [
+       "GHSA-3vcg-8p79-jpcv",
+       "GHSA-4r9h-x77w-mffv",
+       "GHSA-64vx-6h2c-rjh7",
+       "GHSA-9mq4-9556-6qxq",
+       "GHSA-9x43-5qcq-h79q",
+       "GHSA-c84h-w6cr-5v8q",
+       "GHSA-p6gw-4frg-j7jw",
+       "GHSA-vrcf-g539-x6h3",
+       "GHSA-w9cp-3x79-2p8p"
+      ],
+      "k": 9,
+      "n": 13,
+      "per_class": {
+       "code-eval": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "command-injection": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "deserialization": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "insecure-random": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "open-redirect": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "other": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "path-traversal": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "sql-injection": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "ssrf": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "ssti": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "xss": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "xxe": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "yaml-load": {
+        "advisories": 1,
+        "detected": 1
+       }
+      },
+      "ratio": 0.692
+     },
+     "cross_file": {
+      "advisories": {
+       "k": 2,
+       "n": 2,
+       "ratio": 1.0
+      },
+      "locations": {
+       "k": 3,
+       "n": 3,
+       "ratio": 1.0
+      }
+     },
+     "cvss_weighted": {
+      "denominator": 89.3,
+      "excluded": [
+       "GHSA-p6gw-4frg-j7jw"
+      ],
+      "included": 12,
+      "numerator": 67.2,
+      "value": 0.753
+     },
+     "duplicates": 0,
+     "findings": 49,
+     "in_range_but_missed": {
+      "advisories": [
+       "GHSA-4h8q-hh2j-755w",
+       "GHSA-hp3v-5vw7-fx9w",
+       "GHSA-ppx3-28rw-8fpf"
+      ],
+      "advisories_count": {
+       "k": 3,
+       "n": 12,
+       "ratio": 0.25
+      },
+      "locations_count": {
+       "k": 9,
+       "n": 24,
+       "ratio": 0.375
+      }
+     },
+     "location": {
+      "detectable": {
+       "k": 13,
+       "n": 22,
+       "ratio": 0.591
+      },
+      "k": 15,
+      "n": 27,
+      "ratio": 0.556
+     },
+     "unmatched_findings": 34
+    }
+   },
+   "cost": {
+    "chars_presented_shards_and_prompts": 767409,
+    "chars_presented_total": 767409,
+    "distinct_lines_shown": 14561,
+    "reviewer_invocations": 22,
+    "shards": 22
+   },
+   "headline": {
+    "advisory": {
+     "detectable": {
+      "k": 8,
+      "n": 10,
+      "ratio": 0.8
+     },
+     "detected": [
+      "GHSA-3vcg-8p79-jpcv",
+      "GHSA-4r9h-x77w-mffv",
+      "GHSA-64vx-6h2c-rjh7",
+      "GHSA-9mq4-9556-6qxq",
+      "GHSA-9x43-5qcq-h79q",
+      "GHSA-c84h-w6cr-5v8q",
+      "GHSA-p6gw-4frg-j7jw",
+      "GHSA-vrcf-g539-x6h3",
+      "GHSA-w9cp-3x79-2p8p"
+     ],
+     "k": 9,
+     "n": 13,
+     "per_class": {
+      "code-eval": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "command-injection": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "deserialization": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "insecure-random": {
+       "advisories": 1,
+       "detected": 0
+      },
+      "open-redirect": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "other": {
+       "advisories": 1,
+       "detected": 0
+      },
+      "path-traversal": {
+       "advisories": 1,
+       "detected": 0
+      },
+      "sql-injection": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "ssrf": {
+       "advisories": 1,
+       "detected": 0
+      },
+      "ssti": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "xss": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "xxe": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "yaml-load": {
+       "advisories": 1,
+       "detected": 1
+      }
+     },
+     "ratio": 0.692
+    },
+    "cross_file": {
+     "advisories": {
+      "k": 2,
+      "n": 2,
+      "ratio": 1.0
+     },
+     "locations": {
+      "k": 3,
+      "n": 3,
+      "ratio": 1.0
+     }
+    },
+    "cvss_weighted": {
+     "denominator": 89.3,
+     "excluded": [
+      "GHSA-p6gw-4frg-j7jw"
+     ],
+     "included": 12,
+     "numerator": 67.2,
+     "value": 0.753
+    },
+    "duplicates": 0,
+    "findings": 49,
+    "in_range_but_missed": {
+     "advisories": [
+      "GHSA-4h8q-hh2j-755w",
+      "GHSA-hp3v-5vw7-fx9w",
+      "GHSA-ppx3-28rw-8fpf"
+     ],
+     "advisories_count": {
+      "k": 3,
+      "n": 12,
+      "ratio": 0.25
+     },
+     "locations_count": {
+      "k": 9,
+      "n": 24,
+      "ratio": 0.375
+     }
+    },
+    "location": {
+     "detectable": {
+      "k": 13,
+      "n": 22,
+      "ratio": 0.591
+     },
+     "k": 15,
+     "n": 27,
+     "ratio": 0.556
+    },
+    "unmatched_findings": 34
+   },
+   "hypotheses_dropped": {},
+   "hypotheses_out_of_scope": 0,
+   "hypotheses_valid": 119,
+   "precision": {
+    "bucket": {
+     "high": {
+      "hypotheses": 15,
+      "matched": 10,
+      "precision_lower_bound": 0.667,
+      "tp_one_to_one": 10
+     },
+     "low": {
+      "hypotheses": 70,
+      "matched": 1,
+      "precision_lower_bound": 0.014,
+      "tp_one_to_one": 1
+     },
+     "med": {
+      "hypotheses": 34,
+      "matched": 5,
+      "precision_lower_bound": 0.147,
+      "tp_one_to_one": 5
+     }
+    },
+    "threshold": {
+     "high": {
+      "hypotheses": 15,
+      "matched": 10,
+      "precision_lower_bound": 0.667,
+      "tp_one_to_one": 10
+     },
+     "low": {
+      "hypotheses": 119,
+      "matched": 16,
+      "precision_lower_bound": 0.134,
+      "tp_one_to_one": 16
+     },
+     "med": {
+      "hypotheses": 49,
+      "matched": 15,
+      "precision_lower_bound": 0.306,
+      "tp_one_to_one": 15
+     }
+    }
+   },
+   "range_all_shards": {
+    "advisories": {
+     "k": 12,
+     "n": 13,
+     "ratio": 0.923
+    },
+    "locations": {
+     "k": 24,
+     "n": 27,
+     "ratio": 0.889
+    },
+    "union_lines": 14561
+   },
+   "range_reviewed_shards": {
+    "advisories": {
+     "k": 12,
+     "n": 13,
+     "ratio": 0.923
+    },
+    "locations": {
+     "k": 24,
+     "n": 27,
+     "ratio": 0.889
+    },
+    "union_lines": 14561
+   },
+   "reruns": 0,
+   "shard_problems": {},
+   "shards": 22,
+   "shards_missing": []
+  },
+  "B": {
+   "by_threshold": {
+    "high": {
+     "advisory": {
+      "detectable": {
+       "k": 7,
+       "n": 10,
+       "ratio": 0.7
+      },
+      "detected": [
+       "GHSA-3vcg-8p79-jpcv",
+       "GHSA-9mq4-9556-6qxq",
+       "GHSA-c84h-w6cr-5v8q",
+       "GHSA-p6gw-4frg-j7jw",
+       "GHSA-rv8h-p43r-4x5r",
+       "GHSA-vrcf-g539-x6h3",
+       "GHSA-w9cp-3x79-2p8p"
+      ],
+      "k": 7,
+      "n": 13,
+      "per_class": {
+       "code-eval": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "command-injection": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "deserialization": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "insecure-random": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "open-redirect": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "other": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "path-traversal": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "sql-injection": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "ssrf": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "ssti": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "xss": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "xxe": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "yaml-load": {
+        "advisories": 1,
+        "detected": 1
+       }
+      },
+      "ratio": 0.538
+     },
+     "cross_file": {
+      "advisories": {
+       "k": 2,
+       "n": 2,
+       "ratio": 1.0
+      },
+      "locations": {
+       "k": 3,
+       "n": 3,
+       "ratio": 1.0
+      }
+     },
+     "cvss_weighted": {
+      "denominator": 89.3,
+      "excluded": [
+       "GHSA-p6gw-4frg-j7jw"
+      ],
+      "included": 12,
+      "numerator": 51.2,
+      "value": 0.573
+     },
+     "duplicates": 0,
+     "findings": 21,
+     "in_range_but_missed": {
+      "advisories": [
+       "GHSA-4h8q-hh2j-755w",
+       "GHSA-4r9h-x77w-mffv",
+       "GHSA-64vx-6h2c-rjh7",
+       "GHSA-9x43-5qcq-h79q",
+       "GHSA-hp3v-5vw7-fx9w",
+       "GHSA-ppx3-28rw-8fpf"
+      ],
+      "advisories_count": {
+       "k": 6,
+       "n": 13,
+       "ratio": 0.462
+      },
+      "locations_count": {
+       "k": 17,
+       "n": 27,
+       "ratio": 0.63
+      }
+     },
+     "location": {
+      "detectable": {
+       "k": 10,
+       "n": 22,
+       "ratio": 0.455
+      },
+      "k": 10,
+      "n": 27,
+      "ratio": 0.37
+     },
+     "unmatched_findings": 11
+    },
+    "low": {
+     "advisory": {
+      "detectable": {
+       "k": 9,
+       "n": 10,
+       "ratio": 0.9
+      },
+      "detected": [
+       "GHSA-3vcg-8p79-jpcv",
+       "GHSA-4r9h-x77w-mffv",
+       "GHSA-64vx-6h2c-rjh7",
+       "GHSA-9mq4-9556-6qxq",
+       "GHSA-9x43-5qcq-h79q",
+       "GHSA-c84h-w6cr-5v8q",
+       "GHSA-p6gw-4frg-j7jw",
+       "GHSA-rv8h-p43r-4x5r",
+       "GHSA-vrcf-g539-x6h3",
+       "GHSA-w9cp-3x79-2p8p"
+      ],
+      "k": 10,
+      "n": 13,
+      "per_class": {
+       "code-eval": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "command-injection": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "deserialization": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "insecure-random": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "open-redirect": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "other": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "path-traversal": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "sql-injection": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "ssrf": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "ssti": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "xss": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "xxe": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "yaml-load": {
+        "advisories": 1,
+        "detected": 1
+       }
+      },
+      "ratio": 0.769
+     },
+     "cross_file": {
+      "advisories": {
+       "k": 2,
+       "n": 2,
+       "ratio": 1.0
+      },
+      "locations": {
+       "k": 3,
+       "n": 3,
+       "ratio": 1.0
+      }
+     },
+     "cvss_weighted": {
+      "denominator": 89.3,
+      "excluded": [
+       "GHSA-p6gw-4frg-j7jw"
+      ],
+      "included": 12,
+      "numerator": 70.9,
+      "value": 0.794
+     },
+     "duplicates": 1,
+     "findings": 166,
+     "in_range_but_missed": {
+      "advisories": [
+       "GHSA-4h8q-hh2j-755w",
+       "GHSA-hp3v-5vw7-fx9w",
+       "GHSA-ppx3-28rw-8fpf"
+      ],
+      "advisories_count": {
+       "k": 3,
+       "n": 13,
+       "ratio": 0.231
+      },
+      "locations_count": {
+       "k": 8,
+       "n": 27,
+       "ratio": 0.296
+      }
+     },
+     "location": {
+      "detectable": {
+       "k": 17,
+       "n": 22,
+       "ratio": 0.773
+      },
+      "k": 19,
+      "n": 27,
+      "ratio": 0.704
+     },
+     "unmatched_findings": 146
+    },
+    "med": {
+     "advisory": {
+      "detectable": {
+       "k": 9,
+       "n": 10,
+       "ratio": 0.9
+      },
+      "detected": [
+       "GHSA-3vcg-8p79-jpcv",
+       "GHSA-4r9h-x77w-mffv",
+       "GHSA-64vx-6h2c-rjh7",
+       "GHSA-9mq4-9556-6qxq",
+       "GHSA-9x43-5qcq-h79q",
+       "GHSA-c84h-w6cr-5v8q",
+       "GHSA-p6gw-4frg-j7jw",
+       "GHSA-rv8h-p43r-4x5r",
+       "GHSA-vrcf-g539-x6h3",
+       "GHSA-w9cp-3x79-2p8p"
+      ],
+      "k": 10,
+      "n": 13,
+      "per_class": {
+       "code-eval": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "command-injection": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "deserialization": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "insecure-random": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "open-redirect": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "other": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "path-traversal": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "sql-injection": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "ssrf": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "ssti": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "xss": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "xxe": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "yaml-load": {
+        "advisories": 1,
+        "detected": 1
+       }
+      },
+      "ratio": 0.769
+     },
+     "cross_file": {
+      "advisories": {
+       "k": 2,
+       "n": 2,
+       "ratio": 1.0
+      },
+      "locations": {
+       "k": 3,
+       "n": 3,
+       "ratio": 1.0
+      }
+     },
+     "cvss_weighted": {
+      "denominator": 89.3,
+      "excluded": [
+       "GHSA-p6gw-4frg-j7jw"
+      ],
+      "included": 12,
+      "numerator": 70.9,
+      "value": 0.794
+     },
+     "duplicates": 1,
+     "findings": 63,
+     "in_range_but_missed": {
+      "advisories": [
+       "GHSA-4h8q-hh2j-755w",
+       "GHSA-hp3v-5vw7-fx9w",
+       "GHSA-ppx3-28rw-8fpf"
+      ],
+      "advisories_count": {
+       "k": 3,
+       "n": 13,
+       "ratio": 0.231
+      },
+      "locations_count": {
+       "k": 8,
+       "n": 27,
+       "ratio": 0.296
+      }
+     },
+     "location": {
+      "detectable": {
+       "k": 17,
+       "n": 22,
+       "ratio": 0.773
+      },
+      "k": 19,
+      "n": 27,
+      "ratio": 0.704
+     },
+     "unmatched_findings": 43
+    }
+   },
+   "cost": {
+    "chars_presented_shards_and_prompts": 1803695,
+    "chars_presented_total": 1803695,
+    "distinct_lines_shown": 20058,
+    "reviewer_invocations": 34,
+    "shards": 34
+   },
+   "headline": {
+    "advisory": {
+     "detectable": {
+      "k": 9,
+      "n": 10,
+      "ratio": 0.9
+     },
+     "detected": [
+      "GHSA-3vcg-8p79-jpcv",
+      "GHSA-4r9h-x77w-mffv",
+      "GHSA-64vx-6h2c-rjh7",
+      "GHSA-9mq4-9556-6qxq",
+      "GHSA-9x43-5qcq-h79q",
+      "GHSA-c84h-w6cr-5v8q",
+      "GHSA-p6gw-4frg-j7jw",
+      "GHSA-rv8h-p43r-4x5r",
+      "GHSA-vrcf-g539-x6h3",
+      "GHSA-w9cp-3x79-2p8p"
+     ],
+     "k": 10,
+     "n": 13,
+     "per_class": {
+      "code-eval": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "command-injection": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "deserialization": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "insecure-random": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "open-redirect": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "other": {
+       "advisories": 1,
+       "detected": 0
+      },
+      "path-traversal": {
+       "advisories": 1,
+       "detected": 0
+      },
+      "sql-injection": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "ssrf": {
+       "advisories": 1,
+       "detected": 0
+      },
+      "ssti": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "xss": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "xxe": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "yaml-load": {
+       "advisories": 1,
+       "detected": 1
+      }
+     },
+     "ratio": 0.769
+    },
+    "cross_file": {
+     "advisories": {
+      "k": 2,
+      "n": 2,
+      "ratio": 1.0
+     },
+     "locations": {
+      "k": 3,
+      "n": 3,
+      "ratio": 1.0
+     }
+    },
+    "cvss_weighted": {
+     "denominator": 89.3,
+     "excluded": [
+      "GHSA-p6gw-4frg-j7jw"
+     ],
+     "included": 12,
+     "numerator": 70.9,
+     "value": 0.794
+    },
+    "duplicates": 1,
+    "findings": 63,
+    "in_range_but_missed": {
+     "advisories": [
+      "GHSA-4h8q-hh2j-755w",
+      "GHSA-hp3v-5vw7-fx9w",
+      "GHSA-ppx3-28rw-8fpf"
+     ],
+     "advisories_count": {
+      "k": 3,
+      "n": 13,
+      "ratio": 0.231
+     },
+     "locations_count": {
+      "k": 8,
+      "n": 27,
+      "ratio": 0.296
+     }
+    },
+    "location": {
+     "detectable": {
+      "k": 17,
+      "n": 22,
+      "ratio": 0.773
+     },
+     "k": 19,
+     "n": 27,
+     "ratio": 0.704
+    },
+    "unmatched_findings": 43
+   },
+   "hypotheses_dropped": {},
+   "hypotheses_out_of_scope": 0,
+   "hypotheses_valid": 166,
+   "precision": {
+    "bucket": {
+     "high": {
+      "hypotheses": 21,
+      "matched": 10,
+      "precision_lower_bound": 0.476,
+      "tp_one_to_one": 10
+     },
+     "low": {
+      "hypotheses": 103,
+      "matched": 0,
+      "precision_lower_bound": 0.0,
+      "tp_one_to_one": 0
+     },
+     "med": {
+      "hypotheses": 42,
+      "matched": 10,
+      "precision_lower_bound": 0.238,
+      "tp_one_to_one": 10
+     }
+    },
+    "threshold": {
+     "high": {
+      "hypotheses": 21,
+      "matched": 10,
+      "precision_lower_bound": 0.476,
+      "tp_one_to_one": 10
+     },
+     "low": {
+      "hypotheses": 166,
+      "matched": 20,
+      "precision_lower_bound": 0.12,
+      "tp_one_to_one": 19
+     },
+     "med": {
+      "hypotheses": 63,
+      "matched": 20,
+      "precision_lower_bound": 0.317,
+      "tp_one_to_one": 19
+     }
+    }
+   },
+   "range_all_shards": {
+    "advisories": {
+     "k": 13,
+     "n": 13,
+     "ratio": 1.0
+    },
+    "locations": {
+     "k": 27,
+     "n": 27,
+     "ratio": 1.0
+    },
+    "union_lines": 20058
+   },
+   "range_reviewed_shards": {
+    "advisories": {
+     "k": 13,
+     "n": 13,
+     "ratio": 1.0
+    },
+    "locations": {
+     "k": 27,
+     "n": 27,
+     "ratio": 1.0
+    },
+    "union_lines": 20058
+   },
+   "reruns": 0,
+   "shard_problems": {},
+   "shards": 34,
+   "shards_missing": []
+  },
+  "C": {
+   "by_threshold": {
+    "high": {
+     "advisory": {
+      "detectable": {
+       "k": 8,
+       "n": 10,
+       "ratio": 0.8
+      },
+      "detected": [
+       "GHSA-3vcg-8p79-jpcv",
+       "GHSA-9mq4-9556-6qxq",
+       "GHSA-9x43-5qcq-h79q",
+       "GHSA-c84h-w6cr-5v8q",
+       "GHSA-p6gw-4frg-j7jw",
+       "GHSA-rv8h-p43r-4x5r",
+       "GHSA-vrcf-g539-x6h3",
+       "GHSA-w9cp-3x79-2p8p"
+      ],
+      "k": 8,
+      "n": 13,
+      "per_class": {
+       "code-eval": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "command-injection": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "deserialization": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "insecure-random": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "open-redirect": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "other": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "path-traversal": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "sql-injection": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "ssrf": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "ssti": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "xss": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "xxe": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "yaml-load": {
+        "advisories": 1,
+        "detected": 1
+       }
+      },
+      "ratio": 0.615
+     },
+     "cross_file": {
+      "advisories": {
+       "k": 2,
+       "n": 2,
+       "ratio": 1.0
+      },
+      "locations": {
+       "k": 3,
+       "n": 3,
+       "ratio": 1.0
+      }
+     },
+     "cvss_weighted": {
+      "denominator": 89.3,
+      "excluded": [
+       "GHSA-p6gw-4frg-j7jw"
+      ],
+      "included": 12,
+      "numerator": 57.3,
+      "value": 0.642
+     },
+     "duplicates": 0,
+     "findings": 23,
+     "in_range_but_missed": {
+      "advisories": [
+       "GHSA-4h8q-hh2j-755w",
+       "GHSA-4r9h-x77w-mffv",
+       "GHSA-64vx-6h2c-rjh7",
+       "GHSA-hp3v-5vw7-fx9w",
+       "GHSA-ppx3-28rw-8fpf"
+      ],
+      "advisories_count": {
+       "k": 5,
+       "n": 13,
+       "ratio": 0.385
+      },
+      "locations_count": {
+       "k": 13,
+       "n": 27,
+       "ratio": 0.481
+      }
+     },
+     "location": {
+      "detectable": {
+       "k": 14,
+       "n": 22,
+       "ratio": 0.636
+      },
+      "k": 14,
+      "n": 27,
+      "ratio": 0.519
+     },
+     "unmatched_findings": 9
+    },
+    "low": {
+     "advisory": {
+      "detectable": {
+       "k": 10,
+       "n": 10,
+       "ratio": 1.0
+      },
+      "detected": [
+       "GHSA-3vcg-8p79-jpcv",
+       "GHSA-4h8q-hh2j-755w",
+       "GHSA-4r9h-x77w-mffv",
+       "GHSA-64vx-6h2c-rjh7",
+       "GHSA-9mq4-9556-6qxq",
+       "GHSA-9x43-5qcq-h79q",
+       "GHSA-c84h-w6cr-5v8q",
+       "GHSA-p6gw-4frg-j7jw",
+       "GHSA-rv8h-p43r-4x5r",
+       "GHSA-vrcf-g539-x6h3",
+       "GHSA-w9cp-3x79-2p8p"
+      ],
+      "k": 11,
+      "n": 13,
+      "per_class": {
+       "code-eval": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "command-injection": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "deserialization": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "insecure-random": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "open-redirect": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "other": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "path-traversal": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "sql-injection": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "ssrf": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "ssti": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "xss": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "xxe": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "yaml-load": {
+        "advisories": 1,
+        "detected": 1
+       }
+      },
+      "ratio": 0.846
+     },
+     "cross_file": {
+      "advisories": {
+       "k": 2,
+       "n": 2,
+       "ratio": 1.0
+      },
+      "locations": {
+       "k": 3,
+       "n": 3,
+       "ratio": 1.0
+      }
+     },
+     "cvss_weighted": {
+      "denominator": 89.3,
+      "excluded": [
+       "GHSA-p6gw-4frg-j7jw"
+      ],
+      "included": 12,
+      "numerator": 76.2,
+      "value": 0.853
+     },
+     "duplicates": 0,
+     "findings": 150,
+     "in_range_but_missed": {
+      "advisories": [
+       "GHSA-hp3v-5vw7-fx9w",
+       "GHSA-ppx3-28rw-8fpf"
+      ],
+      "advisories_count": {
+       "k": 2,
+       "n": 13,
+       "ratio": 0.154
+      },
+      "locations_count": {
+       "k": 7,
+       "n": 27,
+       "ratio": 0.259
+      }
+     },
+     "location": {
+      "detectable": {
+       "k": 18,
+       "n": 22,
+       "ratio": 0.818
+      },
+      "k": 20,
+      "n": 27,
+      "ratio": 0.741
+     },
+     "unmatched_findings": 130
+    },
+    "med": {
+     "advisory": {
+      "detectable": {
+       "k": 10,
+       "n": 10,
+       "ratio": 1.0
+      },
+      "detected": [
+       "GHSA-3vcg-8p79-jpcv",
+       "GHSA-4h8q-hh2j-755w",
+       "GHSA-4r9h-x77w-mffv",
+       "GHSA-64vx-6h2c-rjh7",
+       "GHSA-9mq4-9556-6qxq",
+       "GHSA-9x43-5qcq-h79q",
+       "GHSA-c84h-w6cr-5v8q",
+       "GHSA-p6gw-4frg-j7jw",
+       "GHSA-rv8h-p43r-4x5r",
+       "GHSA-vrcf-g539-x6h3",
+       "GHSA-w9cp-3x79-2p8p"
+      ],
+      "k": 11,
+      "n": 13,
+      "per_class": {
+       "code-eval": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "command-injection": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "deserialization": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "insecure-random": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "open-redirect": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "other": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "path-traversal": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "sql-injection": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "ssrf": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "ssti": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "xss": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "xxe": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "yaml-load": {
+        "advisories": 1,
+        "detected": 1
+       }
+      },
+      "ratio": 0.846
+     },
+     "cross_file": {
+      "advisories": {
+       "k": 2,
+       "n": 2,
+       "ratio": 1.0
+      },
+      "locations": {
+       "k": 3,
+       "n": 3,
+       "ratio": 1.0
+      }
+     },
+     "cvss_weighted": {
+      "denominator": 89.3,
+      "excluded": [
+       "GHSA-p6gw-4frg-j7jw"
+      ],
+      "included": 12,
+      "numerator": 76.2,
+      "value": 0.853
+     },
+     "duplicates": 0,
+     "findings": 60,
+     "in_range_but_missed": {
+      "advisories": [
+       "GHSA-hp3v-5vw7-fx9w",
+       "GHSA-ppx3-28rw-8fpf"
+      ],
+      "advisories_count": {
+       "k": 2,
+       "n": 13,
+       "ratio": 0.154
+      },
+      "locations_count": {
+       "k": 8,
+       "n": 27,
+       "ratio": 0.296
+      }
+     },
+     "location": {
+      "detectable": {
+       "k": 18,
+       "n": 22,
+       "ratio": 0.818
+      },
+      "k": 19,
+      "n": 27,
+      "ratio": 0.704
+     },
+     "unmatched_findings": 41
+    }
+   },
+   "cost": {
+    "chars_presented_shards_and_prompts": 1873157,
+    "chars_presented_total": 1875732,
+    "distinct_lines_shown": 20058,
+    "query": {
+     "answer_chars": 2575,
+     "by_function": {
+      "callers_of": 1,
+      "flows_to": 1,
+      "summary_of": 3
+     },
+     "complete_false": 5,
+     "queries": 5,
+     "rejected": 0,
+     "request_chars": 287,
+     "rounds": 1,
+     "status_unknown": 1
+    },
+    "reviewer_invocations": 34,
+    "shards": 34
+   },
+   "headline": {
+    "advisory": {
+     "detectable": {
+      "k": 10,
+      "n": 10,
+      "ratio": 1.0
+     },
+     "detected": [
+      "GHSA-3vcg-8p79-jpcv",
+      "GHSA-4h8q-hh2j-755w",
+      "GHSA-4r9h-x77w-mffv",
+      "GHSA-64vx-6h2c-rjh7",
+      "GHSA-9mq4-9556-6qxq",
+      "GHSA-9x43-5qcq-h79q",
+      "GHSA-c84h-w6cr-5v8q",
+      "GHSA-p6gw-4frg-j7jw",
+      "GHSA-rv8h-p43r-4x5r",
+      "GHSA-vrcf-g539-x6h3",
+      "GHSA-w9cp-3x79-2p8p"
+     ],
+     "k": 11,
+     "n": 13,
+     "per_class": {
+      "code-eval": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "command-injection": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "deserialization": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "insecure-random": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "open-redirect": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "other": {
+       "advisories": 1,
+       "detected": 0
+      },
+      "path-traversal": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "sql-injection": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "ssrf": {
+       "advisories": 1,
+       "detected": 0
+      },
+      "ssti": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "xss": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "xxe": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "yaml-load": {
+       "advisories": 1,
+       "detected": 1
+      }
+     },
+     "ratio": 0.846
+    },
+    "cross_file": {
+     "advisories": {
+      "k": 2,
+      "n": 2,
+      "ratio": 1.0
+     },
+     "locations": {
+      "k": 3,
+      "n": 3,
+      "ratio": 1.0
+     }
+    },
+    "cvss_weighted": {
+     "denominator": 89.3,
+     "excluded": [
+      "GHSA-p6gw-4frg-j7jw"
+     ],
+     "included": 12,
+     "numerator": 76.2,
+     "value": 0.853
+    },
+    "duplicates": 0,
+    "findings": 60,
+    "in_range_but_missed": {
+     "advisories": [
+      "GHSA-hp3v-5vw7-fx9w",
+      "GHSA-ppx3-28rw-8fpf"
+     ],
+     "advisories_count": {
+      "k": 2,
+      "n": 13,
+      "ratio": 0.154
+     },
+     "locations_count": {
+      "k": 8,
+      "n": 27,
+      "ratio": 0.296
+     }
+    },
+    "location": {
+     "detectable": {
+      "k": 18,
+      "n": 22,
+      "ratio": 0.818
+     },
+     "k": 19,
+     "n": 27,
+     "ratio": 0.704
+    },
+    "unmatched_findings": 41
+   },
+   "hypotheses_dropped": {},
+   "hypotheses_out_of_scope": 0,
+   "hypotheses_valid": 150,
+   "precision": {
+    "bucket": {
+     "high": {
+      "hypotheses": 23,
+      "matched": 14,
+      "precision_lower_bound": 0.609,
+      "tp_one_to_one": 14
+     },
+     "low": {
+      "hypotheses": 90,
+      "matched": 1,
+      "precision_lower_bound": 0.011,
+      "tp_one_to_one": 1
+     },
+     "med": {
+      "hypotheses": 37,
+      "matched": 5,
+      "precision_lower_bound": 0.135,
+      "tp_one_to_one": 5
+     }
+    },
+    "threshold": {
+     "high": {
+      "hypotheses": 23,
+      "matched": 14,
+      "precision_lower_bound": 0.609,
+      "tp_one_to_one": 14
+     },
+     "low": {
+      "hypotheses": 150,
+      "matched": 20,
+      "precision_lower_bound": 0.133,
+      "tp_one_to_one": 20
+     },
+     "med": {
+      "hypotheses": 60,
+      "matched": 19,
+      "precision_lower_bound": 0.317,
+      "tp_one_to_one": 19
+     }
+    }
+   },
+   "range_all_shards": {
+    "advisories": {
+     "k": 13,
+     "n": 13,
+     "ratio": 1.0
+    },
+    "locations": {
+     "k": 27,
+     "n": 27,
+     "ratio": 1.0
+    },
+    "union_lines": 20058
+   },
+   "range_reviewed_shards": {
+    "advisories": {
+     "k": 13,
+     "n": 13,
+     "ratio": 1.0
+    },
+    "locations": {
+     "k": 27,
+     "n": 27,
+     "ratio": 1.0
+    },
+    "union_lines": 20058
+   },
+   "reruns": 0,
+   "shard_problems": {},
+   "shards": 34,
+   "shards_missing": []
+  }
+ },
+ "cross_file_advisories": 2,
+ "cross_file_truths": 3,
+ "headline_min_confidence": "med",
+ "line_tolerance": 3,
+ "set": "cve4",
+ "truths": 27
+}
