@@ -13,7 +13,8 @@ pytestmark = pytest.mark.safety
 
 
 def _diff(path: str = "app/tasks.py", added: int = 2, removed: int = 1) -> str:
-    lines = [f"diff --git a/{path} b/{path}", "--- a/" + path, "+++ b/" + path, "@@ -1,3 +1,4 @@"]
+    hunk = f"@@ -{int(removed > 0)},{removed} +{int(added > 0)},{added} @@"
+    lines = [f"diff --git a/{path} b/{path}", "--- a/" + path, "+++ b/" + path, hunk]
     lines += ["-old line"] * removed
     lines += ["+new line"] * added
     return "\n".join(lines) + "\n"
