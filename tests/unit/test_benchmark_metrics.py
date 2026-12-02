@@ -306,7 +306,10 @@ def test_select_second_independent_sets() -> None:
     assert truth == B.CVE2_TRUTH and len(targets) >= 30
     targets, truth = B._select("realcode2")
     assert truth is None and {t.name for t in targets} == {"warehouse", "netbox", "wagtail"}
-    assert set(B.SET_NAMES) == {"dev", "heldout", "cve", "realcode", "cve2", "realcode2"}
+    targets, truth = B._select("cve3")
+    assert truth == B.CVE3_TRUTH and len(targets) >= 30
+    assert set(B.SET_NAMES) == {"dev", "heldout", "cve", "realcode", "cve2", "realcode2", "cve3"}
+    assert "cve3" in B.ADVISORY_SETS
     try:
         B._select("nope")
     except ValueError:
@@ -374,3 +377,62 @@ def test_realcode2_triage_file_is_well_formed() -> None:
     for i in items:
         assert B.target_in_scope(by_name[i.target], i.path)
         assert i.reason
+
+
+def _advisories(path: Path) -> set[str]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    out = {e["advisory"] for e in data["targets"]}
+    return out | {e["advisory"] for e in data.get("skipped_candidates", [])}
+
+
+def _skipped_repos(path: Path) -> set[str]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return {f"https://github.com/{e['repo']}".lower() for e in data["skipped_candidates"]}
+
+
+def test_third_set_is_disjoint_from_all_existing_sets() -> None:
+    old = (
+        {t.url.lower() for t in B.TARGETS}
+        | _repos(B.HELDOUT_TARGETS)
+        | _repos(B.CVE_TARGETS)
+        | _repos(B.REALCODE_TRIAGE)
+        | _repos(B.CVE2_TARGETS)
+        | _repos(B.REALCODE2_TRIAGE)
+        | _skipped_repos(B.CVE_TARGETS)
+        | _skipped_repos(B.CVE2_TARGETS)
+        | {"https://github.com/ybori/aegis_loop"}
+    )
+    assert not _repos(B.CVE3_TARGETS) & old
+    assert not _advisories(B.CVE3_TARGETS) & (
+        _advisories(B.CVE_TARGETS) | _advisories(B.CVE2_TARGETS)
+    )
+    # 選定窓: cve2 の窓（2018–2019・2026）と重ならない。cve と同じ 2020–2025 の残りから選ぶ
+    raw = json.loads(B.CVE3_TARGETS.read_text(encoding="utf-8"))
+    assert all("2020" <= e["published"][:4] <= "2025" for e in raw["targets"])
+
+
+def test_cve3_files_are_well_formed() -> None:
+    targets = B.load_targets(B.CVE3_TARGETS)
+    by_name = {t.name: t for t in targets}
+    assert len(by_name) == len(targets) and 30 <= len(targets) <= 48
+    assert len({t.url.lower() for t in targets}) == len(targets)  # 1 リポジトリ 1 対象
+    raw = json.loads(B.CVE3_TARGETS.read_text(encoding="utf-8"))["targets"]
+    advisories = {e["advisory"]: e for e in raw}
+    per_class: dict[str, int] = {}
+    for e in raw:
+        per_class[e["class"]] = per_class.get(e["class"], 0) + 1
+        assert e["license"] and e["license"] != "TODO"
+    assert max(per_class.values()) <= 3  # クラスあたり最大 3 件
+    for t in targets:
+        assert t.include and len(t.commit) == 40 and len(t.fix_commit) == 40
+        assert t.commit != t.fix_commit
+    data = json.loads(B.CVE3_TRUTH.read_text(encoding="utf-8"))
+    for item in data["items"]:
+        t = by_name[item["target"]]
+        assert item["commit"] == t.commit
+        assert advisories[item["advisory"]]["name"] == t.name
+        assert advisories[item["advisory"]]["class"] == item["class"]
+        assert isinstance(item["detectable"], bool) and item["line"] > 0 and item["note"]
+        assert B.target_in_scope(t, item["path"])
+    truths = B.load_truth(B.CVE3_TRUTH)
+    assert {t.advisory for t in truths} == set(advisories)  # 全アドバイザリに正解がある
