@@ -38,9 +38,13 @@ config/benchmark/triage-realcode.json の人手判定（true-issue / acceptable 
 同じ方法で選んだ実勧告セット。cve と同じ機構で採点する（config/benchmark/cve3-targets.json・
 ground-truth-cve3.json）。
 
+第 4 の独立セット（--set cve4、docs/evidence/benchmark-independent4.md、AL-089）: AL-061 と
+同じ方法で選んだ中小規模（リポジトリの .py 非空行 20,000 行以下）の実勧告セット。cve と同じ機構で
+採点する（config/benchmark/cve4-targets.json・ground-truth-cve4.json）。
+
 使い方:
     uv run python scripts/benchmark_oss.py --out /tmp/bench.json
-        [--set dev|heldout|cve|realcode|cve2|realcode2|cve3] [--fix-check] [--workdir DIR]
+        [--set dev|heldout|cve|realcode|cve2|realcode2|cve3|cve4] [--fix-check] [--workdir DIR]
         [--clone-only] [--with-bandit] [--with-opengrep] [--wrapper-sinks default|on|off]
 
 --with-opengrep（ADR-019）: 関数・ファイル間 taint 追跡の Opengrep を加える。
@@ -74,8 +78,10 @@ CVE2_TRUTH = ROOT / "config" / "benchmark" / "ground-truth-cve2.json"
 REALCODE2_TRIAGE = ROOT / "config" / "benchmark" / "triage-realcode2.json"
 CVE3_TARGETS = ROOT / "config" / "benchmark" / "cve3-targets.json"
 CVE3_TRUTH = ROOT / "config" / "benchmark" / "ground-truth-cve3.json"
+CVE4_TARGETS = ROOT / "config" / "benchmark" / "cve4-targets.json"
+CVE4_TRUTH = ROOT / "config" / "benchmark" / "ground-truth-cve4.json"
 # 採点方式ごとのセット。advisory: 実在の勧告（再現率・修正検出）、triage: 実コード（人手判定）。
-ADVISORY_SETS = ("cve", "cve2", "cve3")
+ADVISORY_SETS = ("cve", "cve2", "cve3", "cve4")
 TRIAGE_SETS: dict[str, Path] = {"realcode": REALCODE_TRIAGE, "realcode2": REALCODE2_TRIAGE}
 SET_NAMES = ("dev", "heldout", *ADVISORY_SETS, *TRIAGE_SETS)
 VERDICTS = ("true-issue", "acceptable", "false-positive")
@@ -738,6 +744,8 @@ def _select(name: str) -> tuple[tuple[Target, ...], Path | None]:
         return load_targets(CVE2_TARGETS), CVE2_TRUTH
     if name == "cve3":
         return load_targets(CVE3_TARGETS), CVE3_TRUTH
+    if name == "cve4":
+        return load_targets(CVE4_TARGETS), CVE4_TRUTH
     if name in TRIAGE_SETS:
         return load_targets(TRIAGE_SETS[name]), None
     if name != "dev":
@@ -757,12 +765,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="dev: ルール設計に使った 4 本（既定）、heldout: 保留データ、cve: 実 CVE、"
         "realcode: 意図的に脆弱でない実コード（誤検出の人手判定）、"
         "cve2 / realcode2: 第 2 の独立セット（benchmark-independent2.md）、"
-        "cve3: 第 3 の独立セット（benchmark-independent3.md）",
+        "cve3: 第 3 の独立セット（benchmark-independent3.md）、"
+        "cve4: 第 4 の独立セット（benchmark-independent4.md）",
     )
     ap.add_argument(
         "--fix-check",
         action="store_true",
-        help="cve / cve2 / cve3 のみ: 当たった指摘が修正コミットで消えるか",
+        help="cve / cve2 / cve3 / cve4 のみ: 当たった指摘が修正コミットで消えるか",
     )
     ap.add_argument(
         "--with-bandit",
@@ -784,7 +793,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     wrapper_flag = {"default": None, "on": True, "off": False}[args.wrapper_sinks]
     targets, truth_path = _select(args.set)
     if args.fix_check and args.set not in ADVISORY_SETS:
-        raise SystemExit("--fix-check requires --set cve, cve2 or cve3")
+        raise SystemExit("--fix-check requires --set cve, cve2, cve3 or cve4")
 
     tmp: tempfile.TemporaryDirectory[str] | None = None
     if args.workdir is None:

@@ -1,0 +1,280 @@
+{
+ "description": "Ground truth for --set cve4: vulnerable locations (file:line at the vulnerable commit) of real advisories. Labeled from the advisory text and the fix diff BEFORE any scanner, slicer, codemap or AI was run on these targets; frozen in a separate commit after the selection-rule commit.",
+ "labeler": "single labeler (Claude, AI agent); see docs/evidence/benchmark-independent4.md for limitations",
+ "labeled_at": "2026-12-02",
+ "counting": "one item per vulnerable sink call (or flawed check) that the fix commit changes or removes; when the fix does not touch the location of the assigned class, the location named in the advisory text (noted per item). Per-advisory recall = advisory counted as detected if any of its items is matched.",
+ "line_convention": "injection classes: the sink call line; config/secret classes: the assignment line; flawed validation without a local sink: the check line; a fix that only inserts a check: the first statement after the insertion point",
+ "detectable": "true = a pattern or taint rule (possibly inter-procedural) could flag this line in principle; false = needs semantics beyond such a rule (library-internal logic, completeness of a denylist/sanitiser/prefix check, missing authorisation option, framework rendering semantics)",
+ "items": [
+  {
+   "target": "banks",
+   "advisory": "GHSA-64vx-6h2c-rjh7",
+   "commit": "3c9d09ddccf20dc020853c9a68306d373a31bbab",
+   "path": "src/banks/extensions/completion.py",
+   "line": 95,
+   "class": "code-eval",
+   "detectable": true,
+   "note": "importlib.import_module() of the module part of Tool.import_path parsed from the rendered {% completion %} body; getattr() on the next line yields any callable, which is then invoked with model-supplied arguments"
+  },
+  {
+   "target": "lookatme",
+   "advisory": "GHSA-c84h-w6cr-5v8q",
+   "commit": "f5d5f8b907ec37e54d49dcc69b35fc009e1760d3",
+   "path": "lookatme/contrib/terminal.py",
+   "line": 73,
+   "class": "command-injection",
+   "detectable": true,
+   "note": "urwid.Terminal(shlex.split(command)) spawns the command taken from a markdown 'terminal' code block; the extension was loaded for every presentation. The advisory names terminal.py; the fix stops auto-loading it and adds consent prompts, and does not change this line"
+  },
+  {
+   "target": "rediswrapper",
+   "advisory": "GHSA-vrcf-g539-x6h3",
+   "commit": "45b6364761dec9d0660e6ec265b79030ea703635",
+   "path": "rediswrapper/models.py",
+   "line": 206,
+   "class": "deserialization",
+   "detectable": true,
+   "note": "to_value() calls pickle.loads on every value read from redis; string values were stored unpickled, so a stored attacker string is unpickled on read"
+  },
+  {
+   "target": "python-oauth2",
+   "advisory": "GHSA-rv8h-p43r-4x5r",
+   "commit": "25f46b840a3ae58a91c794990f4aa7e55159c5c2",
+   "path": "oauth2/__init__.py",
+   "line": 167,
+   "class": "insecure-random",
+   "detectable": true,
+   "note": "generate_nonce() digits from random.randint"
+  },
+  {
+   "target": "python-oauth2",
+   "advisory": "GHSA-rv8h-p43r-4x5r",
+   "commit": "25f46b840a3ae58a91c794990f4aa7e55159c5c2",
+   "path": "oauth2/__init__.py",
+   "line": 172,
+   "class": "insecure-random",
+   "detectable": true,
+   "note": "generate_verifier() digits from random.randint"
+  },
+  {
+   "target": "python-oauth2",
+   "advisory": "GHSA-rv8h-p43r-4x5r",
+   "commit": "25f46b840a3ae58a91c794990f4aa7e55159c5c2",
+   "path": "oauth2/__init__.py",
+   "line": 512,
+   "class": "insecure-random",
+   "detectable": true,
+   "note": "Request.make_nonce() from random.randint"
+  },
+  {
+   "target": "django-grappelli",
+   "advisory": "GHSA-9x43-5qcq-h79q",
+   "commit": "55f88d661c28598d059cf81dbfd38dacb945662f",
+   "path": "grappelli/views/switch.py",
+   "line": 39,
+   "class": "open-redirect",
+   "detectable": true,
+   "note": "redirect(request.GET.get('redirect')) guarded only by startswith('/'), which accepts protocol-relative //host URLs (the fix replaces the check with url_has_allowed_host_and_scheme and rewrites this call)"
+  },
+  {
+   "target": "django-grappelli",
+   "advisory": "GHSA-9x43-5qcq-h79q",
+   "commit": "55f88d661c28598d059cf81dbfd38dacb945662f",
+   "path": "grappelli/views/switch.py",
+   "line": 43,
+   "class": "open-redirect",
+   "detectable": true,
+   "note": "redirect(request.GET.get('redirect')) guarded only by startswith('/'), which accepts protocol-relative //host URLs (the fix replaces the check with url_has_allowed_host_and_scheme and rewrites this call)"
+  },
+  {
+   "target": "django-grappelli",
+   "advisory": "GHSA-9x43-5qcq-h79q",
+   "commit": "55f88d661c28598d059cf81dbfd38dacb945662f",
+   "path": "grappelli/views/switch.py",
+   "line": 50,
+   "class": "open-redirect",
+   "detectable": true,
+   "note": "redirect(request.GET.get('redirect')) guarded only by startswith('/'), which accepts protocol-relative //host URLs (the fix replaces the check with url_has_allowed_host_and_scheme and rewrites this call)"
+  },
+  {
+   "target": "django-grappelli",
+   "advisory": "GHSA-9x43-5qcq-h79q",
+   "commit": "55f88d661c28598d059cf81dbfd38dacb945662f",
+   "path": "grappelli/views/switch.py",
+   "line": 54,
+   "class": "open-redirect",
+   "detectable": true,
+   "note": "redirect(request.GET.get('redirect')) guarded only by startswith('/'), which accepts protocol-relative //host URLs (the fix replaces the check with url_has_allowed_host_and_scheme and rewrites this call)"
+  },
+  {
+   "target": "django-grappelli",
+   "advisory": "GHSA-9x43-5qcq-h79q",
+   "commit": "55f88d661c28598d059cf81dbfd38dacb945662f",
+   "path": "grappelli/views/switch.py",
+   "line": 69,
+   "class": "open-redirect",
+   "detectable": true,
+   "note": "redirect(request.GET.get('redirect')) guarded only by startswith('/'), which accepts protocol-relative //host URLs (the fix replaces the check with url_has_allowed_host_and_scheme and rewrites this call)"
+  },
+  {
+   "target": "restrictedpython",
+   "advisory": "GHSA-hp3v-5vw7-fx9w",
+   "commit": "bd256e6ad046a6739ada1a01b812057ac7bc8098",
+   "path": "src/RestrictedPython/Guards.py",
+   "line": 257,
+   "class": "other",
+   "detectable": false,
+   "note": "safer_getattr does not block string.Formatter or its get_field/get_value/vformat/format methods, whose field resolution traverses attributes outside the guard (the fix inserts the checks before this line)"
+  },
+  {
+   "target": "blender-mcp",
+   "advisory": "GHSA-4h8q-hh2j-755w",
+   "commit": "584e892695deb28d8f09b258db981006bbb1b229",
+   "path": "addon.py",
+   "line": 831,
+   "class": "path-traversal",
+   "detectable": true,
+   "note": "open(include_file_path, 'wb') where include_file_path = os.path.join(temp_dir, include_path) and include_path is a key of the Poly Haven API response"
+  },
+  {
+   "target": "wsgidav",
+   "advisory": "GHSA-p6gw-4frg-j7jw",
+   "commit": "67abdbd7d622fcf29aefdfbd0c9910de9e0c8b3d",
+   "path": "wsgidav/samples/mysql_dav_provider.py",
+   "line": 391,
+   "class": "sql-injection",
+   "detectable": true,
+   "note": "cursor.execute() of a SELECT concatenating the URL record key pri_key_value (numeric branch of _exists_record_by_primary_key)"
+  },
+  {
+   "target": "wsgidav",
+   "advisory": "GHSA-p6gw-4frg-j7jw",
+   "commit": "67abdbd7d622fcf29aefdfbd0c9910de9e0c8b3d",
+   "path": "wsgidav/samples/mysql_dav_provider.py",
+   "line": 404,
+   "class": "sql-injection",
+   "detectable": true,
+   "note": "cursor.execute() of a SELECT concatenating the URL record key pri_key_value (quoted branch of _exists_record_by_primary_key)"
+  },
+  {
+   "target": "wsgidav",
+   "advisory": "GHSA-p6gw-4frg-j7jw",
+   "commit": "67abdbd7d622fcf29aefdfbd0c9910de9e0c8b3d",
+   "path": "wsgidav/samples/mysql_dav_provider.py",
+   "line": 443,
+   "class": "sql-injection",
+   "detectable": true,
+   "note": "cursor.execute() of a SELECT concatenating the URL record key pri_key_value (numeric branch of _get_field_by_primary_key)"
+  },
+  {
+   "target": "wsgidav",
+   "advisory": "GHSA-p6gw-4frg-j7jw",
+   "commit": "67abdbd7d622fcf29aefdfbd0c9910de9e0c8b3d",
+   "path": "wsgidav/samples/mysql_dav_provider.py",
+   "line": 456,
+   "class": "sql-injection",
+   "detectable": true,
+   "note": "cursor.execute() of a SELECT concatenating the URL record key pri_key_value (quoted branch of _get_field_by_primary_key)"
+  },
+  {
+   "target": "wsgidav",
+   "advisory": "GHSA-p6gw-4frg-j7jw",
+   "commit": "67abdbd7d622fcf29aefdfbd0c9910de9e0c8b3d",
+   "path": "wsgidav/samples/mysql_dav_provider.py",
+   "line": 497,
+   "class": "sql-injection",
+   "detectable": true,
+   "note": "cursor.execute() of a SELECT concatenating the URL record key pri_key_value (numeric branch of _get_record_by_primary_key)"
+  },
+  {
+   "target": "wsgidav",
+   "advisory": "GHSA-p6gw-4frg-j7jw",
+   "commit": "67abdbd7d622fcf29aefdfbd0c9910de9e0c8b3d",
+   "path": "wsgidav/samples/mysql_dav_provider.py",
+   "line": 508,
+   "class": "sql-injection",
+   "detectable": true,
+   "note": "cursor.execute() of a SELECT concatenating the URL record key pri_key_value (quoted branch of _get_record_by_primary_key)"
+  },
+  {
+   "target": "python-utcp",
+   "advisory": "GHSA-ppx3-28rw-8fpf",
+   "commit": "244df66da6be64bcda2702a8d198b685f52ea46a",
+   "path": "plugins/communication_protocols/gql/src/utcp_gql/gql_communication_protocol.py",
+   "line": 44,
+   "class": "ssrf",
+   "detectable": false,
+   "note": "_enforce_https_or_localhost uses startswith('http://localhost' / 'http://127.0.0.1'), which accepts http://127.0.0.1.attacker.example before the URL reaches AIOHTTPTransport"
+  },
+  {
+   "target": "python-utcp",
+   "advisory": "GHSA-ppx3-28rw-8fpf",
+   "commit": "244df66da6be64bcda2702a8d198b685f52ea46a",
+   "path": "plugins/communication_protocols/websocket/src/utcp_websocket/websocket_call_template.py",
+   "line": 87,
+   "class": "ssrf",
+   "detectable": false,
+   "note": "validate_url uses the same startswith prefix check (ws://localhost.evil.com passes) before ws_connect"
+  },
+  {
+   "target": "psiturk",
+   "advisory": "GHSA-9mq4-9556-6qxq",
+   "commit": "231d566ea3a76534a507dd68840524952c10d5d9",
+   "path": "psiturk/experiment.py",
+   "line": 384,
+   "class": "ssti",
+   "detectable": true,
+   "note": "render_template_string(ad_string) after insert_mode() concatenated request.args 'mode' into the template source (advertisement)"
+  },
+  {
+   "target": "psiturk",
+   "advisory": "GHSA-9mq4-9556-6qxq",
+   "commit": "231d566ea3a76534a507dd68840524952c10d5d9",
+   "path": "psiturk/experiment.py",
+   "line": 410,
+   "class": "ssti",
+   "detectable": true,
+   "note": "render_template_string(consent_string) after insert_mode() concatenated request.args 'mode' into the template source (give_consent)"
+  },
+  {
+   "target": "collective-task",
+   "advisory": "GHSA-4r9h-x77w-mffv",
+   "commit": "42f9df8278dff97a37629f5a5482002a3f50969d",
+   "path": "src/collective/task/browser/table.py",
+   "line": 61,
+   "class": "xss",
+   "detectable": false,
+   "note": "UserColumn.renderCell returns the member fullname unescaped into the z3c.table HTML (needs the framework's cell-rendering semantics; no local HTML construction)"
+  },
+  {
+   "target": "collective-task",
+   "advisory": "GHSA-4r9h-x77w-mffv",
+   "commit": "42f9df8278dff97a37629f5a5482002a3f50969d",
+   "path": "src/collective/task/browser/table.py",
+   "line": 120,
+   "class": "xss",
+   "detectable": false,
+   "note": "AssignedGroupColumn.renderCell returns the group title unescaped (named in the advisory). The review-state title escaped by the same fix (line 163) is a workflow configuration value, not user input, and is not labeled"
+  },
+  {
+   "target": "svglib",
+   "advisory": "GHSA-3vcg-8p79-jpcv",
+   "commit": "c20d0ea234b734a1f1b04658c9cd6a45b47756ae",
+   "path": "svglib/svglib.py",
+   "line": 1433,
+   "class": "xxe",
+   "detectable": true,
+   "note": "lxml etree.XMLParser created with default resolve_entities for svg2rlg input"
+  },
+  {
+   "target": "transmute-core",
+   "advisory": "GHSA-w9cp-3x79-2p8p",
+   "commit": "ff118e01e42bc224cdf2d7523c3b287aae40d669",
+   "path": "transmute_core/contenttype_serializers/yaml_serializer.py",
+   "line": 30,
+   "class": "yaml-load",
+   "detectable": true,
+   "note": "yaml.load(raw_bytes, Loader=yaml.Loader) on a request body"
+  }
+ ]
+}
