@@ -232,7 +232,8 @@ wsgidav の表名・列名の連結（防御の強化）。
 ### 1.6 凍結と未使用の記録
 
 - 選定規則のコミット: `0e0ac3d`（§1.1 のみ。候補を一覧にする前）。
-- 対象・正解の凍結コミット: 本書 §4 に記録する（`config/benchmark/cve4-targets.json`・`ground-truth-cve4.json` を追加したコミット）。凍結後、対象・正解・include は変えない。
+- **対象・正解の凍結コミット: `e42598a24ff3f15a01d1ef72e89d59813e42e5a7`**（`config/benchmark/cve4-targets.json`・`ground-truth-cve4.json` を追加したコミット）。凍結後、対象・正解・include は変えない。
+  凍結後のコミット（SHA の記録と Issue の更新）は文書だけで、2 つの JSON には触れていない。
 - **cve4 は、凍結の時点でどの評価にも使っていない**。cve4 の対象に対して、スキャナー（Semgrep・Gitleaks・Bandit・Opengrep）、地図・切り出し（codemap・slicer）、AI、
   ベンチマーク用スクリプト（`benchmark_oss.py`・`codemap_bench.py`・`codemap_export_slices.py`・`slice_coverage.py`・`ai_audit_bench.py`）を一度も実行していない。
   候補について行ったのは、勧告本文の閲覧、`git fetch --depth 2` での修正コミットと親の取得、差分・ライセンスファイル・正解行の閲覧、Q5 の行数の集計だけである。ルール・切り出し・プロンプト・予算は何も変えていない。
@@ -278,8 +279,9 @@ uv run python scripts/advisory_severity.py --set cve4 --dump all.zip --check
 ## 4. 変更とコミット
 
 - `0e0ac3d` docs: 選定規則の固定（§1.1 のみ）。
-- 凍結コミット（次節に SHA を記録）: `config/benchmark/cve4-targets.json`・`ground-truth-cve4.json`（新規）、本書 §1.2〜§3、
+- `e42598a` 凍結コミット: `config/benchmark/cve4-targets.json`・`ground-truth-cve4.json`（新規）、本書 §1.2〜§3、
   `scripts/advisory_severity.py`（`--set cve4` の追加のみ）、`scripts/benchmark_oss.py`（`--set cve4` の配線。cve3 と同じ機構、照合・指標の計算は不変）、
   `scripts/codemap_bench.py`（`CODEMAP_SETS` に cve4）、`tests/unit/test_benchmark_metrics.py`（セット選択、既存全セットとの非重複、窓、整形、行数の上限、1 クラス 1 件）、
   `tests/unit/test_advisory_severity.py`（cve4 の深刻度の整合と書式）。配線は実行していない（cve4 に対してはどのスクリプトも未実行）。
 - 要件: FR04（静的解析）、FR05、FR21（AI 監査の入力範囲）。テスト: T21。関連: [AL-089](../issues/AL-089.md)、[benchmark-independent3.md](benchmark-independent3.md)、[eval-metrics.md](eval-metrics.md)。
+- 凍結後: 本書に凍結コミットの SHA を記録し、[AL-089](../issues/AL-089.md) の受入基準を更新（文書のみ）。
