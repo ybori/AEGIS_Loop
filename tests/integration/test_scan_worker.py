@@ -157,7 +157,9 @@ class Ctx:
 def _setup(tmp_path: Path, profile: str = PROFILE) -> Iterator[Ctx]:
     allowed = tmp_path / "work"
     allowed.mkdir()
-    for h in make_harness(tmp_path, allowed_roots=(allowed,), accept_container_test_boundary=True):
+    for h in make_harness(
+        tmp_path, allowed_roots=(allowed,), accept_static_container_boundary=True
+    ):
         csrf = h.login()
         repo = allowed / "app"
         sha = make_repo(repo, FILES)

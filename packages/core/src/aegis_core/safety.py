@@ -33,6 +33,10 @@ class Operation(StrEnum):
     APPLY_REPAIR = "apply_repair"
     VERIFY_REPAIR = "verify_repair"
     PUBLISH_BRANCH = "publish_branch"
+    # ADR-028（AL-075）: 外部・内部の検出結果（SARIF）の取り込み。対象コードを実行せず隔離境界を
+    # 使わないため REQUIRED_BOUNDARY に載せない。登録・所有確認・ポリシー（有効・期限・この操作の
+    # 明示の許可）は他の操作と同じく要求する。既存のポリシーには自動で付け足さない（既定拒否）
+    IMPORT_FINDINGS = "import_findings"
 
 
 class PolicyState(StrEnum):
@@ -94,7 +98,7 @@ class Reason(StrEnum):
 
 
 # 操作ごとに受け入れ可能な隔離境界（いずれか 1 つが VERIFIED なら可）。
-# ここに無い操作は境界不要（管理面内で完結する）。
+# ここに無い操作は境界不要（管理面内で完結する。取り込み IMPORT_FINDINGS もここ、ADR-028）。
 # 動的検査は VM でもコンテナラボ（ADR-024）でもよいが、静的コンテナでは不可
 # （静的コンテナは対象アプリへ到達できず能動検査にならない）。
 REQUIRED_BOUNDARY: Mapping[Operation, frozenset[BoundaryKind]] = {

@@ -1,14 +1,15 @@
 # ADR-028 受け入れ設定 `accept_container_test_boundary` を「静的検査の境界」と「対象のテスト実行」に分け、取り込みを専用の操作にする
 
-- 状態: 提案（レビュー待ち）
-- 日付: 2026-12-02
-- 関連: AL-071, AL-053, AL-021, AL-038, AL-042, AL-044, AL-045, ADR-009, ADR-013, ADR-014, ADR-020, FR04, FR05, FR11, NFR01, NFR02, T02, T03, T11,
-  [脅威モデル（改訂案 v2）](../security/threat-model.md) §2.2・§4・§8 G7・TH33, [AL-071 の記録](../evidence/AL-071-adr-proposals.md)
+- 状態: 採用（2026-12-02 利用者決定: 推奨案と Q1〜Q5 の推奨回答）
+- 日付: 2026-12-02（提案）/ 2026-12-02（採用・AL-075 で実装）
+- 関連: AL-071, AL-075, AL-053, AL-021, AL-038, AL-042, AL-044, AL-045, ADR-009, ADR-013, ADR-014, ADR-020, FR04, FR05, FR11, NFR01, NFR02, T02, T03, T11,
+  [脅威モデル（改訂案 v2）](../security/threat-model.md) §2.2・§4・§8 G7・TH33, [AL-071 の記録](../evidence/AL-071-adr-proposals.md),
+  [AL-075 実装記録](../evidence/AL-075-split-acceptance.md)
 
 ## 背景
 脅威モデル v2 §8 G7（TH33）: 1 つの設定 `accept_container_test_boundary` が、静的検査の境界の測定と、対象のテスト（対象コード）の実行の受け入れを兼ねている。
 静的検査だけを使いたい利用者も、対象コードの実行を受け入れないと静的検査・SARIF 取り込み・再検証を使えない。
-また SARIF 取り込みは境界（コンテナ）を使わないのに、検査の開始（`START_STATIC_SCAN`）の判定を流用している（ADR-020 の注記）。本 ADR は実装を含まない。
+また SARIF 取り込みは境界（コンテナ）を使わないのに、検査の開始（`START_STATIC_SCAN`）の判定を流用している（ADR-020 の注記）。提案時点では実装を含まない（実装は AL-075、下記「決定」「実装での差分」）。
 
 ### 現状の事実（コードと試験）
 - `apps/api/src/aegis_api/settings.py`: `accept_container_test_boundary: bool = False`。`load_settings` は真偽値でなければ起動を拒否する。
@@ -117,3 +118,47 @@
 
 ## 採らない場合
 TH33 は「要判断」のまま残り、静的検査だけを使いたい利用者にも対象コードの実行の受け入れを求める形が続く。SARIF 取り込みは境界の測定に結び付いたまま。
+
+## 決定（2026-12-02）
+利用者「推奨で進めて」（2026-12-02）により、推奨案（1c + 2b、移行は fail-closed）と Q1〜Q5 の推奨回答を採用した。
+
+| 問 | 決定 |
+|---|---|
+| Q1 | 1c（2 つの受け入れ設定）。1b（静的境界を常に測る）は既定の挙動を変えるため採らない |
+| Q2 | `accept_static_container_boundary` / `accept_target_test_execution`（どちらも既定 false） |
+| Q3 | 旧キー `accept_container_test_boundary` は 1 版の間だけ `accept_static_container_boundary` の別名として読む（警告・監査）。テスト実行は新キーの明示が必要。旧キーと新キーの値が食い違えば起動を拒否 |
+| Q4 | 取り込みを独自の操作 `import_findings` にする。既存のポリシーには自動で付け足さない（新しい版で明示的に許可するまで拒否） |
+| Q5 | 追加の条件は残さない。取り込みは登録・所有確認・ポリシーの明示の許可（有効・期限内）と、従来どおりのプロジェクトが有効・登録パスのすり替えなし |
+
+### 旧キーの削除（次の版）
+- AL-075 を含む版では、旧キーを静的境界の別名として読む（上記）。
+- **次の版で、`config.toml` に旧キー `accept_container_test_boundary` が書かれていれば起動を拒否する**（値に依らない）。
+  別名の読み込み（`settings._acceptance` の旧キーの分岐、`CONFIG_NOTICE_LEGACY_ALIAS`）と、別名の試験
+  （`tests/unit/test_acceptance_settings.py` の旧キーの試験、`tests/integration/test_split_acceptance_api.py` の旧キーでの起動の試験）を、
+  起動拒否の試験に置き換える。作業は別の Issue で行う（AL-075 の時点で未起票）。
+
+## 実装での差分（AL-075）
+提案本文に推奨が無かった点・本文と異なる点と、その理由。ADR に推奨が無い点は、最も fail-closed な選択にした。安全境界を緩める変更はない。
+
+1. **旧キーが false でも注意として扱う**: 書かれていれば値に依らず警告・監査を残す（次の版で拒否されることを早く知らせるため）。
+2. **矛盾の判定は旧キーと `accept_static_container_boundary` の間だけ**: 旧キーはテスト実行の意味を持たないため、
+   `accept_target_test_execution` とは比べない。値が一致すれば起動するが注意（`legacy_key_alias`）は残す。
+3. **前提の欠けた受け入れは起動するが警告・監査する**: 「テスト実行だけ真」（`tests_without_static`）に加え、
+   「依存導入が真でテスト実行が偽」（`deps_without_tests`）も同じ扱い。どちらも実行時の判定で効かない（緩む方向に働かない）。
+4. **`select_test_runner` は静的境界の受け入れも独立に要求する**（多重防御）: 製品の経路では静的境界を受け入れなければ
+   境界は測られず VERIFIED にならないが、呼び出し側が実測以外の値を渡しても、静的境界の受け入れ・実測 VERIFIED・
+   テスト実行の受け入れの 3 つが揃わなければ実行ランナーを返さない。返さない理由は短い固定語
+   （`static_not_accepted` / `boundary_not_verified` / `tests_not_accepted`）で、verify-run の応答 `tests_not_run` に出す。
+5. **取り込みの判定は境界の状態を受け取らない**: `imports.import_gate` と内部の経路 `import_internal_sarif`（AL-065）から
+   引数 `boundaries` を削除した（境界を判定に使わないことを型で示す）。内部の経路（能動検査・AI 監査の書き出し）も
+   `import_findings` の許可が必要になった（以前は `start_static_scan` と静的境界 VERIFIED）。予約名・確度の扱い（AL-065）は変えていない。
+6. **監査**: 取り込みの監査（`run.import`、許可・拒否とも）に `operation: import_findings` を加えた。設定の注意は起動時
+   （API: `create_app`、ワーカー: `aegis worker`）に `settings.notice` として残す。値にキー名を入れると共通マスク（AL-010）が
+   長い識別子を高エントロピーとして伏せるため、キー名は項目名（例: `accept_container_test_boundary: true`）として残し、
+   警告のログの文にも伏せられる長いキー名を入れていない。
+7. **事前確認**: `import_findings` は他の操作と同じく要求したプロファイルとポリシーのプロファイルの一致を確かめる
+   （取り込みの実際の判定はポリシーのプロファイルを使う）。境界は理由に出ない。
+8. **画面**: 2 つの受け入れの状態を並べて表示する画面（T03-S12 の前半）は作っていない（設定を表示する画面が現状無い）。
+   「静的検査のみ」の構成で verified にならない理由は、確認結果の説明の固定文（`config/explanations/verification-reasons.json` の
+   `baseline_tests_not_passed`・`candidate_tests_not_passed`・`repro_unknown`）と verify-run の応答 `tests_not_run` で示す。
+   取り込みの拒否の文は「取り込み（import_findings）の許可が要る」ことを示すように改めた。

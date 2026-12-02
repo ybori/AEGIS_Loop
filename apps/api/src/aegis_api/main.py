@@ -8,18 +8,22 @@
 from __future__ import annotations
 
 from collections import deque
+from collections.abc import Callable
 from datetime import datetime
 
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from fastapi import FastAPI
+from sqlalchemy.orm import Session
 
 from aegis_core.explanations import ExplanationLibrary
 from aegis_core.safety import BoundaryStatus
+from aegis_core.states import AuditOutcome
 from aegis_core.verification_texts import VerificationTexts
 
 from .boundaries import measure_static_boundary
 from .clock import Clock, utc_now
+from .db.audit import record_audit
 from .db.engine import make_engine, make_session_factory
 from .db.migrate import alembic_config
 from .errors import install_error_handlers
@@ -39,7 +43,14 @@ from .routes import (
 )
 from .routes import runs as runs_route
 from .security import install_security_middleware
-from .settings import Settings
+from .settings import (
+    CONFIG_NOTICE_LEGACY_ALIAS,
+    DEPENDENCY_INSTALL_KEY,
+    LEGACY_STATIC_BOUNDARY_KEY,
+    STATIC_BOUNDARY_KEY,
+    TARGET_TEST_KEY,
+    Settings,
+)
 
 
 class NotMigratedError(RuntimeError):
@@ -72,6 +83,7 @@ def create_app(
     app.state.clock = clock
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
+    audit_config_notices(app.state.session_factory, settings, actor="system", now=clock())
     app.state.login_failures = deque[datetime]()
     app.state.explanations = _load_explanations()
     app.state.verification_texts = _load_verification_texts()
@@ -97,6 +109,40 @@ def create_app(
     app.include_router(digest.router)
     app.include_router(audit.router)
     return app
+
+
+def audit_config_notices(
+    session_factory: Callable[[], Session], settings: Settings, *, actor: str, now: datetime
+) -> None:
+    """設定の注意（ADR-028: 旧キーの別名・前提の欠けた受け入れ）を起動時に監査へ残す。
+
+    注意が無ければ何も書かない。警告のログは読み込み時（settings.load_settings）に出している。
+    """
+
+    if not settings.config_notices:
+        return
+    # キー名は項目名として残す（値に入れると共通マスクが長い識別子を高エントロピーとして伏せる）
+    metadata: dict[str, bool | list[str | int | bool | None]] = {
+        "notices": list(settings.config_notices),
+        STATIC_BOUNDARY_KEY: settings.accept_static_container_boundary,
+        TARGET_TEST_KEY: settings.accept_target_test_execution,
+        DEPENDENCY_INSTALL_KEY: settings.accept_test_dependency_install,
+    }
+    if CONFIG_NOTICE_LEGACY_ALIAS in settings.config_notices:
+        # 旧キーの値（静的境界の受け入れとしてだけ読んだ値。テスト実行には使っていない）
+        metadata[LEGACY_STATIC_BOUNDARY_KEY] = settings.accept_static_container_boundary
+    with session_factory() as db:
+        record_audit(
+            db,
+            actor=actor,
+            action="settings.notice",
+            entity_type="settings",
+            entity_id=None,
+            outcome=AuditOutcome.SUCCESS,
+            at=now,
+            metadata=metadata,
+        )
+        db.commit()
 
 
 def _load_explanations() -> ExplanationLibrary:

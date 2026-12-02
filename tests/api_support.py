@@ -70,7 +70,9 @@ def make_harness(
         secret = set_login_secret(db, clock())
         db.commit()
     engine.dispose()
-    if static_boundary is None and settings.accept_container_test_boundary:
+    # 実測の代わり: 静的境界を受け入れた設定なら VERIFIED とみなす（ADR-028。テスト実行の
+    # 受け入れには依らない。実測の経路は tests/unit/test_acceptance_settings.py で確かめる）
+    if static_boundary is None and settings.accept_static_container_boundary:
         static_boundary = BoundaryStatus.VERIFIED
     app = create_app(settings, clock=clock, static_boundary=static_boundary)
     with TestClient(app, base_url=BASE_URL, client=("127.0.0.1", 50000)) as client:

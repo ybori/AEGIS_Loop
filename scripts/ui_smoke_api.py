@@ -170,7 +170,8 @@ def main(work: Path) -> None:
     settings = Settings(
         data_dir=work / "data",
         allowed_roots=(allowed,),
-        accept_container_test_boundary=True,
+        accept_static_container_boundary=True,
+        accept_target_test_execution=True,
         # 送信先の表示用（この端末の中）。実際の送信は SmokeModel が受け、接続はしない。
         model=ModelConfig(
             provider="openai_compatible",
@@ -210,6 +211,7 @@ def main(work: Path) -> None:
                         "start_static_scan",
                         "request_ai_repair",
                         "verify_repair",
+                        "import_findings",
                     ],
                     "expires_at": (datetime.now(UTC) + timedelta(days=7)).isoformat(),
                     "ai_enabled": True,

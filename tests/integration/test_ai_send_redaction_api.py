@@ -52,7 +52,7 @@ def _imported(tmp_path: Path, srv: FakeModelServer) -> Iterator[tuple[Harness, s
             provider="openai_compatible", base_url=srv.base_url, model="m", api_key_env=KEY_ENV
         )
         for h in make_harness(
-            tmp_path, allowed_roots=(allowed,), accept_container_test_boundary=True, model=cfg
+            tmp_path, allowed_roots=(allowed,), accept_static_container_boundary=True, model=cfg
         ):
             csrf = h.login()
             repo = allowed / "app"
@@ -66,7 +66,11 @@ def _imported(tmp_path: Path, srv: FakeModelServer) -> Iterator[tuple[Harness, s
                 f"/api/v1/projects/{pid}/policy",
                 json={
                     "allowed_profile": "python-static-v1",
-                    "allowed_operations": ["start_static_scan", "request_ai_repair"],
+                    "allowed_operations": [
+                        "start_static_scan",
+                        "request_ai_repair",
+                        "import_findings",
+                    ],
                     "expires_at": (h.clock.now + timedelta(days=1)).isoformat(),
                     "ai_enabled": True,
                     "max_ai_cost_micros": 5_000_000,

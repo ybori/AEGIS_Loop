@@ -41,7 +41,8 @@ SECRET = "ghp_" + "Z9y8X7w6V5u4T3s2R1q0P9o8N7m6"
 def h(tmp_path: Path) -> Iterator[Harness]:
     allowed = tmp_path / "work"
     allowed.mkdir()
-    yield from make_harness(tmp_path, allowed_roots=(allowed,), accept_container_test_boundary=True)
+    # 既定の設定（受け入れなし・静的境界 UNVERIFIED）。取り込みは境界を要しない（ADR-028）
+    yield from make_harness(tmp_path, allowed_roots=(allowed,))
 
 
 def _register(h: Harness, csrf: str, files: dict[str, str], name: str = "app") -> tuple[str, str]:
@@ -58,7 +59,7 @@ def _register(h: Harness, csrf: str, files: dict[str, str], name: str = "app") -
         f"/api/v1/projects/{pid}/policy",
         json={
             "allowed_profile": PROFILE,
-            "allowed_operations": ["start_static_scan"],
+            "allowed_operations": ["import_findings"],
             "expires_at": (h.clock.now + timedelta(days=1)).isoformat(),
         },
         headers=h.write_headers(csrf),

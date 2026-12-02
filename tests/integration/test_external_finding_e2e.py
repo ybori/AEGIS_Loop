@@ -107,7 +107,12 @@ def _diff(repo: Path, new_text: str) -> str:
 def flow(tmp_path: Path) -> Iterator[tuple[Harness, str, str, Path, str]]:
     allowed = tmp_path / "work"
     allowed.mkdir()
-    for h in make_harness(tmp_path, allowed_roots=(allowed,), accept_container_test_boundary=True):
+    for h in make_harness(
+        tmp_path,
+        allowed_roots=(allowed,),
+        accept_static_container_boundary=True,
+        accept_target_test_execution=True,
+    ):
         csrf = h.login()
         repo = allowed / "app"
         sha = make_repo(repo, FILES)
@@ -120,7 +125,12 @@ def flow(tmp_path: Path) -> Iterator[tuple[Harness, str, str, Path, str]]:
             f"/api/v1/projects/{pid}/policy",
             json={
                 "allowed_profile": "python-static-v1",
-                "allowed_operations": ["start_static_scan", "request_ai_repair", "verify_repair"],
+                "allowed_operations": [
+                    "start_static_scan",
+                    "request_ai_repair",
+                    "verify_repair",
+                    "import_findings",
+                ],
                 "expires_at": (h.clock.now + timedelta(days=1)).isoformat(),
                 "ai_enabled": True,
                 "max_ai_cost_micros": 5_000_000,

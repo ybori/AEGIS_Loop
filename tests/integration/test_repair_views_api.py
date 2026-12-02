@@ -248,7 +248,9 @@ def test_sarif_import_findings_are_marked_external(tmp_path: Path) -> None:
 
     allowed = tmp_path / "work"
     allowed.mkdir()
-    for h in make_harness(tmp_path, allowed_roots=(allowed,), accept_container_test_boundary=True):
+    for h in make_harness(
+        tmp_path, allowed_roots=(allowed,), accept_static_container_boundary=True
+    ):
         csrf = h.login()
         head = make_repo(allowed / "app", {"app/main.py": "print('hello')\n"})
         pid = h.client.post(
@@ -260,7 +262,7 @@ def test_sarif_import_findings_are_marked_external(tmp_path: Path) -> None:
             f"/api/v1/projects/{pid}/policy",
             json={
                 "allowed_profile": "python-static-v1",
-                "allowed_operations": ["start_static_scan"],
+                "allowed_operations": ["start_static_scan", "import_findings"],
                 "expires_at": (h.clock.now + timedelta(days=1)).isoformat(),
             },
             headers=h.write_headers(csrf),

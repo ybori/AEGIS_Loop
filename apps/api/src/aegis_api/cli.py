@@ -23,6 +23,11 @@ CONFIG_TEMPLATE = """# AEGIS Loop 設定
 allowed_roots = []
 api_port = 8765
 ui_port = 3000
+# 受け入れ設定（ADR-028）。どちらも既定は false（何も実行しない）。
+# 静的検査の隔離境界を起動時に測り、静的検査・修正の再検証（検査部分）を使えるようにする:
+# accept_static_container_boundary = true
+# 対象のテスト（対象コードの実行）を隔離コンテナで動かす。上の設定と境界の実測（VERIFIED）も必要:
+# accept_target_test_execution = true
 """
 
 
@@ -93,6 +98,7 @@ def cmd_worker(data_dir: Path | None, *, once: bool, interval: float, limit: int
     from aegis_adapters.base import ScannerAdapter
 
     from . import boundaries, scan_worker
+    from .main import audit_config_notices
 
     settings = load_settings(data_dir)
     settings.work_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -113,6 +119,8 @@ def cmd_worker(data_dir: Path | None, *, once: bool, interval: float, limit: int
     engine = make_engine(settings.db_path)
     try:
         session_factory = make_session_factory(engine)
+        # ADR-028: 設定の注意（旧キーの別名など）はワーカーの起動時にも監査へ残す
+        audit_config_notices(session_factory, settings, actor="worker", now=utc_now())
         while True:
             with session_factory() as db:
                 done = scan_worker.process_queued(

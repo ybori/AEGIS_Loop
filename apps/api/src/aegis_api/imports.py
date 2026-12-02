@@ -12,7 +12,11 @@ SARIF は信頼しないデータ。API 層で本文の大きさ・JSON の入�
   製品を名乗る名前とその似た表記）を使えず、指摘の確度は medium 止まり。内部の経路（能動検査・
   AI 監査の書き出し）は ``import_internal_sarif`` だけを使う。この関数は HTTP の経路からは呼ばれず、
   取り込み要求の本文（``SarifImportIn``、未知の項目は拒否）にも内部を指定する項目は無い。
-  取り込みの判定（登録・所有確認・ポリシー・境界・パスのすり替え）は ``import_gate`` で両経路共通。
+  取り込みの判定（登録・所有確認・ポリシー・パスのすり替え）は ``import_gate`` で両経路共通。
+- 取り込みの判定は独自の操作 ``import_findings``（ADR-028 / AL-075）。対象コードを実行せず
+  コンテナを使わないため隔離境界は要求しない。ポリシーがこの操作を明示的に許可していなければ
+  ``operation_not_permitted`` で拒否する（``start_static_scan`` だけを許可した既存のポリシーでは
+  取り込めない。既存の行は書き換えず、新しい版で許可するまで拒否のまま）。
 """
 
 from __future__ import annotations
@@ -21,7 +25,6 @@ import hashlib
 import json
 import re
 import uuid
-from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -39,7 +42,7 @@ from aegis_adapters.sarif import (
     parse_sarif,
     reserved_source_match,
 )
-from aegis_core.safety import BoundaryKind, BoundaryStatus, Operation, SafetyContext, evaluate
+from aegis_core.safety import Operation, SafetyContext, evaluate
 from aegis_core.scanning import normalize_path
 from aegis_core.states import AuditOutcome, ProjectStatus, RunStatus, RunTrigger
 
@@ -234,6 +237,7 @@ def record_import(
         outcome=AuditOutcome.SUCCESS,
         at=now,
         metadata={
+            "operation": IMPORT_OPERATION.value,
             "source_name": source_name,
             "commit_sha": commit_sha,
             "sarif_sha256": digest,
@@ -245,28 +249,32 @@ def record_import(
     return run, counts
 
 
+IMPORT_OPERATION = Operation.IMPORT_FINDINGS
+
+
 def import_gate(
     db: Session,
     project: Project,
     *,
-    boundaries: Mapping[BoundaryKind, BoundaryStatus],
     now: datetime,
 ) -> tuple[Policy | None, list[str]]:
     """取り込みの可否（API と内部経路で共通）。理由が空でポリシーがあるときだけ取り込める。
 
-    検査の開始（START_STATIC_SCAN）と同じ既定拒否の判定に、プロジェクトが有効であること・
-    登録したパスがすり替えられていないこと（TOCTOU）を加える。
+    ``import_findings`` の既定拒否の判定（登録・所有確認・ポリシーの有効・期限・この操作の明示の
+    許可、ADR-028）に、プロジェクトが有効であること・登録したパスがすり替えられていないこと
+    （TOCTOU）を加える。隔離境界は要求しない（取り込みは対象コードを実行せず、コンテナを使わない）。
+    判定に境界の状態は渡さない（空の対応表。``REQUIRED_BOUNDARY`` に載っていないため参照されない）。
     """
 
     policy = latest_policy(db, project.id)
     decision = evaluate(
-        Operation.START_STATIC_SCAN,
+        IMPORT_OPERATION,
         SafetyContext(
             target_registered=project.registered_commit_sha is not None,
             owner_attested=project.owner_attested_at is not None,
             policy=to_snapshot(policy),
             requested_profile=policy.allowed_profile if policy is not None else None,
-            boundaries=boundaries,
+            boundaries={},
             human_approved=False,
             now=now,
         ),
@@ -288,7 +296,6 @@ def import_internal_sarif(
     commit_sha: str,
     source_name: str,
     sarif: object,
-    boundaries: Mapping[BoundaryKind, BoundaryStatus],
     actor: str,
     now: datetime,
 ) -> tuple[Run, ImportCounts]:
@@ -304,7 +311,7 @@ def import_internal_sarif(
     project = db.get(Project, project_id)
     if project is None:
         raise ImportRejected("not_found", "project not found")
-    policy, reasons = import_gate(db, project, boundaries=boundaries, now=now)
+    policy, reasons = import_gate(db, project, now=now)
     if reasons or policy is None:
         record_audit(
             db,
@@ -314,7 +321,12 @@ def import_internal_sarif(
             entity_id=str(project_id),
             outcome=AuditOutcome.DENIED,
             at=now,
-            metadata={"reasons": list(reasons), "source_name": source_name, "internal": True},
+            metadata={
+                "operation": IMPORT_OPERATION.value,
+                "reasons": list(reasons),
+                "source_name": source_name,
+                "internal": True,
+            },
         )
         db.commit()
         raise ImportRejected("not_allowed", "import not permitted: " + ", ".join(reasons))
