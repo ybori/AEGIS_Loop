@@ -1,0 +1,60 @@
+{
+  "format": "aegis-al091-score-v1",
+  "scores": [
+    {
+      "target": "T02",
+      "config": "D",
+      "hypotheses": 13,
+      "true_hypotheses": 3,
+      "false_hypotheses": 10,
+      "counts": {
+        "confirmed": 3,
+        "refuted": 8,
+        "unknown": 2,
+        "unknown_by_reason": {
+          "link_incomplete": 1,
+          "not_in_catalog": 1
+        }
+      },
+      "vs_truth": {
+        "confirmed_true": 3,
+        "confirmed_false": 0,
+        "refuted_true": 0,
+        "refuted_false": 8,
+        "unknown_true": 0,
+        "unknown_false": 2
+      },
+      "refuted_but_vulnerable": [],
+      "confirmed_but_false": [],
+      "true_not_in_catalog": [],
+      "entries_truncated": [],
+      "refuted_with_truncated_entries": [],
+      "sends": {
+        "total": 12,
+        "reached": 12,
+        "unreached": 0,
+        "hits": 3,
+        "hits_on_entries_not_in_oracle_truth": [],
+        "boundary_checks": 3,
+        "boundary_statuses": {
+          "verified": 3
+        },
+        "stop_reasons": [
+          "iteration_limit"
+        ],
+        "completed": true,
+        "lab_error": null
+      },
+      "first_hit_send": {
+        "H001": 1,
+        "H004": 3,
+        "H006": 5
+      },
+      "first_confirmed_send": 1,
+      "all_confirmed_true_by_send": 5,
+      "selection": null,
+      "record": "T02-D-v2.json"
+    }
+  ],
+  "comparisons": []
+}
