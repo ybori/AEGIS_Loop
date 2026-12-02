@@ -26,7 +26,7 @@ from datetime import datetime, timedelta
 
 from aegis_adapters.active_campaign import CampaignResult, run_active_campaign
 from aegis_adapters.active_lab import ActiveLab, require_lab
-from aegis_adapters.active_plan import enumerate_specs, plan_to_specs
+from aegis_adapters.active_plan import enumerate_specs, ids_to_specs
 from aegis_adapters.active_sarif import active_findings_to_sarif
 from aegis_adapters.active_tester import ProbeSpec
 from aegis_core.campaign import CampaignLimits
@@ -65,6 +65,10 @@ def run_unattended_active_audit(
 
     lab は境界を測ったラボ。送信はこのラボの中からだけ行い、境界も同じラボで束ごとに測る。
 
+    plan_candidates（AI の計画、未信頼）は `{"entry": "E002", "probe": "sql-injection"}` の
+    id の組だけ（ADR-032 / AL-091）。entry は endpoints（人が登録した入口）の順に振った
+    id（E001…）。path・URL・ペイロードの文字列は受け付けない（`active_plan.ids_to_specs`）。
+
     AL-056: 対象に届かなかった送信は campaign の sends_unreached / unreached_specs に残る。
     確認済み所見が 0 件でも、campaign.all_sends_reached が偽なら「検査して所見なし」ではない。
     """
@@ -84,9 +88,10 @@ def run_unattended_active_audit(
         return AuditOutcome(acquired=False, skipped_reason=Reason.CAMPAIGN_LEASE_HELD)
 
     with lease:
-        # 計画があれば固定語彙に検証して絞る。無ければ既知 endpoint の総当たり（基準線）。
+        # 計画があれば id の組（登録済みの入口の id × カタログの id）に検証して絞る（ADR-032:
+        # AI は path を書けない）。無ければ登録済みの入口の総当たり（基準線）。
         specs: list[ProbeSpec] = (
-            plan_to_specs(plan_candidates)
+            ids_to_specs(plan_candidates, endpoints)
             if plan_candidates is not None
             else enumerate_specs(endpoints)
         )

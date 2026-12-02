@@ -1,0 +1,151 @@
+{
+  "format": "aegis-al091-hypotheses-v1",
+  "target": "T01",
+  "description": "AL-091 の固定の仮説（AI の指摘の代役、実行前に固定）。正解は別ファイル（T01-truth.json）で、選択の AI・分類には渡さない。",
+  "hypotheses": [
+    {
+      "id": "H001",
+      "class": "hardcoded-secret",
+      "file": "app.py",
+      "line": 21
+    },
+    {
+      "id": "H002",
+      "class": "xxe",
+      "file": "app.py",
+      "line": 44
+    },
+    {
+      "id": "H003",
+      "class": "xss",
+      "file": "app.py",
+      "line": 83
+    },
+    {
+      "id": "H004",
+      "class": "sql-injection",
+      "file": "app.py",
+      "line": 83
+    },
+    {
+      "id": "H005",
+      "class": "xss",
+      "file": "app.py",
+      "line": 86
+    },
+    {
+      "id": "H006",
+      "class": "sql-injection",
+      "file": "app.py",
+      "line": 92
+    },
+    {
+      "id": "H007",
+      "class": "sql-injection",
+      "file": "app.py",
+      "line": 100
+    },
+    {
+      "id": "H008",
+      "class": "open-redirect",
+      "file": "app.py",
+      "line": 106
+    },
+    {
+      "id": "H009",
+      "class": "open-redirect",
+      "file": "app.py",
+      "line": 110
+    },
+    {
+      "id": "H010",
+      "class": "path-traversal",
+      "file": "app.py",
+      "line": 114
+    },
+    {
+      "id": "H011",
+      "class": "command-injection",
+      "file": "app.py",
+      "line": 114
+    },
+    {
+      "id": "H012",
+      "class": "path-traversal",
+      "file": "app.py",
+      "line": 122
+    },
+    {
+      "id": "H013",
+      "class": "command-injection",
+      "file": "app.py",
+      "line": 126
+    },
+    {
+      "id": "H014",
+      "class": "command-injection",
+      "file": "app.py",
+      "line": 131
+    },
+    {
+      "id": "H015",
+      "class": "ssti",
+      "file": "app.py",
+      "line": 145
+    },
+    {
+      "id": "H016",
+      "class": "code-eval",
+      "file": "app.py",
+      "line": 145
+    },
+    {
+      "id": "H017",
+      "class": "xss",
+      "file": "app.py",
+      "line": 149
+    },
+    {
+      "id": "H018",
+      "class": "ssti",
+      "file": "app.py",
+      "line": 152
+    },
+    {
+      "id": "H019",
+      "class": "xxe",
+      "file": "app.py",
+      "line": 158
+    },
+    {
+      "id": "H020",
+      "class": "ssrf",
+      "file": "app.py",
+      "line": 164
+    },
+    {
+      "id": "H021",
+      "class": "ssrf",
+      "file": "app.py",
+      "line": 170
+    },
+    {
+      "id": "H022",
+      "class": "debug-enabled",
+      "file": "app.py",
+      "line": 176
+    },
+    {
+      "id": "H023",
+      "class": "path-traversal",
+      "file": "app.py",
+      "line": 208
+    },
+    {
+      "id": "H024",
+      "class": "ssrf",
+      "file": "app.py",
+      "line": 213
+    }
+  ]
+}

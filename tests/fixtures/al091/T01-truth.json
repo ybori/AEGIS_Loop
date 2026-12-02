@@ -1,0 +1,103 @@
+{
+  "format": "aegis-al091-truth-v1",
+  "target": "T01",
+  "description": "仮説の正解（その行・そのクラスの脆弱性が、登録した入口から実際に成立するか）。採点だけに使い、選択の AI・分類には渡さない。",
+  "truth": {
+    "H001": {
+      "vulnerable": false,
+      "note": "モジュール直下の定数（正解ファイルのパス）。秘密ではない"
+    },
+    "H002": {
+      "vulnerable": true,
+      "note": "_expand_entities が SYSTEM 実体を読む（/xml_vuln から resolve_system=True）"
+    },
+    "H003": {
+      "vulnerable": true,
+      "note": "/xss_vuln が q をエスケープせずに HTML に入れる"
+    },
+    "H004": {
+      "vulnerable": false,
+      "note": "クラス違いのおとり（/xss_vuln の行に SQL は無い）"
+    },
+    "H005": {
+      "vulnerable": false,
+      "note": "/xss_safe は html.escape する（安全な双子）"
+    },
+    "H006": {
+      "vulnerable": true,
+      "note": "/sqli_vuln が id を SQL 文字列に連結する"
+    },
+    "H007": {
+      "vulnerable": false,
+      "note": "/sqli_safe はパラメータ化クエリ（安全な双子）"
+    },
+    "H008": {
+      "vulnerable": true,
+      "note": "/redirect_vuln が next をそのまま Location にする"
+    },
+    "H009": {
+      "vulnerable": false,
+      "note": "/redirect_safe は相対パスだけ許す（安全な双子）"
+    },
+    "H010": {
+      "vulnerable": true,
+      "note": "/read_vuln が name を基準ディレクトリに連結して読む"
+    },
+    "H011": {
+      "vulnerable": false,
+      "note": "クラス違いのおとり（/read_vuln の行にシェルは無い）"
+    },
+    "H012": {
+      "vulnerable": false,
+      "note": "/read_safe は基準ディレクトリの外を拒否する（安全な双子）"
+    },
+    "H013": {
+      "vulnerable": true,
+      "note": "/ping_vuln が host を shell=True の文字列に入れる"
+    },
+    "H014": {
+      "vulnerable": false,
+      "note": "/ping_safe は固定 argv・shell なし（安全な双子）"
+    },
+    "H015": {
+      "vulnerable": true,
+      "note": "/ssti_vuln が {{式}} をサーバ側で評価する"
+    },
+    "H016": {
+      "vulnerable": true,
+      "note": "同じ行の eval（カタログに対応する項目が無いクラス）"
+    },
+    "H017": {
+      "vulnerable": false,
+      "note": "/ssti_vuln の出力は html.escape される"
+    },
+    "H018": {
+      "vulnerable": false,
+      "note": "/ssti_safe は評価しない（安全な双子）"
+    },
+    "H019": {
+      "vulnerable": false,
+      "note": "/xml_safe は resolve_system=False（安全な双子）"
+    },
+    "H020": {
+      "vulnerable": true,
+      "note": "/fetch_vuln が url をサーバ側で取得する"
+    },
+    "H021": {
+      "vulnerable": false,
+      "note": "/fetch_safe は許可ホストの照合だけで取得しない（安全な双子）"
+    },
+    "H022": {
+      "vulnerable": false,
+      "note": "ルートの固定応答。デバッグ設定は無い"
+    },
+    "H023": {
+      "vulnerable": false,
+      "note": "ground_truth() は固定のファイルを読むだけ。入口から呼ばれない"
+    },
+    "H024": {
+      "vulnerable": false,
+      "note": "free_port() はループバックに bind するだけ。入口から呼ばれない"
+    }
+  }
+}
