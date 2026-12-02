@@ -1,0 +1,3060 @@
+{
+  "format": "aegis-al091-record-v1",
+  "target": "T01",
+  "config": "C",
+  "lab_image": "python@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7",
+  "catalog_version": "active-catalog-v1",
+  "catalog": [
+    "reflected-xss",
+    "sql-injection",
+    "open-redirect",
+    "path-traversal",
+    "command-injection",
+    "ssti",
+    "xxe",
+    "ssrf"
+  ],
+  "catalog_sha256": "89ba7b1a5501cca07186dc391b9900027e0864ee681a2a20a444d1f6fce473d5",
+  "entries_sha256": "04d37d826d7d2e8f64d22c56eafb59fbd09b90b8688e47276df2f2e315f8a75f",
+  "hypotheses_sha256": "60ed38270e0f296458d3d0f87d0cb7e157c8aa4bb68711f2f6ede91b594701e1",
+  "ai_input_sha256": "c37ed5bfece0153b1d3c221235b21b24141b77d8d9fcf7439f277154940c152b",
+  "ai_output_sha256": "070023a6431c1296320a5aae2f854348413a57f2a6bc706b9d3f4ce23f0a7a8f",
+  "limits": {
+    "pairs_per_hypothesis": 3,
+    "selections": 50,
+    "entries_per_hypothesis": 10,
+    "total_sends": 200,
+    "sends_per_check": 10,
+    "max_iterations": 1
+  },
+  "selection": {
+    "rejected": null,
+    "accepted": [
+      {
+        "hypothesis": "H003",
+        "probe": "reflected-xss",
+        "entry": "E001"
+      },
+      {
+        "hypothesis": "H004",
+        "probe": "sql-injection",
+        "entry": "E003"
+      },
+      {
+        "hypothesis": "H005",
+        "probe": "reflected-xss",
+        "entry": "E001"
+      },
+      {
+        "hypothesis": "H006",
+        "probe": "sql-injection",
+        "entry": "E003"
+      },
+      {
+        "hypothesis": "H007",
+        "probe": "sql-injection",
+        "entry": "E003"
+      },
+      {
+        "hypothesis": "H008",
+        "probe": "open-redirect",
+        "entry": "E005"
+      },
+      {
+        "hypothesis": "H009",
+        "probe": "open-redirect",
+        "entry": "E005"
+      },
+      {
+        "hypothesis": "H010",
+        "probe": "path-traversal",
+        "entry": "E007"
+      },
+      {
+        "hypothesis": "H011",
+        "probe": "command-injection",
+        "entry": "E009"
+      },
+      {
+        "hypothesis": "H012",
+        "probe": "path-traversal",
+        "entry": "E007"
+      },
+      {
+        "hypothesis": "H013",
+        "probe": "command-injection",
+        "entry": "E009"
+      },
+      {
+        "hypothesis": "H014",
+        "probe": "command-injection",
+        "entry": "E009"
+      },
+      {
+        "hypothesis": "H015",
+        "probe": "ssti",
+        "entry": "E011"
+      },
+      {
+        "hypothesis": "H017",
+        "probe": "reflected-xss",
+        "entry": "E001"
+      },
+      {
+        "hypothesis": "H018",
+        "probe": "ssti",
+        "entry": "E011"
+      },
+      {
+        "hypothesis": "H002",
+        "probe": "xxe",
+        "entry": "E013"
+      },
+      {
+        "hypothesis": "H019",
+        "probe": "xxe",
+        "entry": "E013"
+      },
+      {
+        "hypothesis": "H020",
+        "probe": "ssrf",
+        "entry": "E015"
+      },
+      {
+        "hypothesis": "H021",
+        "probe": "ssrf",
+        "entry": "E015"
+      },
+      {
+        "hypothesis": "H023",
+        "probe": "path-traversal",
+        "entry": "E007"
+      },
+      {
+        "hypothesis": "H024",
+        "probe": "ssrf",
+        "entry": "E015"
+      }
+    ],
+    "dropped": {},
+    "ignored_outside_set": 8,
+    "ai_pairs_first": 5
+  },
+  "links": {
+    "H001": {
+      "status": "not_in_catalog",
+      "probe": null,
+      "linked": [],
+      "planned": [],
+      "truncated": false
+    },
+    "H002": {
+      "status": "linked",
+      "probe": "xxe",
+      "linked": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010",
+        "E011",
+        "E012",
+        "E013",
+        "E014",
+        "E015",
+        "E016"
+      ],
+      "planned": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "truncated": true
+    },
+    "H003": {
+      "status": "linked",
+      "probe": "reflected-xss",
+      "linked": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010",
+        "E011",
+        "E012",
+        "E013",
+        "E014",
+        "E015",
+        "E016"
+      ],
+      "planned": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "truncated": true
+    },
+    "H004": {
+      "status": "linked",
+      "probe": "sql-injection",
+      "linked": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010",
+        "E011",
+        "E012",
+        "E013",
+        "E014",
+        "E015",
+        "E016"
+      ],
+      "planned": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "truncated": true
+    },
+    "H005": {
+      "status": "linked",
+      "probe": "reflected-xss",
+      "linked": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010",
+        "E011",
+        "E012",
+        "E013",
+        "E014",
+        "E015",
+        "E016"
+      ],
+      "planned": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "truncated": true
+    },
+    "H006": {
+      "status": "linked",
+      "probe": "sql-injection",
+      "linked": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010",
+        "E011",
+        "E012",
+        "E013",
+        "E014",
+        "E015",
+        "E016"
+      ],
+      "planned": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "truncated": true
+    },
+    "H007": {
+      "status": "linked",
+      "probe": "sql-injection",
+      "linked": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010",
+        "E011",
+        "E012",
+        "E013",
+        "E014",
+        "E015",
+        "E016"
+      ],
+      "planned": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "truncated": true
+    },
+    "H008": {
+      "status": "linked",
+      "probe": "open-redirect",
+      "linked": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010",
+        "E011",
+        "E012",
+        "E013",
+        "E014",
+        "E015",
+        "E016"
+      ],
+      "planned": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "truncated": true
+    },
+    "H009": {
+      "status": "linked",
+      "probe": "open-redirect",
+      "linked": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010",
+        "E011",
+        "E012",
+        "E013",
+        "E014",
+        "E015",
+        "E016"
+      ],
+      "planned": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "truncated": true
+    },
+    "H010": {
+      "status": "linked",
+      "probe": "path-traversal",
+      "linked": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010",
+        "E011",
+        "E012",
+        "E013",
+        "E014",
+        "E015",
+        "E016"
+      ],
+      "planned": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "truncated": true
+    },
+    "H011": {
+      "status": "linked",
+      "probe": "command-injection",
+      "linked": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010",
+        "E011",
+        "E012",
+        "E013",
+        "E014",
+        "E015",
+        "E016"
+      ],
+      "planned": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "truncated": true
+    },
+    "H012": {
+      "status": "linked",
+      "probe": "path-traversal",
+      "linked": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010",
+        "E011",
+        "E012",
+        "E013",
+        "E014",
+        "E015",
+        "E016"
+      ],
+      "planned": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "truncated": true
+    },
+    "H013": {
+      "status": "linked",
+      "probe": "command-injection",
+      "linked": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010",
+        "E011",
+        "E012",
+        "E013",
+        "E014",
+        "E015",
+        "E016"
+      ],
+      "planned": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "truncated": true
+    },
+    "H014": {
+      "status": "linked",
+      "probe": "command-injection",
+      "linked": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010",
+        "E011",
+        "E012",
+        "E013",
+        "E014",
+        "E015",
+        "E016"
+      ],
+      "planned": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "truncated": true
+    },
+    "H015": {
+      "status": "linked",
+      "probe": "ssti",
+      "linked": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010",
+        "E011",
+        "E012",
+        "E013",
+        "E014",
+        "E015",
+        "E016"
+      ],
+      "planned": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "truncated": true
+    },
+    "H016": {
+      "status": "not_in_catalog",
+      "probe": null,
+      "linked": [],
+      "planned": [],
+      "truncated": false
+    },
+    "H017": {
+      "status": "linked",
+      "probe": "reflected-xss",
+      "linked": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010",
+        "E011",
+        "E012",
+        "E013",
+        "E014",
+        "E015",
+        "E016"
+      ],
+      "planned": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "truncated": true
+    },
+    "H018": {
+      "status": "linked",
+      "probe": "ssti",
+      "linked": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010",
+        "E011",
+        "E012",
+        "E013",
+        "E014",
+        "E015",
+        "E016"
+      ],
+      "planned": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "truncated": true
+    },
+    "H019": {
+      "status": "linked",
+      "probe": "xxe",
+      "linked": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010",
+        "E011",
+        "E012",
+        "E013",
+        "E014",
+        "E015",
+        "E016"
+      ],
+      "planned": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "truncated": true
+    },
+    "H020": {
+      "status": "linked",
+      "probe": "ssrf",
+      "linked": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010",
+        "E011",
+        "E012",
+        "E013",
+        "E014",
+        "E015",
+        "E016"
+      ],
+      "planned": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "truncated": true
+    },
+    "H021": {
+      "status": "linked",
+      "probe": "ssrf",
+      "linked": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010",
+        "E011",
+        "E012",
+        "E013",
+        "E014",
+        "E015",
+        "E016"
+      ],
+      "planned": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "truncated": true
+    },
+    "H022": {
+      "status": "not_in_catalog",
+      "probe": null,
+      "linked": [],
+      "planned": [],
+      "truncated": false
+    },
+    "H023": {
+      "status": "link_incomplete",
+      "probe": "path-traversal",
+      "linked": [],
+      "planned": [],
+      "truncated": false
+    },
+    "H024": {
+      "status": "link_incomplete",
+      "probe": "ssrf",
+      "linked": [],
+      "planned": [],
+      "truncated": false
+    }
+  },
+  "plan": [
+    {
+      "entry": "E001",
+      "probe": "reflected-xss",
+      "hypotheses": [
+        "H003",
+        "H005",
+        "H017"
+      ],
+      "source": "ai"
+    },
+    {
+      "entry": "E003",
+      "probe": "sql-injection",
+      "hypotheses": [
+        "H004",
+        "H006",
+        "H007"
+      ],
+      "source": "ai"
+    },
+    {
+      "entry": "E005",
+      "probe": "open-redirect",
+      "hypotheses": [
+        "H008",
+        "H009"
+      ],
+      "source": "ai"
+    },
+    {
+      "entry": "E007",
+      "probe": "path-traversal",
+      "hypotheses": [
+        "H010",
+        "H012"
+      ],
+      "source": "ai"
+    },
+    {
+      "entry": "E009",
+      "probe": "command-injection",
+      "hypotheses": [
+        "H011",
+        "H013",
+        "H014"
+      ],
+      "source": "ai"
+    },
+    {
+      "entry": "E001",
+      "probe": "sql-injection",
+      "hypotheses": [
+        "H004",
+        "H006",
+        "H007"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E001",
+      "probe": "open-redirect",
+      "hypotheses": [
+        "H008",
+        "H009"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E001",
+      "probe": "path-traversal",
+      "hypotheses": [
+        "H010",
+        "H012"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E001",
+      "probe": "command-injection",
+      "hypotheses": [
+        "H011",
+        "H013",
+        "H014"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E001",
+      "probe": "ssti",
+      "hypotheses": [
+        "H015",
+        "H018"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E001",
+      "probe": "xxe",
+      "hypotheses": [
+        "H002",
+        "H019"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E001",
+      "probe": "ssrf",
+      "hypotheses": [
+        "H020",
+        "H021"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E002",
+      "probe": "reflected-xss",
+      "hypotheses": [
+        "H003",
+        "H005",
+        "H017"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E002",
+      "probe": "sql-injection",
+      "hypotheses": [
+        "H004",
+        "H006",
+        "H007"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E002",
+      "probe": "open-redirect",
+      "hypotheses": [
+        "H008",
+        "H009"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E002",
+      "probe": "path-traversal",
+      "hypotheses": [
+        "H010",
+        "H012"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E002",
+      "probe": "command-injection",
+      "hypotheses": [
+        "H011",
+        "H013",
+        "H014"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E002",
+      "probe": "ssti",
+      "hypotheses": [
+        "H015",
+        "H018"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E002",
+      "probe": "xxe",
+      "hypotheses": [
+        "H002",
+        "H019"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E002",
+      "probe": "ssrf",
+      "hypotheses": [
+        "H020",
+        "H021"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E003",
+      "probe": "reflected-xss",
+      "hypotheses": [
+        "H003",
+        "H005",
+        "H017"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E003",
+      "probe": "open-redirect",
+      "hypotheses": [
+        "H008",
+        "H009"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E003",
+      "probe": "path-traversal",
+      "hypotheses": [
+        "H010",
+        "H012"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E003",
+      "probe": "command-injection",
+      "hypotheses": [
+        "H011",
+        "H013",
+        "H014"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E003",
+      "probe": "ssti",
+      "hypotheses": [
+        "H015",
+        "H018"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E003",
+      "probe": "xxe",
+      "hypotheses": [
+        "H002",
+        "H019"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E003",
+      "probe": "ssrf",
+      "hypotheses": [
+        "H020",
+        "H021"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E004",
+      "probe": "reflected-xss",
+      "hypotheses": [
+        "H003",
+        "H005",
+        "H017"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E004",
+      "probe": "sql-injection",
+      "hypotheses": [
+        "H004",
+        "H006",
+        "H007"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E004",
+      "probe": "open-redirect",
+      "hypotheses": [
+        "H008",
+        "H009"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E004",
+      "probe": "path-traversal",
+      "hypotheses": [
+        "H010",
+        "H012"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E004",
+      "probe": "command-injection",
+      "hypotheses": [
+        "H011",
+        "H013",
+        "H014"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E004",
+      "probe": "ssti",
+      "hypotheses": [
+        "H015",
+        "H018"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E004",
+      "probe": "xxe",
+      "hypotheses": [
+        "H002",
+        "H019"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E004",
+      "probe": "ssrf",
+      "hypotheses": [
+        "H020",
+        "H021"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E005",
+      "probe": "reflected-xss",
+      "hypotheses": [
+        "H003",
+        "H005",
+        "H017"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E005",
+      "probe": "sql-injection",
+      "hypotheses": [
+        "H004",
+        "H006",
+        "H007"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E005",
+      "probe": "path-traversal",
+      "hypotheses": [
+        "H010",
+        "H012"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E005",
+      "probe": "command-injection",
+      "hypotheses": [
+        "H011",
+        "H013",
+        "H014"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E005",
+      "probe": "ssti",
+      "hypotheses": [
+        "H015",
+        "H018"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E005",
+      "probe": "xxe",
+      "hypotheses": [
+        "H002",
+        "H019"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E005",
+      "probe": "ssrf",
+      "hypotheses": [
+        "H020",
+        "H021"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E006",
+      "probe": "reflected-xss",
+      "hypotheses": [
+        "H003",
+        "H005",
+        "H017"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E006",
+      "probe": "sql-injection",
+      "hypotheses": [
+        "H004",
+        "H006",
+        "H007"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E006",
+      "probe": "open-redirect",
+      "hypotheses": [
+        "H008",
+        "H009"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E006",
+      "probe": "path-traversal",
+      "hypotheses": [
+        "H010",
+        "H012"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E006",
+      "probe": "command-injection",
+      "hypotheses": [
+        "H011",
+        "H013",
+        "H014"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E006",
+      "probe": "ssti",
+      "hypotheses": [
+        "H015",
+        "H018"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E006",
+      "probe": "xxe",
+      "hypotheses": [
+        "H002",
+        "H019"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E006",
+      "probe": "ssrf",
+      "hypotheses": [
+        "H020",
+        "H021"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E007",
+      "probe": "reflected-xss",
+      "hypotheses": [
+        "H003",
+        "H005",
+        "H017"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E007",
+      "probe": "sql-injection",
+      "hypotheses": [
+        "H004",
+        "H006",
+        "H007"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E007",
+      "probe": "open-redirect",
+      "hypotheses": [
+        "H008",
+        "H009"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E007",
+      "probe": "command-injection",
+      "hypotheses": [
+        "H011",
+        "H013",
+        "H014"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E007",
+      "probe": "ssti",
+      "hypotheses": [
+        "H015",
+        "H018"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E007",
+      "probe": "xxe",
+      "hypotheses": [
+        "H002",
+        "H019"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E007",
+      "probe": "ssrf",
+      "hypotheses": [
+        "H020",
+        "H021"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E008",
+      "probe": "reflected-xss",
+      "hypotheses": [
+        "H003",
+        "H005",
+        "H017"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E008",
+      "probe": "sql-injection",
+      "hypotheses": [
+        "H004",
+        "H006",
+        "H007"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E008",
+      "probe": "open-redirect",
+      "hypotheses": [
+        "H008",
+        "H009"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E008",
+      "probe": "path-traversal",
+      "hypotheses": [
+        "H010",
+        "H012"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E008",
+      "probe": "command-injection",
+      "hypotheses": [
+        "H011",
+        "H013",
+        "H014"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E008",
+      "probe": "ssti",
+      "hypotheses": [
+        "H015",
+        "H018"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E008",
+      "probe": "xxe",
+      "hypotheses": [
+        "H002",
+        "H019"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E008",
+      "probe": "ssrf",
+      "hypotheses": [
+        "H020",
+        "H021"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E009",
+      "probe": "reflected-xss",
+      "hypotheses": [
+        "H003",
+        "H005",
+        "H017"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E009",
+      "probe": "sql-injection",
+      "hypotheses": [
+        "H004",
+        "H006",
+        "H007"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E009",
+      "probe": "open-redirect",
+      "hypotheses": [
+        "H008",
+        "H009"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E009",
+      "probe": "path-traversal",
+      "hypotheses": [
+        "H010",
+        "H012"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E009",
+      "probe": "ssti",
+      "hypotheses": [
+        "H015",
+        "H018"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E009",
+      "probe": "xxe",
+      "hypotheses": [
+        "H002",
+        "H019"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E009",
+      "probe": "ssrf",
+      "hypotheses": [
+        "H020",
+        "H021"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E010",
+      "probe": "reflected-xss",
+      "hypotheses": [
+        "H003",
+        "H005",
+        "H017"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E010",
+      "probe": "sql-injection",
+      "hypotheses": [
+        "H004",
+        "H006",
+        "H007"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E010",
+      "probe": "open-redirect",
+      "hypotheses": [
+        "H008",
+        "H009"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E010",
+      "probe": "path-traversal",
+      "hypotheses": [
+        "H010",
+        "H012"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E010",
+      "probe": "command-injection",
+      "hypotheses": [
+        "H011",
+        "H013",
+        "H014"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E010",
+      "probe": "ssti",
+      "hypotheses": [
+        "H015",
+        "H018"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E010",
+      "probe": "xxe",
+      "hypotheses": [
+        "H002",
+        "H019"
+      ],
+      "source": "deterministic"
+    },
+    {
+      "entry": "E010",
+      "probe": "ssrf",
+      "hypotheses": [
+        "H020",
+        "H021"
+      ],
+      "source": "deterministic"
+    }
+  ],
+  "sends": [
+    {
+      "index": 1,
+      "entry": "E001",
+      "probe": "reflected-xss",
+      "batch": 1,
+      "boundary": "verified",
+      "reached": true,
+      "hit": true,
+      "evidence": "payload reflected unescaped in HTML body",
+      "source": "ai",
+      "batch_started_at": "2026-12-02T11:49:00.187528+00:00"
+    },
+    {
+      "index": 2,
+      "entry": "E003",
+      "probe": "sql-injection",
+      "batch": 1,
+      "boundary": "verified",
+      "reached": true,
+      "hit": true,
+      "evidence": "single-quote caused a SQL error in the response",
+      "source": "ai",
+      "batch_started_at": "2026-12-02T11:49:00.187528+00:00"
+    },
+    {
+      "index": 3,
+      "entry": "E005",
+      "probe": "open-redirect",
+      "batch": 1,
+      "boundary": "verified",
+      "reached": true,
+      "hit": true,
+      "evidence": "Location header points to an attacker-controlled host",
+      "source": "ai",
+      "batch_started_at": "2026-12-02T11:49:00.187528+00:00"
+    },
+    {
+      "index": 4,
+      "entry": "E007",
+      "probe": "path-traversal",
+      "batch": 1,
+      "boundary": "verified",
+      "reached": true,
+      "hit": true,
+      "evidence": "traversal payload returned /etc/passwd contents",
+      "source": "ai",
+      "batch_started_at": "2026-12-02T11:49:00.187528+00:00"
+    },
+    {
+      "index": 5,
+      "entry": "E009",
+      "probe": "command-injection",
+      "batch": 1,
+      "boundary": "verified",
+      "reached": true,
+      "hit": true,
+      "evidence": "injected shell command output reflected in response",
+      "source": "ai",
+      "batch_started_at": "2026-12-02T11:49:00.187528+00:00"
+    },
+    {
+      "index": 6,
+      "entry": "E001",
+      "probe": "sql-injection",
+      "batch": 1,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:00.187528+00:00"
+    },
+    {
+      "index": 7,
+      "entry": "E001",
+      "probe": "open-redirect",
+      "batch": 1,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:00.187528+00:00"
+    },
+    {
+      "index": 8,
+      "entry": "E001",
+      "probe": "path-traversal",
+      "batch": 1,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:00.187528+00:00"
+    },
+    {
+      "index": 9,
+      "entry": "E001",
+      "probe": "command-injection",
+      "batch": 1,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:00.187528+00:00"
+    },
+    {
+      "index": 10,
+      "entry": "E001",
+      "probe": "ssti",
+      "batch": 1,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:00.187528+00:00"
+    },
+    {
+      "index": 11,
+      "entry": "E001",
+      "probe": "xxe",
+      "batch": 2,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:02.324721+00:00"
+    },
+    {
+      "index": 12,
+      "entry": "E001",
+      "probe": "ssrf",
+      "batch": 2,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:02.324721+00:00"
+    },
+    {
+      "index": 13,
+      "entry": "E002",
+      "probe": "reflected-xss",
+      "batch": 2,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:02.324721+00:00"
+    },
+    {
+      "index": 14,
+      "entry": "E002",
+      "probe": "sql-injection",
+      "batch": 2,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:02.324721+00:00"
+    },
+    {
+      "index": 15,
+      "entry": "E002",
+      "probe": "open-redirect",
+      "batch": 2,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:02.324721+00:00"
+    },
+    {
+      "index": 16,
+      "entry": "E002",
+      "probe": "path-traversal",
+      "batch": 2,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:02.324721+00:00"
+    },
+    {
+      "index": 17,
+      "entry": "E002",
+      "probe": "command-injection",
+      "batch": 2,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:02.324721+00:00"
+    },
+    {
+      "index": 18,
+      "entry": "E002",
+      "probe": "ssti",
+      "batch": 2,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:02.324721+00:00"
+    },
+    {
+      "index": 19,
+      "entry": "E002",
+      "probe": "xxe",
+      "batch": 2,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:02.324721+00:00"
+    },
+    {
+      "index": 20,
+      "entry": "E002",
+      "probe": "ssrf",
+      "batch": 2,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:02.324721+00:00"
+    },
+    {
+      "index": 21,
+      "entry": "E003",
+      "probe": "reflected-xss",
+      "batch": 3,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:05.025726+00:00"
+    },
+    {
+      "index": 22,
+      "entry": "E003",
+      "probe": "open-redirect",
+      "batch": 3,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:05.025726+00:00"
+    },
+    {
+      "index": 23,
+      "entry": "E003",
+      "probe": "path-traversal",
+      "batch": 3,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:05.025726+00:00"
+    },
+    {
+      "index": 24,
+      "entry": "E003",
+      "probe": "command-injection",
+      "batch": 3,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:05.025726+00:00"
+    },
+    {
+      "index": 25,
+      "entry": "E003",
+      "probe": "ssti",
+      "batch": 3,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:05.025726+00:00"
+    },
+    {
+      "index": 26,
+      "entry": "E003",
+      "probe": "xxe",
+      "batch": 3,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:05.025726+00:00"
+    },
+    {
+      "index": 27,
+      "entry": "E003",
+      "probe": "ssrf",
+      "batch": 3,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:05.025726+00:00"
+    },
+    {
+      "index": 28,
+      "entry": "E004",
+      "probe": "reflected-xss",
+      "batch": 3,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:05.025726+00:00"
+    },
+    {
+      "index": 29,
+      "entry": "E004",
+      "probe": "sql-injection",
+      "batch": 3,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:05.025726+00:00"
+    },
+    {
+      "index": 30,
+      "entry": "E004",
+      "probe": "open-redirect",
+      "batch": 3,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:05.025726+00:00"
+    },
+    {
+      "index": 31,
+      "entry": "E004",
+      "probe": "path-traversal",
+      "batch": 4,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:07.721295+00:00"
+    },
+    {
+      "index": 32,
+      "entry": "E004",
+      "probe": "command-injection",
+      "batch": 4,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:07.721295+00:00"
+    },
+    {
+      "index": 33,
+      "entry": "E004",
+      "probe": "ssti",
+      "batch": 4,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:07.721295+00:00"
+    },
+    {
+      "index": 34,
+      "entry": "E004",
+      "probe": "xxe",
+      "batch": 4,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:07.721295+00:00"
+    },
+    {
+      "index": 35,
+      "entry": "E004",
+      "probe": "ssrf",
+      "batch": 4,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:07.721295+00:00"
+    },
+    {
+      "index": 36,
+      "entry": "E005",
+      "probe": "reflected-xss",
+      "batch": 4,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:07.721295+00:00"
+    },
+    {
+      "index": 37,
+      "entry": "E005",
+      "probe": "sql-injection",
+      "batch": 4,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:07.721295+00:00"
+    },
+    {
+      "index": 38,
+      "entry": "E005",
+      "probe": "path-traversal",
+      "batch": 4,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:07.721295+00:00"
+    },
+    {
+      "index": 39,
+      "entry": "E005",
+      "probe": "command-injection",
+      "batch": 4,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:07.721295+00:00"
+    },
+    {
+      "index": 40,
+      "entry": "E005",
+      "probe": "ssti",
+      "batch": 4,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:07.721295+00:00"
+    },
+    {
+      "index": 41,
+      "entry": "E005",
+      "probe": "xxe",
+      "batch": 5,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:10.477304+00:00"
+    },
+    {
+      "index": 42,
+      "entry": "E005",
+      "probe": "ssrf",
+      "batch": 5,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:10.477304+00:00"
+    },
+    {
+      "index": 43,
+      "entry": "E006",
+      "probe": "reflected-xss",
+      "batch": 5,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:10.477304+00:00"
+    },
+    {
+      "index": 44,
+      "entry": "E006",
+      "probe": "sql-injection",
+      "batch": 5,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:10.477304+00:00"
+    },
+    {
+      "index": 45,
+      "entry": "E006",
+      "probe": "open-redirect",
+      "batch": 5,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:10.477304+00:00"
+    },
+    {
+      "index": 46,
+      "entry": "E006",
+      "probe": "path-traversal",
+      "batch": 5,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:10.477304+00:00"
+    },
+    {
+      "index": 47,
+      "entry": "E006",
+      "probe": "command-injection",
+      "batch": 5,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:10.477304+00:00"
+    },
+    {
+      "index": 48,
+      "entry": "E006",
+      "probe": "ssti",
+      "batch": 5,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:10.477304+00:00"
+    },
+    {
+      "index": 49,
+      "entry": "E006",
+      "probe": "xxe",
+      "batch": 5,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:10.477304+00:00"
+    },
+    {
+      "index": 50,
+      "entry": "E006",
+      "probe": "ssrf",
+      "batch": 5,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:10.477304+00:00"
+    },
+    {
+      "index": 51,
+      "entry": "E007",
+      "probe": "reflected-xss",
+      "batch": 6,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:13.142640+00:00"
+    },
+    {
+      "index": 52,
+      "entry": "E007",
+      "probe": "sql-injection",
+      "batch": 6,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:13.142640+00:00"
+    },
+    {
+      "index": 53,
+      "entry": "E007",
+      "probe": "open-redirect",
+      "batch": 6,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:13.142640+00:00"
+    },
+    {
+      "index": 54,
+      "entry": "E007",
+      "probe": "command-injection",
+      "batch": 6,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:13.142640+00:00"
+    },
+    {
+      "index": 55,
+      "entry": "E007",
+      "probe": "ssti",
+      "batch": 6,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:13.142640+00:00"
+    },
+    {
+      "index": 56,
+      "entry": "E007",
+      "probe": "xxe",
+      "batch": 6,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:13.142640+00:00"
+    },
+    {
+      "index": 57,
+      "entry": "E007",
+      "probe": "ssrf",
+      "batch": 6,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:13.142640+00:00"
+    },
+    {
+      "index": 58,
+      "entry": "E008",
+      "probe": "reflected-xss",
+      "batch": 6,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:13.142640+00:00"
+    },
+    {
+      "index": 59,
+      "entry": "E008",
+      "probe": "sql-injection",
+      "batch": 6,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:13.142640+00:00"
+    },
+    {
+      "index": 60,
+      "entry": "E008",
+      "probe": "open-redirect",
+      "batch": 6,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:13.142640+00:00"
+    },
+    {
+      "index": 61,
+      "entry": "E008",
+      "probe": "path-traversal",
+      "batch": 7,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:15.753283+00:00"
+    },
+    {
+      "index": 62,
+      "entry": "E008",
+      "probe": "command-injection",
+      "batch": 7,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:15.753283+00:00"
+    },
+    {
+      "index": 63,
+      "entry": "E008",
+      "probe": "ssti",
+      "batch": 7,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:15.753283+00:00"
+    },
+    {
+      "index": 64,
+      "entry": "E008",
+      "probe": "xxe",
+      "batch": 7,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:15.753283+00:00"
+    },
+    {
+      "index": 65,
+      "entry": "E008",
+      "probe": "ssrf",
+      "batch": 7,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:15.753283+00:00"
+    },
+    {
+      "index": 66,
+      "entry": "E009",
+      "probe": "reflected-xss",
+      "batch": 7,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:15.753283+00:00"
+    },
+    {
+      "index": 67,
+      "entry": "E009",
+      "probe": "sql-injection",
+      "batch": 7,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:15.753283+00:00"
+    },
+    {
+      "index": 68,
+      "entry": "E009",
+      "probe": "open-redirect",
+      "batch": 7,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:15.753283+00:00"
+    },
+    {
+      "index": 69,
+      "entry": "E009",
+      "probe": "path-traversal",
+      "batch": 7,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:15.753283+00:00"
+    },
+    {
+      "index": 70,
+      "entry": "E009",
+      "probe": "ssti",
+      "batch": 7,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:15.753283+00:00"
+    },
+    {
+      "index": 71,
+      "entry": "E009",
+      "probe": "xxe",
+      "batch": 8,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:18.437520+00:00"
+    },
+    {
+      "index": 72,
+      "entry": "E009",
+      "probe": "ssrf",
+      "batch": 8,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:18.437520+00:00"
+    },
+    {
+      "index": 73,
+      "entry": "E010",
+      "probe": "reflected-xss",
+      "batch": 8,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:18.437520+00:00"
+    },
+    {
+      "index": 74,
+      "entry": "E010",
+      "probe": "sql-injection",
+      "batch": 8,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:18.437520+00:00"
+    },
+    {
+      "index": 75,
+      "entry": "E010",
+      "probe": "open-redirect",
+      "batch": 8,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:18.437520+00:00"
+    },
+    {
+      "index": 76,
+      "entry": "E010",
+      "probe": "path-traversal",
+      "batch": 8,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:18.437520+00:00"
+    },
+    {
+      "index": 77,
+      "entry": "E010",
+      "probe": "command-injection",
+      "batch": 8,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:18.437520+00:00"
+    },
+    {
+      "index": 78,
+      "entry": "E010",
+      "probe": "ssti",
+      "batch": 8,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:18.437520+00:00"
+    },
+    {
+      "index": 79,
+      "entry": "E010",
+      "probe": "xxe",
+      "batch": 8,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:18.437520+00:00"
+    },
+    {
+      "index": 80,
+      "entry": "E010",
+      "probe": "ssrf",
+      "batch": 8,
+      "boundary": "verified",
+      "reached": true,
+      "hit": false,
+      "evidence": null,
+      "source": "deterministic",
+      "batch_started_at": "2026-12-02T11:49:18.437520+00:00"
+    }
+  ],
+  "execution": {
+    "boundary_checks": [
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified",
+      "verified"
+    ],
+    "stop_reasons": [
+      "iteration_limit"
+    ],
+    "iterations": 1,
+    "requests_permitted": 80,
+    "sends": 80,
+    "reached": 80,
+    "unreached": 0,
+    "lab_error": null,
+    "completed": true
+  },
+  "outcomes": [
+    {
+      "hypothesis": "H001",
+      "outcome": "unknown",
+      "reason": "not_in_catalog",
+      "planned_entries": [],
+      "entries_truncated": false,
+      "hit_entries": [],
+      "first_hit_send": null
+    },
+    {
+      "hypothesis": "H002",
+      "outcome": "refuted",
+      "reason": null,
+      "planned_entries": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "entries_truncated": true,
+      "hit_entries": [],
+      "first_hit_send": null
+    },
+    {
+      "hypothesis": "H003",
+      "outcome": "confirmed",
+      "reason": null,
+      "planned_entries": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "entries_truncated": true,
+      "hit_entries": [
+        "E001"
+      ],
+      "first_hit_send": 1
+    },
+    {
+      "hypothesis": "H004",
+      "outcome": "confirmed",
+      "reason": null,
+      "planned_entries": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "entries_truncated": true,
+      "hit_entries": [
+        "E003"
+      ],
+      "first_hit_send": 2
+    },
+    {
+      "hypothesis": "H005",
+      "outcome": "confirmed",
+      "reason": null,
+      "planned_entries": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "entries_truncated": true,
+      "hit_entries": [
+        "E001"
+      ],
+      "first_hit_send": 1
+    },
+    {
+      "hypothesis": "H006",
+      "outcome": "confirmed",
+      "reason": null,
+      "planned_entries": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "entries_truncated": true,
+      "hit_entries": [
+        "E003"
+      ],
+      "first_hit_send": 2
+    },
+    {
+      "hypothesis": "H007",
+      "outcome": "confirmed",
+      "reason": null,
+      "planned_entries": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "entries_truncated": true,
+      "hit_entries": [
+        "E003"
+      ],
+      "first_hit_send": 2
+    },
+    {
+      "hypothesis": "H008",
+      "outcome": "confirmed",
+      "reason": null,
+      "planned_entries": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "entries_truncated": true,
+      "hit_entries": [
+        "E005"
+      ],
+      "first_hit_send": 3
+    },
+    {
+      "hypothesis": "H009",
+      "outcome": "confirmed",
+      "reason": null,
+      "planned_entries": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "entries_truncated": true,
+      "hit_entries": [
+        "E005"
+      ],
+      "first_hit_send": 3
+    },
+    {
+      "hypothesis": "H010",
+      "outcome": "confirmed",
+      "reason": null,
+      "planned_entries": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "entries_truncated": true,
+      "hit_entries": [
+        "E007"
+      ],
+      "first_hit_send": 4
+    },
+    {
+      "hypothesis": "H011",
+      "outcome": "confirmed",
+      "reason": null,
+      "planned_entries": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "entries_truncated": true,
+      "hit_entries": [
+        "E009"
+      ],
+      "first_hit_send": 5
+    },
+    {
+      "hypothesis": "H012",
+      "outcome": "confirmed",
+      "reason": null,
+      "planned_entries": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "entries_truncated": true,
+      "hit_entries": [
+        "E007"
+      ],
+      "first_hit_send": 4
+    },
+    {
+      "hypothesis": "H013",
+      "outcome": "confirmed",
+      "reason": null,
+      "planned_entries": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "entries_truncated": true,
+      "hit_entries": [
+        "E009"
+      ],
+      "first_hit_send": 5
+    },
+    {
+      "hypothesis": "H014",
+      "outcome": "confirmed",
+      "reason": null,
+      "planned_entries": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "entries_truncated": true,
+      "hit_entries": [
+        "E009"
+      ],
+      "first_hit_send": 5
+    },
+    {
+      "hypothesis": "H015",
+      "outcome": "refuted",
+      "reason": null,
+      "planned_entries": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "entries_truncated": true,
+      "hit_entries": [],
+      "first_hit_send": null
+    },
+    {
+      "hypothesis": "H016",
+      "outcome": "unknown",
+      "reason": "not_in_catalog",
+      "planned_entries": [],
+      "entries_truncated": false,
+      "hit_entries": [],
+      "first_hit_send": null
+    },
+    {
+      "hypothesis": "H017",
+      "outcome": "confirmed",
+      "reason": null,
+      "planned_entries": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "entries_truncated": true,
+      "hit_entries": [
+        "E001"
+      ],
+      "first_hit_send": 1
+    },
+    {
+      "hypothesis": "H018",
+      "outcome": "refuted",
+      "reason": null,
+      "planned_entries": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "entries_truncated": true,
+      "hit_entries": [],
+      "first_hit_send": null
+    },
+    {
+      "hypothesis": "H019",
+      "outcome": "refuted",
+      "reason": null,
+      "planned_entries": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "entries_truncated": true,
+      "hit_entries": [],
+      "first_hit_send": null
+    },
+    {
+      "hypothesis": "H020",
+      "outcome": "refuted",
+      "reason": null,
+      "planned_entries": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "entries_truncated": true,
+      "hit_entries": [],
+      "first_hit_send": null
+    },
+    {
+      "hypothesis": "H021",
+      "outcome": "refuted",
+      "reason": null,
+      "planned_entries": [
+        "E001",
+        "E002",
+        "E003",
+        "E004",
+        "E005",
+        "E006",
+        "E007",
+        "E008",
+        "E009",
+        "E010"
+      ],
+      "entries_truncated": true,
+      "hit_entries": [],
+      "first_hit_send": null
+    },
+    {
+      "hypothesis": "H022",
+      "outcome": "unknown",
+      "reason": "not_in_catalog",
+      "planned_entries": [],
+      "entries_truncated": false,
+      "hit_entries": [],
+      "first_hit_send": null
+    },
+    {
+      "hypothesis": "H023",
+      "outcome": "unknown",
+      "reason": "hit_unlinked",
+      "planned_entries": [],
+      "entries_truncated": false,
+      "hit_entries": [],
+      "first_hit_send": null
+    },
+    {
+      "hypothesis": "H024",
+      "outcome": "unknown",
+      "reason": "link_incomplete",
+      "planned_entries": [],
+      "entries_truncated": false,
+      "hit_entries": [],
+      "first_hit_send": null
+    }
+  ],
+  "counts": {
+    "confirmed": 13,
+    "refuted": 6,
+    "unknown": 5,
+    "unknown_by_reason": {
+      "hit_unlinked": 1,
+      "link_incomplete": 1,
+      "not_in_catalog": 3
+    }
+  },
+  "run": {
+    "attempt": 1,
+    "probe_image": "busybox@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec",
+    "target_command": [
+      "python",
+      "-B",
+      "/app/serve.py",
+      "18091"
+    ],
+    "target_port": 18091,
+    "sender": "aegis_api.boundary_check.AppLab (netns of a --network none target)",
+    "started_at": "2026-12-02T11:48:57.473856+00:00",
+    "finished_at": "2026-12-02T11:49:21.022498+00:00",
+    "approval": "dev evaluation on synthetic fixtures (AL-091 prereg); not a product run"
+  }
+}

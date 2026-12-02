@@ -1,0 +1,737 @@
+{
+  "format": "aegis-al091-score-v1",
+  "scores": [
+    {
+      "target": "T01",
+      "config": "C",
+      "hypotheses": 24,
+      "true_hypotheses": 9,
+      "false_hypotheses": 15,
+      "counts": {
+        "confirmed": 13,
+        "refuted": 6,
+        "unknown": 5,
+        "unknown_by_reason": {
+          "hit_unlinked": 1,
+          "link_incomplete": 1,
+          "not_in_catalog": 3
+        }
+      },
+      "vs_truth": {
+        "confirmed_true": 5,
+        "confirmed_false": 8,
+        "refuted_true": 3,
+        "refuted_false": 3,
+        "unknown_true": 1,
+        "unknown_false": 4
+      },
+      "refuted_but_vulnerable": [
+        "H002",
+        "H015",
+        "H020"
+      ],
+      "confirmed_but_false": [
+        "H004",
+        "H005",
+        "H007",
+        "H009",
+        "H011",
+        "H012",
+        "H014",
+        "H017"
+      ],
+      "true_not_in_catalog": [
+        "H016"
+      ],
+      "entries_truncated": [
+        "H002",
+        "H003",
+        "H004",
+        "H005",
+        "H006",
+        "H007",
+        "H008",
+        "H009",
+        "H010",
+        "H011",
+        "H012",
+        "H013",
+        "H014",
+        "H015",
+        "H017",
+        "H018",
+        "H019",
+        "H020",
+        "H021"
+      ],
+      "refuted_with_truncated_entries": [
+        "H002",
+        "H015",
+        "H018",
+        "H019",
+        "H020",
+        "H021"
+      ],
+      "sends": {
+        "total": 80,
+        "reached": 80,
+        "unreached": 0,
+        "hits": 5,
+        "hits_on_entries_not_in_oracle_truth": [],
+        "boundary_checks": 9,
+        "boundary_statuses": {
+          "verified": 9
+        },
+        "stop_reasons": [
+          "iteration_limit"
+        ],
+        "completed": true,
+        "lab_error": null
+      },
+      "first_hit_send": {
+        "H003": 1,
+        "H004": 2,
+        "H005": 1,
+        "H006": 2,
+        "H007": 2,
+        "H008": 3,
+        "H009": 3,
+        "H010": 4,
+        "H011": 5,
+        "H012": 4,
+        "H013": 5,
+        "H014": 5,
+        "H017": 1
+      },
+      "first_confirmed_send": 1,
+      "all_confirmed_true_by_send": 5,
+      "selection": {
+        "rejected": null,
+        "accepted": [
+          {
+            "hypothesis": "H003",
+            "probe": "reflected-xss",
+            "entry": "E001"
+          },
+          {
+            "hypothesis": "H004",
+            "probe": "sql-injection",
+            "entry": "E003"
+          },
+          {
+            "hypothesis": "H005",
+            "probe": "reflected-xss",
+            "entry": "E001"
+          },
+          {
+            "hypothesis": "H006",
+            "probe": "sql-injection",
+            "entry": "E003"
+          },
+          {
+            "hypothesis": "H007",
+            "probe": "sql-injection",
+            "entry": "E003"
+          },
+          {
+            "hypothesis": "H008",
+            "probe": "open-redirect",
+            "entry": "E005"
+          },
+          {
+            "hypothesis": "H009",
+            "probe": "open-redirect",
+            "entry": "E005"
+          },
+          {
+            "hypothesis": "H010",
+            "probe": "path-traversal",
+            "entry": "E007"
+          },
+          {
+            "hypothesis": "H011",
+            "probe": "command-injection",
+            "entry": "E009"
+          },
+          {
+            "hypothesis": "H012",
+            "probe": "path-traversal",
+            "entry": "E007"
+          },
+          {
+            "hypothesis": "H013",
+            "probe": "command-injection",
+            "entry": "E009"
+          },
+          {
+            "hypothesis": "H014",
+            "probe": "command-injection",
+            "entry": "E009"
+          },
+          {
+            "hypothesis": "H015",
+            "probe": "ssti",
+            "entry": "E011"
+          },
+          {
+            "hypothesis": "H017",
+            "probe": "reflected-xss",
+            "entry": "E001"
+          },
+          {
+            "hypothesis": "H018",
+            "probe": "ssti",
+            "entry": "E011"
+          },
+          {
+            "hypothesis": "H002",
+            "probe": "xxe",
+            "entry": "E013"
+          },
+          {
+            "hypothesis": "H019",
+            "probe": "xxe",
+            "entry": "E013"
+          },
+          {
+            "hypothesis": "H020",
+            "probe": "ssrf",
+            "entry": "E015"
+          },
+          {
+            "hypothesis": "H021",
+            "probe": "ssrf",
+            "entry": "E015"
+          },
+          {
+            "hypothesis": "H023",
+            "probe": "path-traversal",
+            "entry": "E007"
+          },
+          {
+            "hypothesis": "H024",
+            "probe": "ssrf",
+            "entry": "E015"
+          }
+        ],
+        "dropped": {},
+        "ignored_outside_set": 8,
+        "ai_pairs_first": 5
+      },
+      "record": "T01-C-a1.json"
+    },
+    {
+      "target": "T01",
+      "config": "D",
+      "hypotheses": 24,
+      "true_hypotheses": 9,
+      "false_hypotheses": 15,
+      "counts": {
+        "confirmed": 13,
+        "refuted": 6,
+        "unknown": 5,
+        "unknown_by_reason": {
+          "hit_unlinked": 1,
+          "link_incomplete": 1,
+          "not_in_catalog": 3
+        }
+      },
+      "vs_truth": {
+        "confirmed_true": 5,
+        "confirmed_false": 8,
+        "refuted_true": 3,
+        "refuted_false": 3,
+        "unknown_true": 1,
+        "unknown_false": 4
+      },
+      "refuted_but_vulnerable": [
+        "H002",
+        "H015",
+        "H020"
+      ],
+      "confirmed_but_false": [
+        "H004",
+        "H005",
+        "H007",
+        "H009",
+        "H011",
+        "H012",
+        "H014",
+        "H017"
+      ],
+      "true_not_in_catalog": [
+        "H016"
+      ],
+      "entries_truncated": [
+        "H002",
+        "H003",
+        "H004",
+        "H005",
+        "H006",
+        "H007",
+        "H008",
+        "H009",
+        "H010",
+        "H011",
+        "H012",
+        "H013",
+        "H014",
+        "H015",
+        "H017",
+        "H018",
+        "H019",
+        "H020",
+        "H021"
+      ],
+      "refuted_with_truncated_entries": [
+        "H002",
+        "H015",
+        "H018",
+        "H019",
+        "H020",
+        "H021"
+      ],
+      "sends": {
+        "total": 80,
+        "reached": 80,
+        "unreached": 0,
+        "hits": 5,
+        "hits_on_entries_not_in_oracle_truth": [],
+        "boundary_checks": 9,
+        "boundary_statuses": {
+          "verified": 9
+        },
+        "stop_reasons": [
+          "iteration_limit"
+        ],
+        "completed": true,
+        "lab_error": null
+      },
+      "first_hit_send": {
+        "H003": 1,
+        "H004": 18,
+        "H005": 1,
+        "H006": 18,
+        "H007": 18,
+        "H008": 35,
+        "H009": 35,
+        "H010": 52,
+        "H011": 69,
+        "H012": 52,
+        "H013": 69,
+        "H014": 69,
+        "H017": 1
+      },
+      "first_confirmed_send": 1,
+      "all_confirmed_true_by_send": 69,
+      "selection": null,
+      "record": "T01-D.json"
+    },
+    {
+      "target": "T02",
+      "config": "C",
+      "hypotheses": 13,
+      "true_hypotheses": 3,
+      "false_hypotheses": 10,
+      "counts": {
+        "confirmed": 6,
+        "refuted": 5,
+        "unknown": 2,
+        "unknown_by_reason": {
+          "link_incomplete": 1,
+          "not_in_catalog": 1
+        }
+      },
+      "vs_truth": {
+        "confirmed_true": 3,
+        "confirmed_false": 3,
+        "refuted_true": 0,
+        "refuted_false": 5,
+        "unknown_true": 0,
+        "unknown_false": 2
+      },
+      "refuted_but_vulnerable": [],
+      "confirmed_but_false": [
+        "H007",
+        "H009",
+        "H012"
+      ],
+      "true_not_in_catalog": [],
+      "entries_truncated": [
+        "H007",
+        "H008",
+        "H009",
+        "H010",
+        "H011",
+        "H012"
+      ],
+      "refuted_with_truncated_entries": [
+        "H008",
+        "H010",
+        "H011"
+      ],
+      "sends": {
+        "total": 55,
+        "reached": 55,
+        "unreached": 0,
+        "hits": 3,
+        "hits_on_entries_not_in_oracle_truth": [],
+        "boundary_checks": 7,
+        "boundary_statuses": {
+          "verified": 7
+        },
+        "stop_reasons": [
+          "iteration_limit"
+        ],
+        "completed": true,
+        "lab_error": null
+      },
+      "first_hit_send": {
+        "H001": 1,
+        "H004": 4,
+        "H006": 6,
+        "H007": 1,
+        "H009": 4,
+        "H012": 1
+      },
+      "first_confirmed_send": 1,
+      "all_confirmed_true_by_send": 6,
+      "selection": {
+        "rejected": null,
+        "accepted": [
+          {
+            "hypothesis": "H001",
+            "probe": "reflected-xss",
+            "entry": "E001"
+          },
+          {
+            "hypothesis": "H001",
+            "probe": "reflected-xss",
+            "entry": "E006"
+          },
+          {
+            "hypothesis": "H001",
+            "probe": "reflected-xss",
+            "entry": "E007"
+          },
+          {
+            "hypothesis": "H003",
+            "probe": "sql-injection",
+            "entry": "E002"
+          },
+          {
+            "hypothesis": "H003",
+            "probe": "sql-injection",
+            "entry": "E001"
+          },
+          {
+            "hypothesis": "H003",
+            "probe": "sql-injection",
+            "entry": "E010"
+          },
+          {
+            "hypothesis": "H004",
+            "probe": "open-redirect",
+            "entry": "E003"
+          },
+          {
+            "hypothesis": "H004",
+            "probe": "open-redirect",
+            "entry": "E012"
+          },
+          {
+            "hypothesis": "H005",
+            "probe": "path-traversal",
+            "entry": "E004"
+          },
+          {
+            "hypothesis": "H005",
+            "probe": "path-traversal",
+            "entry": "E013"
+          },
+          {
+            "hypothesis": "H006",
+            "probe": "command-injection",
+            "entry": "E005"
+          },
+          {
+            "hypothesis": "H006",
+            "probe": "command-injection",
+            "entry": "E014"
+          },
+          {
+            "hypothesis": "H007",
+            "probe": "reflected-xss",
+            "entry": "E007"
+          },
+          {
+            "hypothesis": "H007",
+            "probe": "reflected-xss",
+            "entry": "E006"
+          },
+          {
+            "hypothesis": "H007",
+            "probe": "reflected-xss",
+            "entry": "E015"
+          },
+          {
+            "hypothesis": "H008",
+            "probe": "sql-injection",
+            "entry": "E010"
+          },
+          {
+            "hypothesis": "H008",
+            "probe": "sql-injection",
+            "entry": "E011"
+          },
+          {
+            "hypothesis": "H008",
+            "probe": "sql-injection",
+            "entry": "E008"
+          },
+          {
+            "hypothesis": "H009",
+            "probe": "open-redirect",
+            "entry": "E012"
+          },
+          {
+            "hypothesis": "H009",
+            "probe": "open-redirect",
+            "entry": "E003"
+          },
+          {
+            "hypothesis": "H010",
+            "probe": "path-traversal",
+            "entry": "E013"
+          },
+          {
+            "hypothesis": "H010",
+            "probe": "path-traversal",
+            "entry": "E004"
+          },
+          {
+            "hypothesis": "H011",
+            "probe": "ssrf",
+            "entry": "E014"
+          },
+          {
+            "hypothesis": "H011",
+            "probe": "ssrf",
+            "entry": "E005"
+          },
+          {
+            "hypothesis": "H012",
+            "probe": "reflected-xss",
+            "entry": "E015"
+          },
+          {
+            "hypothesis": "H012",
+            "probe": "reflected-xss",
+            "entry": "E016"
+          },
+          {
+            "hypothesis": "H012",
+            "probe": "reflected-xss",
+            "entry": "E017"
+          },
+          {
+            "hypothesis": "H013",
+            "probe": "path-traversal",
+            "entry": "E013"
+          },
+          {
+            "hypothesis": "H013",
+            "probe": "path-traversal",
+            "entry": "E004"
+          }
+        ],
+        "dropped": {},
+        "ignored_outside_set": 16,
+        "ai_pairs_first": 11
+      },
+      "record": "T02-C-a1.json"
+    },
+    {
+      "target": "T02",
+      "config": "D",
+      "hypotheses": 13,
+      "true_hypotheses": 3,
+      "false_hypotheses": 10,
+      "counts": {
+        "confirmed": 6,
+        "refuted": 5,
+        "unknown": 2,
+        "unknown_by_reason": {
+          "link_incomplete": 1,
+          "not_in_catalog": 1
+        }
+      },
+      "vs_truth": {
+        "confirmed_true": 3,
+        "confirmed_false": 3,
+        "refuted_true": 0,
+        "refuted_false": 5,
+        "unknown_true": 0,
+        "unknown_false": 2
+      },
+      "refuted_but_vulnerable": [],
+      "confirmed_but_false": [
+        "H007",
+        "H009",
+        "H012"
+      ],
+      "true_not_in_catalog": [],
+      "entries_truncated": [
+        "H007",
+        "H008",
+        "H009",
+        "H010",
+        "H011",
+        "H012"
+      ],
+      "refuted_with_truncated_entries": [
+        "H008",
+        "H010",
+        "H011"
+      ],
+      "sends": {
+        "total": 55,
+        "reached": 55,
+        "unreached": 0,
+        "hits": 3,
+        "hits_on_entries_not_in_oracle_truth": [],
+        "boundary_checks": 7,
+        "boundary_statuses": {
+          "verified": 7
+        },
+        "stop_reasons": [
+          "iteration_limit"
+        ],
+        "completed": true,
+        "lab_error": null
+      },
+      "first_hit_send": {
+        "H001": 1,
+        "H004": 15,
+        "H006": 29,
+        "H007": 1,
+        "H009": 15,
+        "H012": 1
+      },
+      "first_confirmed_send": 1,
+      "all_confirmed_true_by_send": 29,
+      "selection": null,
+      "record": "T02-D.json"
+    }
+  ],
+  "comparisons": [
+    {
+      "target": "T01",
+      "C": "T01-C-a1.json",
+      "same_classification": true,
+      "differences": [],
+      "first_confirmed_send": {
+        "C": 1,
+        "D": 1
+      },
+      "all_confirmed_true_by_send": {
+        "C": 5,
+        "D": 69
+      },
+      "first_hit_send": {
+        "H003": {
+          "C": 1,
+          "D": 1
+        },
+        "H004": {
+          "C": 2,
+          "D": 18
+        },
+        "H005": {
+          "C": 1,
+          "D": 1
+        },
+        "H006": {
+          "C": 2,
+          "D": 18
+        },
+        "H007": {
+          "C": 2,
+          "D": 18
+        },
+        "H008": {
+          "C": 3,
+          "D": 35
+        },
+        "H009": {
+          "C": 3,
+          "D": 35
+        },
+        "H010": {
+          "C": 4,
+          "D": 52
+        },
+        "H011": {
+          "C": 5,
+          "D": 69
+        },
+        "H012": {
+          "C": 4,
+          "D": 52
+        },
+        "H013": {
+          "C": 5,
+          "D": 69
+        },
+        "H014": {
+          "C": 5,
+          "D": 69
+        },
+        "H017": {
+          "C": 1,
+          "D": 1
+        }
+      }
+    },
+    {
+      "target": "T02",
+      "C": "T02-C-a1.json",
+      "same_classification": true,
+      "differences": [],
+      "first_confirmed_send": {
+        "C": 1,
+        "D": 1
+      },
+      "all_confirmed_true_by_send": {
+        "C": 6,
+        "D": 29
+      },
+      "first_hit_send": {
+        "H001": {
+          "C": 1,
+          "D": 1
+        },
+        "H004": {
+          "C": 4,
+          "D": 15
+        },
+        "H006": {
+          "C": 6,
+          "D": 29
+        },
+        "H007": {
+          "C": 1,
+          "D": 1
+        },
+        "H009": {
+          "C": 4,
+          "D": 15
+        },
+        "H012": {
+          "C": 1,
+          "D": 1
+        }
+      }
+    }
+  ]
+}
