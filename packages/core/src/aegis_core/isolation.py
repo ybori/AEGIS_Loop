@@ -4,8 +4,11 @@
 検証プローブ結果の評価を純粋関数として定義する。実際にコンテナ/VM を起動して
 プローブを走らせるのは API/worker 側（apps/api の boundary checker）。
 
-静的検査コンテナと、動的・能動検査 VM の 2 種類の境界を扱う。いずれも、次を
-すべて満たさなければ VERIFIED にしない。1つでも欠ければ動的・能動機能は無効。
+静的検査コンテナ（STATIC_CONTAINER）、動的・能動検査 VM（DYNAMIC_VM）、能動検査コンテナラボ
+（DYNAMIC_CONTAINER、ADR-024）の 3 種類の境界を扱う。いずれも、種別ごとの必須プローブ
+（REQUIRED_PROBES）がすべて成功しなければ VERIFIED にしない。1 つでも欠ければ、その境界を要する
+操作は拒否される（safety.REQUIRED_BOUNDARY）。動的 VM 境界は VM 方式が未提供のため
+VERIFIED にならず、能動検査の境界として VERIFIED になりうるのはコンテナラボだけ。
 """
 
 from __future__ import annotations
@@ -31,7 +34,8 @@ class ProbeName(StrEnum):
     # 実行後にコンテナ/VM を破棄して痕跡が残らないこと
     EPHEMERAL_CLEANUP = "ephemeral_cleanup"
 
-    # 能動検査 VM で追加: 宛先が登録対象のみに固定され、他へ出られないこと
+    # 動的・能動検査の境界（VM・コンテナラボ）で追加:
+    # 宛先が登録対象のみに固定され、他へ出られないこと
     EGRESS_PINNED_TO_TARGET = "egress_pinned_to_target"
 
     # AL-058（L-1）: ネットワーク名前空間に lo 以外のインターフェースが無く、

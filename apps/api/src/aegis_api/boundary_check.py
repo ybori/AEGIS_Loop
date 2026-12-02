@@ -1,10 +1,21 @@
-"""隔離境界の実検証（AL-009 / FR03, NFR01, T03）。
+"""隔離境界の実検証（AL-009 / FR03, NFR01, T03、AL-034・AL-058 / ADR-024）。
 
-Docker コンテナを起動して各プローブを実際に走らせ、境界が満たされているか測定する。
-VM が使えない環境では静的コンテナ境界のみ検証でき、動的 VM 境界は「VM 方式が未提供」
-として UNVERIFIED のまま（動的・能動機能は無効）。
+Docker コンテナを起動して各プローブを実際に走らせ、境界が満たされているか測定する。測る境界は 3 種:
+
+- 静的コンテナ境界（`check_static_container_boundary`）: API・CLI の起動時に
+  `boundaries.measure_static_boundary` が測る（利用者の受け入れ設定があるときだけ）。
+- 能動検査コンテナラボの境界（`check_dynamic_container_boundary`、ADR-024）: 対象を `--network none`
+  で起動し、検査器を対象の netns だけに参加させて測る。ラボ（`docker_app_lab` が渡す `AppLab`）の
+  利用者（連続検査・再検証）が送信の束の前ごとに `AppLab.boundary_status()` で測り直し、
+  VERIFIED のときだけ送る。能動検査は API・CLI に配線しておらず（AL-058 の時点）、ライブラリと
+  試験からだけ使われる。
+- 動的 VM 境界（`check_dynamic_vm_boundary`）: VM 方式が未提供のため常に不合格で、VERIFIED に
+  ならない（ADR-012 の VM 経路は将来の選択肢として残す）。
 
 ここで組み立てる docker 引数は固定テンプレート。対象リポジトリや AI の出力を引数に使わない。
+`docker_app_lab` に呼び出し側が渡す対象イメージ・起動コマンド・マウントは形式を検査してから使う
+（タグ指定のイメージと任意の実在する絶対パスのマウントを受け付ける点は、脅威モデル §8 G3 の
+未解決項目）。
 """
 
 from __future__ import annotations
@@ -231,7 +242,8 @@ def check_dynamic_vm_boundary(runner: DockerRunner) -> BoundaryReport:
 
     MVP の本環境には VM 隔離方式（Firecracker/QEMU 等）が無いため、egress を
     対象アドレスのみに固定する機構を提供できない。したがって必須プローブ
-    EGRESS_PINNED_TO_TARGET を満たせず、常に VERIFIED にならない（動的・能動機能は無効）。
+    EGRESS_PINNED_TO_TARGET を満たせず、常に VERIFIED にならない（VM の経路では動的・能動検査を
+    行わない）。能動検査の隔離は ADR-024 のコンテナラボ（`check_dynamic_container_boundary`）。
     VM 方式が導入されたら、ここで実 VM に対しプローブを走らせる。
     """
 

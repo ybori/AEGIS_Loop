@@ -11,6 +11,9 @@ from aegis_api.db.models import Policy
 from aegis_api.policy import canonical_digest, to_snapshot
 from aegis_core.safety import Operation, PolicyState
 
+# AL-067: 失効したポリシー・未知の操作・壊れた操作一覧を許可にしない（既定拒否）ことは安全上の約束。
+pytestmark = pytest.mark.safety
+
 NOW = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
 
 
