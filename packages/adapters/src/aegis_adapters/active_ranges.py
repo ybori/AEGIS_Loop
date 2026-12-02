@@ -16,6 +16,10 @@ AL-091 では、入口に登録した関数（例: 全経路を振り分ける 1
    ``nonlocal``・``import`` の名前・``except ... as``・``match`` の捕捉）。
 5. 連鎖より前の文に、関数を抜け得る文（``return``・``raise``・``assert``・``yield``・
    ``await``）が無い。
+6. （AL-100）関数にも、それを囲む関数・クラスにもデコレーターが無く（地図の ``decorated`` も偽）、
+   モジュールの中で関数の名前（``handle = wrap(handle)``・``K.handle = …`` の形）を代入し直さない。
+   デコレーター・包み直しは、実行時に引数のパスを書き換えて別の分岐を動かせる（AL-094 F5）。
+   どのデコレーターが書き換えないかは決めず、``staticmethod`` 等も含めて保守的に範囲を決めない。
 
 範囲は、その分岐の本体の最初の文の行から最後の文の終わりの行まで（条件の行は含めない。条件は
 他の入口のときにも評価されるため）。
@@ -38,6 +42,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final, Protocol
 
+from .codemap.analyzer import split_lines
 from .codemap.graph import CodeGraph
 
 RANGE_FORMAT: Final = "aegis-entry-ranges-v1"
@@ -55,6 +60,8 @@ RANGE_REASONS: Final = frozenset(
         "dispatch_not_param",  # 比べている変数が関数の仮引数でない
         "dispatch_rebound",  # 比べている変数が関数の中で書き換わる
         "early_exit",  # 連鎖より前に関数を抜け得る文がある
+        "decorated_dispatch",  # 関数・囲む関数・クラスにデコレーターがある（AL-100、F5）
+        "function_rebound",  # モジュールの中で関数の名前を代入し直す（包み直し。AL-100、F5）
     }
 )
 
@@ -236,6 +243,41 @@ def _contains(node: ast.AST, target: ast.AST) -> bool:
     return any(n is target for n in _walk(node))
 
 
+_SCOPES: Final = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+
+
+def _decorated_scope(tree: ast.Module, fn: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    """fn 自身、または fn を囲む関数・クラスのどれかにデコレーターがあるか（AL-100、F5）。"""
+
+    stack: list[tuple[ast.AST, bool]] = [(tree, False)]
+    while stack:
+        node, outer = stack.pop()
+        here = outer or (isinstance(node, _SCOPES) and bool(node.decorator_list))
+        if node is fn:
+            return here
+        stack.extend((child, here) for child in ast.iter_child_nodes(node))
+    return True  # 見つからない（起こらない）: 決めない側
+
+
+def _name_rebound(tree: ast.Module, name: str) -> bool:
+    """モジュールのどこかで、関数の名前へ代入・削除するか（``f = wrap(f)``・``K.f = …``）。
+
+    デコレーターの構文を使わない包み直しも、実行時に引数を書き換えられる（AL-100、F5）。
+    同じ名前の別の変数への代入も保守的に含める。
+    """
+
+    for node in _walk(tree):
+        if isinstance(node, ast.Name | ast.Attribute) and isinstance(node.ctx, ast.Store | ast.Del):
+            target = node.id if isinstance(node, ast.Name) else node.attr
+            if target == name:
+                return True
+        if isinstance(node, ast.alias) and (node.asname or node.name.split(".")[0]) == name:
+            return True
+        if isinstance(node, ast.Global | ast.Nonlocal) and name in node.names:
+            return True
+    return False
+
+
 # --- 1 つの入口の範囲 -----------------------------------------------------------------------
 
 
@@ -302,7 +344,9 @@ def derive_entry_ranges(
         if file not in trees:
             text = sources.get(file)
             lines = graph.lines.get(file)
-            if text is None or lines is None or len(text.splitlines()) != lines:
+            # 行は地図（analyzer）と同じ Python の改行（\n・\r\n・\r）で数える（AL-100、I8）。
+            # str.splitlines は \x0c・\x1c〜\x1e・\x85・U+2028/2029 でも分けるので使わない
+            if text is None or lines is None or len(split_lines(text)) != lines:
                 trees[file] = None
             else:
                 try:
@@ -336,6 +380,12 @@ def derive_entry_ranges(
         )
         if len(defs) != 1:
             out[e.id] = _undetermined(e.id, file, "function_not_found")
+            continue
+        if mapped[0].decorated or _decorated_scope(tree, defs[0]):
+            out[e.id] = _undetermined(e.id, file, "decorated_dispatch")
+            continue
+        if _name_rebound(tree, name):
+            out[e.id] = _undetermined(e.id, file, "function_rebound")
             continue
         out[e.id] = _branch_range(e.id, file, defs[0], e.path)
     return out
