@@ -15,7 +15,7 @@
 | 指摘 | 状態 | 理由の語 |
 |---|---|---|
 | F2 名前の衝突（medium） | **修正**。run は partial、欠けとして記録・表示 | `path_collision`・`non_canonical_path`（書き出しの欠け） |
-| F3 読み込みの区切りをまたぐ秘密値（low） | **判定は実装・実測済み、配線は保留**（§F3。既存の試験の期待値が変わるため、指示どおり止めて報告） | `long_line`（語と表示は用意済み） |
+| F3 読み込みの区切りをまたぐ秘密値（low） | **修正**（最初は既存の試験の期待値が変わるため止めて報告し、承認を受けて配線した。§F3） | `long_line` |
 | F4 Trivy の `-r`・`-c` の先（low） | **修正** | `include_not_followed` |
 | I5 UTF-16・UTF-32 のテキスト（info） | **修正** | `wide_encoding` |
 | I6 Python と見なされない名前（info） | **修正**（Semgrep が自分で読むものは数えない。足して読ませる方法は安全境界に反するので採らない） | `nonstandard_python_name` |
@@ -30,7 +30,7 @@
 | `apps/api/src/aegis_api/snapshot.py` | 書き出しの前に `_plan_paths` で、正規化の後に同じパスになる項目（2 つ以上）をどれも書き出さず `path_collision`、書き出す 2 項目の一方が他方の親ディレクトリになる（壊れた木の blob と tree の同名）ものも `path_collision`、それ以外で `normalize_path(path) != path` のものを `non_canonical_path` にする。書き出しは `O_CREAT|O_EXCL|O_NOFOLLOW`（上書きしない）。ファイルシステムが別の名前を同じ場所にした（大文字小文字を区別しない等）ら、先に書いた方も消して両方を `path_collision` にする（inode で特定）。制御ファイルの判定（`_is_control_file`）は正規化の前と後の両方の名前で行う。`info.files` に同じパスが 2 回入ることは無くなった。AL-098 の符号化の判定とは別の関数・別の位置（合流しやすくするため、パスの扱いだけを変えた） |
 | `apps/api/src/aegis_api/reporting.py` | 新しい理由 6 つの平易な言い換え |
 | `packages/adapters/src/aegis_adapters/coverage.py` | 理由の固定の語 4 つ（`long_line`・`wide_encoding`・`include_not_followed`・`nonstandard_python_name`）を `REASONS` に追加 |
-| `packages/adapters/src/aegis_adapters/gitleaks_skips.py` | `wide_encoding`（I5）を `classify` に追加。`read_boundaries`・`splits_a_line`（F3 の写し）を追加（`classify` からはまだ呼ばない） |
+| `packages/adapters/src/aegis_adapters/gitleaks_skips.py` | `wide_encoding`（I5）・`long_line`（F3）を `classify` に追加。`read_boundaries`・`splits_a_line`（F3 の写し）を追加 |
 | `packages/adapters/src/aegis_adapters/trivy.py` | `_include_gaps`（F4）。`_dependency_gaps` に `include_not_followed` を追加。**Trivy の引数は不変** |
 | `packages/adapters/src/aegis_adapters/semgrep.py` | `_nonstandard_python_files`（I6）。`paths.scanned` に無ければ `nonstandard_python_name`。**Semgrep の引数は不変** |
 | scan worker・verify worker | 変更なし。スナップショットの `coverage_gaps`（AL-081）・検査器の `coverage_gaps`（AL-085）がそのまま効く（completed・verified にしない） |
@@ -57,7 +57,7 @@
 | 対照（囮なし） | `completed`・high 1 件 | `completed`・high 1 件（不変） |
 | `.gitleaksignore `・`.semgrepignore `（末尾に空白） | 最上位に `.gitleaksignore`・`.semgrepignore` として書き出され、Gitleaks は `control_file` で partial | 書き出されない（`scanner_control_file`。設計上の除外）。Gitleaks・Semgrep とも success、指摘は従来どおり |
 
-### F3 読み込みの区切り（判定は実装、配線は保留）
+### F3 読み込みの区切り
 
 - 写した読み方（`read_boundaries`）: 読み込みは bufio に残りがあればそれだけ、空なら 100,000 バイトを直接読む。末尾が改行 2 つを含む空白の並びなら
   そこで区切る。でなければ 1 バイトずつ先読みし（bufio は 4,096 バイトずつ埋める）、**改行 2 つ**（間は空白・タブ・CR だけ）で終わるか、
@@ -69,17 +69,23 @@
   **空行の無い短い行のファイル（大きなロックファイル・CSV 等）でも区切りは行の途中に来て、またぐ値は検出されない**（AL-094 は長い行だけを挙げていた）。
   空行の多いコードでは区切りは空行の後に来る（行の途中にならない）。
 - 判定（`splits_a_line`）: 区切りの直前が改行でなければ「行の途中」。改行の直後の区切りは、1 行に収まる秘密値をまたがない。
-- **配線しなかった理由（止めて報告）**: `classify` に `long_line` を入れると、既存の試験
+- **最初の段階で配線しなかった理由（止めて報告）**: `classify` に `long_line` を入れると、既存の試験
   `tests/integration/test_gitleaks_trivy_gaps_docker.py::test_real_gitleaks_skips_match_the_recorded_table` の期待値
   `(("archive", 18), ("binary", 41))` が `(("archive", 18), ("binary", 41), ("long_line", 4))` に変わる（実際に配線して実行し、この 1 件だけが
   失敗することを確かめてから戻した。Gitleaks・scan worker 関係の他の 270 件は不変）。原因は表の `LATE_CHUNKS` の 4 ファイル
   （`late_shifted`・`late_after_newline`・`newline_in_peek`・`no_newline_text`）で、どれも 125,000 バイト目の区切りが行の途中に来る
   ＝まさに F3 の状態。「行の長さが 100,000 バイトを超える」という AL-094 の案でも 2 件以上が当たり、期待値は変わる。指示
   （既存のフィクスチャの結果が変わるなら試験を直さずに止めて報告）に従った。
-- 配線するなら: `gitleaks_skips.classify` の `wide_encoding` の後に
-  `elif size > HEAD_BYTES and splits_a_line((root / rel).read_bytes()): out[rel] = coverage.REASON_LONG_LINE`、
-  上の試験の期待値に `("long_line", 4)` を足し注記の件数を合わせる。影響: 空行の無い 125,000 バイト超のファイル（大きな `package-lock.json`・
-  縮小された JS・CSV 等）を含むリポジトリでは Gitleaks が partial になる（正直な欠け。実際にまたぐ秘密値は検出されない）。
+- **判断（2026-12-02）**: 調整役から「配線する」。利用者の常設の指示「推奨で進めて」の範囲とされた。既存の試験の変更は、新たに検出した
+  実際の欠け `("long_line", 4)` を期待値に足すだけ（より厳しくなる。緩めない）なので許される、との判断。
+- 配線: `gitleaks_skips.classify` の `wide_encoding` の後に
+  `elif size > HEAD_BYTES and splits_a_line((root / rel).read_bytes()): out[rel] = coverage.REASON_LONG_LINE`。
+  既存の試験 `test_real_gitleaks_skips_match_the_recorded_table` は、`coverage_gaps` の期待値に `("long_line", 4)` を足し、同じ欠けを文で表した
+  注記の期待値（件数の合計と内訳）を合わせた。他の行は変えていない。
+- **副作用**: 空行の無い 125,000 バイト超のファイル（大きな `package-lock.json` 等のロックファイル・縮小された JS・CSV 等）を含むリポジトリでは、
+  Gitleaks が partial になり、run は completed にならない。正直な欠けである（実際に、区切りをまたぐ秘密値は検出されない）。
+- 実ツールでの前後（`probe_gitleaks_straddle.py`。AL-094 の再現。開始位置 50,000・124,980・124,990・125,000・200,000 の 5 ファイル）:
+  前は `success`・欠けなし（124,980・124,990 は未検出）。後は **`partial`・`(("long_line", 5),)`**（検出の有無は前後で同じ）。
 
 ### F4 Trivy の `-r`・`-c` の先
 
@@ -127,12 +133,12 @@
 | ファイル | 内容 | マーカー |
 |---|---|---|
 | `tests/integration/test_snapshot_collisions.py`（新規、28 件） | F2: 7 種の名前（末尾・先頭の空白、`\`、タブ、`\x1c`、U+3000、NEL）の衝突でどちらも書き出さない・3 者の衝突・単独の正規化で変わる名前（5 種）・途中の空白と ASCII 以外の名前は不変（対照）・制御ファイルの正規化後の名前（6 種）・`git mktree` の同名 2 blob・blob と tree の同名・`app ` と `app/` の中の本物・ファイルシステムの同一視（模した書き出し先）。検査 run（決定的な検査器）: 衝突・正規化で変わる名前で partial・監査・レポート、対照は completed | safety |
-| `tests/contract/test_al099_scanner_gaps.py`（新規、46 件） | F3: 実測した区切りの位置（3 種）・`splits_a_line` の 9 例・安全な区切り。I5: 当たる 8 種・当たらない 10 種・`classify`・アダプター（partial・注記・パスなし）・binary が先。F4: 6 件の数え方・解決と重複の除外（14 行）・循環・not_parsed との併記・対照。I6: 6 件・一覧なし・対照。理由の語が `REASONS` とレポートの言い換えにあり、監査の再マスクで消えない | safety |
+| `tests/contract/test_al099_scanner_gaps.py`（新規、48 件） | F3: 実測した区切りの位置（3 種）・`splits_a_line` の 9 例・安全な区切り・`classify`（縮小された JS・空行の無い CSV は `long_line`、空行の多いコード・100,000 バイト以下は数えない）・アダプター。I5: 当たる 8 種・当たらない 10 種・`classify`・アダプター（partial・注記・パスなし）・binary が先。F4: 6 件の数え方・解決と重複の除外（14 行）・循環・not_parsed との併記・対照。I6: 6 件・一覧なし・対照。理由の語が `REASONS` とレポートの言い換えにあり、監査の再マスクで消えない | safety |
 | `tests/integration/test_al099_gaps_docker.py`（新規、10 件） | 実ツール: F2 の検査 run（2 種の囮で partial、対照 completed、末尾に空白の制御ファイル）・F3 の写しと実 Gitleaks の一致（36 ファイル）・I5・F4（`--list-all-pkgs` を含む）・I6（11 ファイル）・対照 | なし（Docker が無ければ skip。判定は上の safety の試験が保証） |
 
 - 失敗する試験を先に書いた: F2 の試験は実装の前に 26 件失敗することを確かめた。検査器の契約試験は、検査器・レポートの実装を元に戻した状態で
-  46 件中 40 件が失敗することを確かめた（通った 6 件は対照）。
-- 既存の試験は変えていない。
+  46 件中 40 件が失敗することを確かめた（通った 6 件は対照。F3 の `classify` の 2 件は配線の判断の後に足した）。
+- 既存の試験は、F3 の判断に従って `test_real_gitleaks_skips_match_the_recorded_table` の期待値（欠けの組と注記）だけを変えた。他は変えていない。
 - 全体の結果は §6。
 
 ## 5. 再現手順
@@ -155,14 +161,14 @@ print(info.skipped)  # [('app/x.py', 'path_collision'), ('app/x.py ', 'path_coll
 
 ## 6. 全体の試験
 
-`scripts/check-python.sh -q -rs`: **4594 passed, 16 skipped**（10 分 13 秒）、`safety tests: no skips`、終了コード 0。
+`scripts/check-python.sh -q -rs`: F3 の配線の前は **4594 passed, 16 skipped**（10 分 13 秒）、配線の後は **4596 passed, 16 skipped**（10 分 29 秒。増えた 2 件は F3 の契約試験）。どちらも `safety tests: no skips`、終了コード 0。
 skip の内訳はすべて環境によるもので、この変更とは関係しない: Bandit のイメージが未ビルド 7 件・Opengrep のイメージが未ビルド 8 件・
 `test_trivy_docker.py` の脆弱性 DB の取得の失敗 1 件（ネットワーク）。AL-099 の実ツールの試験 10 件は skip せずに通った。
 `ruff check`・`ruff format --check`・`mypy`（125 ファイル）はすべて問題なし。
 
 ## 7. 既知の制限
 
-- **F3 は未配線**（§F3）。`long_line` は判定・語・表示を用意したが、`classify` から呼ばない。承認後に 1 行と既存の試験の期待値を変える。
+- F3 により、空行の無い大きなファイル（ロックファイル・縮小された JS・CSV）を含むリポジトリは Gitleaks が partial になる（§F3 の副作用）。
 - F3 の判定は 1 行に収まる秘密値だけを扱う。改行の直後の区切りで、複数行にまたがる値（PEM の秘密鍵等）が分かれる場合は数えない（Gitleaks の設計）。
 - I5: 先頭 100,000 バイトだけで判定する（途中から UTF-16 になるファイルは数えない）。NUL が 8 個未満の UTF-16 のテキスト（ASCII を含まない）は
   数えない（ASCII の秘密値を含みえないため）。UTF-16 の Python のコード等、他の検査器での扱いは対象外（F1 は AL-098）。

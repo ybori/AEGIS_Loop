@@ -105,6 +105,31 @@ def test_safe_boundary_only_after_two_newlines() -> None:
     assert gitleaks_skips.read_boundaries(head2 + one_line(10)) == [100_000]
 
 
+def test_classify_long_line(tmp_path: Path) -> None:
+    root = _write(
+        tmp_path / "snap",
+        {
+            "dist/app.min.js": one_line(400_000),
+            "data/big.csv": short_lines(400_000),
+            "app/big.py": blank_lines(400_000),  # 区切りは空行の後（行の途中にならない）
+            "app/small.js": one_line(100_000),  # 最初の読み込みで終わる
+        },
+    )
+    assert gitleaks_skips.classify(root) == {
+        "dist/app.min.js": "long_line",
+        "data/big.csv": "long_line",
+    }
+
+
+def test_gitleaks_long_line_makes_result_partial(tmp_path: Path) -> None:
+    root = _write(tmp_path / "snap", {"app/plain.py": TOKEN_LINE, "a.min.js": one_line(130_000)})
+    r = _gl_scan(root, [_LEAK])
+    assert r.status is ScannerRunStatus.PARTIAL
+    assert r.coverage_gaps == (("long_line", 1),)
+    assert r.notes == ("1 target files were not scanned by gitleaks (long_line=1)",)
+    assert len(r.observations) == 1
+
+
 # --- I5: UTF-16・UTF-32 のテキスト ---------------------------------------------------
 
 WIDE = {

@@ -337,8 +337,8 @@ def splits_a_line(data: bytes) -> bool:
 def classify(root: Path) -> dict[str, str]:
     """Gitleaks が検査しない（または結果を変えうる）ファイル（相対パス → 理由）。
 
-    理由は coverage の固定の語（control_file・archive・binary・wide_encoding）。判定の順は
-    Gitleaks と同じ（名前 → 内容）。空のファイルは数えない。リンクは辿らない。
+    理由は coverage の固定の語（control_file・archive・binary・wide_encoding・long_line）。
+    判定の順は Gitleaks と同じ（名前 → 内容）。空のファイルは数えない。リンクは辿らない。
     """
 
     out: dict[str, str] = {}
@@ -353,9 +353,9 @@ def classify(root: Path) -> dict[str, str]:
             out[rel] = coverage.REASON_BINARY
         elif _head_is_wide(root / rel):
             out[rel] = coverage.REASON_WIDE_ENCODING
-        # F3（long_line）は splits_a_line で判定できるが、まだ classify に入れていない。入れると
-        # 既存の試験 test_real_gitleaks_skips_match_the_recorded_table の表（LATE_CHUNKS の 4 件）の
-        # 期待値が変わるため、承認を待つ（docs/evidence/AL-099-snapshot-collisions.md §F3）
+        elif size > HEAD_BYTES and splits_a_line((root / rel).read_bytes()):
+            # F3: 読み込みの区切りが行の途中に来る（区切りをまたぐ秘密値を検出しない）
+            out[rel] = coverage.REASON_LONG_LINE
     return out
 
 
