@@ -12,6 +12,10 @@ AI が提案した差分を適用する前に検証する。方針:
 - 行の定義は 1 つ（AL-084）: 差分全体の CRLF を LF にした後、`\n` で区切る。ハンクの行の中に
   単独の `\r` など改行と見なされうる文字があれば拒否する。追加行の制御文字・双方向制御文字も拒否し、
   禁止語は元の行と NFKC で正規化した行の両方で照合する。
+- 符号化の宣言（PEP 263）は変えさせない（AL-098 / AL-094 F1）: 1・2 行目の宣言を足す・消す・
+  変える差分と、宣言の効き方（1 行目の後の 2 行目の宣言が効くか・行のずれ・BOM）を変える差分を
+  拒否する。
+  追加行の見えない文字（書式文字・不可視の識別子文字）も拒否する（AL-094 I1）。
 
 適用自体は applier.py（AL-038）。ここでは検証と解析のみ。
 """
@@ -25,6 +29,9 @@ import sys
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
+from itertools import product
+
+from .source_encoding import BOM, DECLARATION_LINES, declaration_state, is_declaration_line
 
 # 禁止パス（これらを変更する差分は適用しない）。前方一致・サフィックスで判定。
 FORBIDDEN_PREFIXES: tuple[str, ...] = (
@@ -184,6 +191,15 @@ _LINE_BREAK_IN_LINE = re.compile("[\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]")
 # （Bidi_Control: U+061C・U+200E・U+200F・U+202A〜202E・U+2066〜2069。Trojan Source の手口）
 _CONTROL_IN_ADDED = re.compile(
     "[\x00-\x08\x0a-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]"
+)
+# AL-098 / AL-094 I1: 追加行に許さない見えない文字。一般カテゴリ Cf（幅の無い空白・結合子・
+# U+FEFF・U+00AD・タグ文字等）は別に判定し、ここには Cf 以外の Default_Ignorable_Code_Point
+# （Unicode の DerivedCoreProperties。ハングルの埋め字 U+115F・U+1160・U+3164・U+FFA0 は Python の
+# 識別子に使える）を並べる。行頭の BOM は 1 行目に限り、宣言の検査（BOM の有無を比べる）に任せる。
+_INVISIBLE_IN_ADDED = re.compile(
+    "[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f"
+    "\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufff8"
+    "\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0000-\U000e0fff]"
 )
 
 
@@ -346,7 +362,7 @@ def _check_line_breaks(line: str) -> None:
         )
 
 
-def _parse_hunk(src: _Lines, header: str, check_added: Callable[[str], None] | None) -> Hunk:
+def _parse_hunk(src: _Lines, header: str, check_added: Callable[[str, int], None] | None) -> Hunk:
     _check_line_breaks(header)
     m = _HUNK_HEADER.fullmatch(header)
     if not m:
@@ -357,6 +373,7 @@ def _parse_hunk(src: _Lines, header: str, check_added: Callable[[str], None] | N
     if not (old_len or new_len) or (old_len and not old_start) or (new_len and not new_start):
         raise _bad_hunk(f"malformed hunk header: {header[:80]!r}")
     body: list[str] = []
+    new_at = new_start - 1 if new_len else new_start  # 新しい側の 0 起点の開始位置
     old_seen = new_seen = 0
     old_nonl = new_nonl = False
     after_marker = False
@@ -393,7 +410,7 @@ def _parse_hunk(src: _Lines, header: str, check_added: Callable[[str], None] | N
         elif tag == "+" and new_seen < new_len:
             new_seen += 1
             if check_added is not None:
-                check_added(line)
+                check_added(line, new_at + new_seen)  # 新しい側の行番号（1 起点）
         else:
             raise _bad_hunk(f"hunk body does not match its header: {line[:40]!r}")
         if (old_nonl and tag in " -") or (new_nonl and tag in " +"):
@@ -406,7 +423,7 @@ def _parse_hunk(src: _Lines, header: str, check_added: Callable[[str], None] | N
     return Hunk(old_start, old_len, new_start, new_len, tuple(body), old_nonl, new_nonl)
 
 
-def _parse_file(src: _Lines, check_added: Callable[[str], None] | None) -> FilePatch:
+def _parse_file(src: _Lines, check_added: Callable[[str, int], None] | None) -> FilePatch:
     path = _diff_git_path(src.lines[src.i])
     src.i += 1
     # 拡張ヘッダーは index 行（任意・1 回）だけを認める（モードの変更等は適用器が当てない）
@@ -454,7 +471,7 @@ def _parse_file(src: _Lines, check_added: Callable[[str], None] | None) -> FileP
     return FilePatch(path, tuple(hunks))
 
 
-def _parse(diff_text: str, check_added: Callable[[str], None] | None) -> tuple[FilePatch, ...]:
+def _parse(diff_text: str, check_added: Callable[[str, int], None] | None) -> tuple[FilePatch, ...]:
     src = _Lines(diff_text)
     while src.peek() == "":
         src.i += 1  # 先頭の空行
@@ -474,16 +491,136 @@ def parse_patch(diff_text: str) -> tuple[FilePatch, ...]:
     return _parse(diff_text, None)
 
 
-def _check_added_line(line: str) -> None:
+def _has_invisible(text: str) -> bool:
+    """見えない文字（Cf と Default_Ignorable_Code_Point）を含むか（AL-098 / AL-094 I1）。"""
+
+    if text.isascii():
+        return False
+    return bool(_INVISIBLE_IN_ADDED.search(text)) or any(
+        unicodedata.category(c) == "Cf" for c in text
+    )
+
+
+def _check_added_line(line: str, new_lineno: int) -> None:
     if _CONTROL_IN_ADDED.search(line):  # AL-084 / AL-082 I1
         raise PatchRejected(
             "control_character", f"added line contains a control character: {line[:40]!r}"
+        )
+    body = line[1:]
+    if new_lineno == 1 and body.startswith(BOM):
+        body = body[len(BOM) :]  # 1 行目の先頭の BOM は宣言の検査が BOM の有無を比べる
+    if _has_invisible(body):
+        raise PatchRejected(
+            "invisible_character",
+            f"added line contains an invisible or format character: {line[:40]!r}",
         )
     # AL-084 / AL-082 F3: Python は識別子を NFKC で正規化する（全角の `ｍｏｄｕｌｅｓ` は
     # `modules`）。正規化した行と元の行の両方を照合する（正規化で語の境界が消える形が
     # あるため、元の行も残す）
     if _TEST_WEAKENING.search(line) or _TEST_WEAKENING.search(unicodedata.normalize("NFKC", line)):
         raise PatchRejected("test_weakening", "patch appears to weaken tests/checks")
+
+
+# 差分に見えない行（ハンクの外の変わらない行）の代わりに当てはめる行の種類。宣言の効き方は、行が
+# 宣言の形か・空行かコメントか・それ以外かだけで決まる
+_UNKNOWN_KINDS = ("x = 0", "#", "# coding: latin-1")
+
+
+@dataclass
+class _Head:
+    """差分の前後の 1・2 行目。値は行の内容（str）か、差分に見えない元の行の番号（int）。
+
+    ハンクの外の行は変わらないので、前後で同じ番号（同じ「見えない行」）になる。
+    """
+
+    old: dict[int, str | int]
+    new: dict[int, str | int]
+    changes: list[tuple[str, int]]  # 1・2 行目に当たる追加行・削除行（行, その側の行番号）
+
+
+def _head(fp: FilePatch) -> _Head:
+    limit = DECLARATION_LINES
+    head = _Head({}, {}, [])
+    old_pos = new_pos = 1  # 次に並べる行番号（1 起点）
+
+    def unchanged(value: str | int) -> None:
+        nonlocal old_pos, new_pos
+        head.old[old_pos] = head.new[new_pos] = value
+        old_pos += 1
+        new_pos += 1
+
+    for hk in fp.hunks:
+        if old_pos > limit and new_pos > limit:
+            break
+        old_at = hk.old_start - 1 if hk.old_len else hk.old_start
+        while old_pos <= old_at and (old_pos <= limit or new_pos <= limit):
+            unchanged(old_pos)
+        old_pos, new_pos = old_at + 1, (hk.new_start - 1 if hk.new_len else hk.new_start) + 1
+        for ln in hk.lines:
+            tag, text = ln[:1], ln[1:]
+            if tag == " ":
+                unchanged(text)
+            elif tag == "-":
+                head.old[old_pos] = text
+                if old_pos <= limit:
+                    head.changes.append((text, old_pos))
+                old_pos += 1
+            else:
+                head.new[new_pos] = text
+                if new_pos <= limit:
+                    head.changes.append((text, new_pos))
+                new_pos += 1
+    while old_pos <= limit or new_pos <= limit:
+        unchanged(old_pos)  # 最後のハンクの後ろの行（ファイルの終わりかもしれない）
+    return head
+
+
+def _strip_bom(text: str, lineno: int) -> str:
+    return text[len(BOM) :] if lineno == 1 and text.startswith(BOM) else text
+
+
+def _check_declarations(fp: FilePatch) -> None:
+    """符号化の宣言（PEP 263）を足す・消す・変える差分を拒否する（AL-098 / AL-094 F1）。
+
+    差分から見える行だけで判定する。
+    1. 1・2 行目に当たる追加行・削除行が宣言の形なら、効くかどうかに依らず拒否する。
+    2. 1・2 行目に当たる追加行・削除行があれば、前後の宣言の状態（宣言の形の行・効いている宣言・
+       BOM）を比べる。見えない行は「コードの行」として比べ、見える 1・2 行目に宣言の形の行か BOM が
+       あれば、見えない行がどの種類（コード・コメント・宣言）でも状態が変わらないことを求める。
+    見えない行だけが関わる形（文脈の無い差分で先頭に行を足し、元の 1 行目が見えない等）は、
+    適用器がファイル全体で同じ比較をやり直して拒否する。
+    """
+
+    head = _head(fp)
+    if not head.changes:
+        return  # 1・2 行目は前後で同じ行
+    reject = PatchRejected(
+        "encoding_declaration",
+        f"{fp.path}: patch adds, removes or changes an encoding declaration (PEP 263)",
+    )
+    if any(is_declaration_line(_strip_bom(text, n)) for text, n in head.changes):
+        raise reject
+    rows = range(1, DECLARATION_LINES + 1)
+    shown = [(n, v) for side in (head.old, head.new) for n in rows if isinstance(v := side[n], str)]
+    risky = any(
+        (n == 1 and v.startswith(BOM)) or is_declaration_line(_strip_bom(v, n)) for n, v in shown
+    )
+    hidden = sorted(
+        {v for side in (head.old, head.new) for n in rows if isinstance(v := side[n], int)}
+    )
+    kinds = (
+        product(_UNKNOWN_KINDS, repeat=len(hidden))
+        if risky
+        else [(_UNKNOWN_KINDS[0],) * len(hidden)]
+    )
+    for chosen in kinds:
+        fill = dict(zip(hidden, chosen, strict=True))
+        before, after = (
+            declaration_state(*(v if isinstance(v := side[n], str) else fill[v] for n in rows))
+            for side in (head.old, head.new)
+        )
+        if before != after:
+            raise reject
 
 
 def validate_patch(
@@ -495,6 +632,8 @@ def validate_patch(
     if not diff_text.strip():
         raise PatchRejected("empty_patch", "patch is empty")
     parsed = _parse(diff_text, _check_added_line)
+    for fp in parsed:
+        _check_declarations(fp)
     files = [fp.path for fp in parsed]
     added = sum(ln[:1] == "+" for fp in parsed for hk in fp.hunks for ln in hk.lines)
     removed = sum(ln[:1] == "-" for fp in parsed for hk in fp.hunks for ln in hk.lines)

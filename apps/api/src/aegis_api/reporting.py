@@ -87,6 +87,11 @@ _GAP_LABELS = {
     "snapshot size limit": "合計サイズの上限を超えた分のファイル",
     "submodule": "サブモジュール",
     "unsafe path": "安全でない場所を指すファイル",
+    # AL-098: 書き出したが、Python が UTF-8 以外の宣言に従って読むため検査の結果を信頼できない
+    "non_utf8_encoding": (
+        "UTF-8 以外の符号化の宣言（# -*- coding: … -*-）を持つ Python のファイル"
+        "（検査器が読んだ内容と、Python が実行する内容が食い違うおそれがある）"
+    ),
 }
 
 
