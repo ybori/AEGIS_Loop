@@ -255,6 +255,18 @@ _HARDENING: tuple[str, ...] = (
 )
 
 
+# AL-080 L2（AL-076）: ホスト判定の再現テストの実行器には、仕様（security_tests/*.repro.json）を
+# 見せない。仕様はホストだけが読む（期待は標準入力でも渡さない）。/input の security_tests/ を空の
+# 読み取り専用 tmpfs で覆う（docker はマウント先の浅い順に重ねるため、/input の後に重なる）。
+# これが無いと、仕様を実行時に読み、フレームから合言葉と記録用の fd を取って期待どおりの記録を書く
+# 汎用の差分で、直していない対象が passed になった。実行器が呼べるモジュールは security_tests/ に
+# 置けない（host_repro._RESERVED_TOP）ため、実行に必要なものは減らない。
+_HIDE_SPEC_DIR: tuple[str, ...] = (
+    "--tmpfs",
+    f"{_INPUT_MOUNT}/{SECURITY_TEST_DIR}:ro,noexec,nosuid,nodev,size=4k,mode=0555",
+)
+
+
 def _manifest_entries(snapshot_root: Path, suite_dir: str) -> list[str]:
     entries: list[str] = []
     base = snapshot_root / suite_dir
@@ -431,6 +443,7 @@ class ContainerUnittestRunner:
             f"{TARGET_PATH_ENV}={target_path}",
             "-v",
             f"{snapshot_root.resolve()}:{_INPUT_MOUNT}:ro",
+            *_HIDE_SPEC_DIR,
             "-w",
             _INPUT_MOUNT,
             self.image,

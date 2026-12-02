@@ -302,6 +302,104 @@ def reference_triggers() -> dict[str, str]:
             return _triggers(conn)
 
 
+# AL-080 L3（AL-076）: スキーマの全オブジェクト（表・索引・トリガー・ビュー）の照合。
+# 1 件 = (type, name, tbl_name, 正規化した sql)。sql が無いもの（自動索引）は None。
+SchemaObject = tuple[str, str, str, str | None]
+_TABLE_CONSTRAINT_HEADS = frozenset({"CONSTRAINT", "PRIMARY", "UNIQUE", "CHECK", "FOREIGN"})
+
+
+def _split_table_body(sql: str) -> tuple[str, list[str], str] | None:
+    """`CREATE TABLE x (...) tail` を (先頭, 括弧内の最上位の要素, 末尾) に分ける。
+
+    文字列・識別子の引用（'…' "…" `…` […]）と入れ子の括弧の中のカンマでは分けない。
+    形が読めなければ None（呼び出し側は正規化せず原文で比べる = 一致しなければ拒否）。
+    """
+
+    start = sql.find("(")
+    if start < 0:
+        return None
+    items: list[str] = []
+    depth = 0
+    quote: str | None = None
+    closing_quote = {"'": "'", '"': '"', "`": "`", "[": "]"}
+    begin = start + 1
+    i = start
+    while i < len(sql):
+        ch = sql[i]
+        if quote is not None:
+            if ch == quote:
+                # 引用符の二重化（'it''s'）は次の文字も同じ引用符
+                if quote != "]" and i + 1 < len(sql) and sql[i + 1] == quote:
+                    i += 2
+                    continue
+                quote = None
+        elif ch in closing_quote:
+            quote = closing_quote[ch]
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                items.append(sql[begin:i].strip())
+                return sql[:start].strip(), items, sql[i + 1 :].strip()
+        elif ch == "," and depth == 1:
+            items.append(sql[begin:i].strip())
+            begin = i + 1
+        i += 1
+    return None
+
+
+def normalize_schema_sql(kind: str, sql: str | None) -> str | None:
+    """比較用の sql。表の制約（CONSTRAINT / PRIMARY KEY / UNIQUE / CHECK / FOREIGN KEY）の並びだけを
+    揃える。列の並び・各要素の文字列・索引・トリガー・ビューの sql は変えない。
+
+    Alembic の batch 操作は表を作り直すときに表の制約を順不同で書く（同じマイグレーションを
+    2 回実行しても並びが変わる）。並びは SQLite の意味に影響しない。
+    """
+
+    if sql is None or kind != "table":
+        return sql
+    parts = _split_table_body(sql)
+    if parts is None:
+        return sql
+    head, items, tail = parts
+    if not all(items):
+        return sql  # 空の要素がある等、形が想定外（原文で比べる）
+    columns: list[str] = []
+    constraints: list[str] = []
+    for it in items:
+        is_constraint = it.split(None, 1)[0].upper() in _TABLE_CONSTRAINT_HEADS
+        (constraints if is_constraint else columns).append(it)
+    return f"{head} ({', '.join(columns + sorted(constraints))}) {tail}".rstrip()
+
+
+def schema_objects(conn: sqlite3.Connection) -> list[SchemaObject]:
+    """sqlite_master の全行（並べ替え済み・比較用に正規化済み）。"""
+
+    rows = conn.execute("SELECT type, name, tbl_name, sql FROM sqlite_master").fetchall()
+    out: list[SchemaObject] = []
+    for kind, name, tbl, sql in rows:
+        if not all(isinstance(v, str) for v in (kind, name, tbl)) or not (
+            sql is None or isinstance(sql, str)
+        ):
+            raise BackupError("schema_mismatch", "DB のスキーマが読めない形です。")
+        out.append((kind, name, tbl, normalize_schema_sql(kind, sql)))
+    return sorted(out, key=lambda o: (o[0], o[1], o[2], o[3] or ""))
+
+
+@cache
+def reference_schema() -> tuple[SchemaObject, ...]:
+    """この版のマイグレーションで作った空の DB の全スキーマオブジェクト（比較の基準）。"""
+
+    from .db.migrate import upgrade
+
+    with tempfile.TemporaryDirectory(prefix="aegis-ref-") as d:
+        ref = Path(d) / "ref.sqlite"
+        upgrade(ref)
+        with closing(_open_sqlite(ref)) as conn:
+            return tuple(schema_objects(conn))
+
+
 def _triggers(conn: sqlite3.Connection) -> dict[str, str]:
     rows = conn.execute(
         "SELECT name, sql FROM sqlite_master WHERE type = 'trigger' ORDER BY name"
@@ -361,6 +459,14 @@ def _check_schema(conn: sqlite3.Connection, *, expect_revision: str | None = Non
                 "trigger_mismatch",
                 "監査の追記専用・終端不変のトリガーが欠落または変更されています。",
             )
+    # AL-080 L3: 表・索引・トリガー・ビューの全件が、この版のマイグレーションで作った基準と
+    # 一致すること（余分・欠落・定義の違いを拒否する。例: 検証結果を書き換える余分なトリガー）。
+    # スキーマ版は上で head と一致を確認済み（基準も head で作る）。
+    if tuple(schema_objects(conn)) != reference_schema():
+        raise BackupError(
+            "schema_mismatch",
+            "DB のスキーマ（表・索引・トリガー・ビュー）がこの版の定義と一致しません。",
+        )
     return rev
 
 
