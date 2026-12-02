@@ -22,6 +22,9 @@ AL-073 / ADR-026 案 G: `security_tests/*.repro.json`（関数単位の宣言的
 実行器も対象コードを実行するため、受け入れ条件は固定テストと同じ（静的境界の受け入れ・実測
 VERIFIED・対象のテスト実行の受け入れの 3 つ。`select_test_runner` が選ばなければ
 `DisabledTestRunner` で UNKNOWN）。
+
+AL-077: コンテナの出力（標準出力・標準エラー）が UTF-8 として読めなければ、どの実行（固定テスト・
+再現テスト・ホスト判定の実行器）も UNKNOWN にする（エラーで止めない・置換して読み進めない）。
 """
 
 from __future__ import annotations
@@ -443,7 +446,7 @@ class ContainerUnittestRunner:
             )
         except subprocess.TimeoutExpired:
             return unknown_run("timeout", count)
-        except (OSError, ValueError):  # 起動の失敗・出力が文字として読めない
+        except (OSError, ValueError):  # 起動の失敗・出力が文字として読めない（AL-077）
             return unknown_run("container_error", count)
         if proc.returncode != 0:
             return unknown_run("exit_nonzero", count)
@@ -499,6 +502,11 @@ class ContainerUnittestRunner:
             proc = run_container(cmd, name, input=nonce + "\n", timeout=self.timeout)
         except (subprocess.TimeoutExpired, OSError):
             return None  # 停止の成否に依らず検査不能（停止の失敗はログに残る）
+        except UnicodeDecodeError:
+            # AL-077: 対象が標準出力・標準エラーに不正な UTF-8 を書いた。出力を文字として読めず、
+            # 合言葉付きの結果を確かめられないので検査不能（置換して読み進めることはしない）。
+            # コンテナの停止・削除の確認は run_container が例外の経路で済ませている（AL-066）。
+            return None
         return parse_wrapper_result(proc.stdout or "", nonce)
 
 
