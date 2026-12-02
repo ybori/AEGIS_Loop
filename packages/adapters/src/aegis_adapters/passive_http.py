@@ -4,11 +4,14 @@
 取り込む。能動的な探索・攻撃は行わない（受動のみ）。
 
 安全境界（最重要）:
-- 動的検査は専用 VM 境界が VERIFIED のときだけ実行できる。境界が未確認なら実行せず、
-  status=not_run（または error）を返す。この判定は呼び出し側（ポリシー評価 AL-007）でも
-  行うが、アダプター自身も境界状態を受け取り、未確認なら何もしない（多重防御）。
-- 送信先は登録済み対象アプリのみ（ZAP 側の設定と egress 制御で固定）。本アダプターは
-  その結果の取り込みに責務を限定する。
+- 動的検査は動的検査の境界（DYNAMIC_VM か、ADR-024 のコンテナラボ DYNAMIC_CONTAINER）が
+  VERIFIED のときだけ実行できる。この判定は呼び出し側（ポリシー評価 AL-007、
+  safety.REQUIRED_BOUNDARY）が行い、アダプター自身も渡された境界の報告を受け取って、
+  VERIFIED でなければ取り込まず status=not_run を返す（多重防御）。アダプターは報告の
+  種別は確かめず、状態だけを見る。
+- 送信先は登録済み対象アプリのみ（ZAP 側の設定と egress 制御で固定する想定）。本アダプターは
+  その結果の取り込みに責務を限定する。ZAP を起動する実行コードは無く（AL-052 の記録）、
+  本アダプターは製品の経路から呼ばれない（取り込みの契約と試験だけ）。
 """
 
 from __future__ import annotations
@@ -33,7 +36,7 @@ RULE_NAMESPACE = "zap"
 
 @dataclass(frozen=True)
 class PassiveHttpResult:
-    """ZAP 受動検査の生結果（取り込み対象）。VM 側で生成されマスク済み。"""
+    """ZAP 受動検査の生結果（取り込み対象）。隔離境界の中で生成されマスク済みであることが前提。"""
 
     status: ScannerRunStatus
     observations: tuple[Observation, ...]
@@ -51,7 +54,7 @@ class PassiveHttpAdapter:
         return PASSIVE_VERSION
 
     def ingest(self, boundary: BoundaryReport, result: PassiveHttpResult | None) -> ScannerResult:
-        """VM 境界が VERIFIED のときのみ結果を取り込む。未確認なら not_run。"""
+        """渡された動的検査の境界が VERIFIED のときのみ結果を取り込む。未確認なら not_run。"""
 
         if boundary.status() is not BoundaryStatus.VERIFIED:
             return ScannerResult(

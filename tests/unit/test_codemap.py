@@ -85,6 +85,7 @@ def test_inventory_modules_functions_classes_imports(cm: CodeMap) -> None:
     assert f.chars > 0
 
 
+@pytest.mark.safety  # AL-067: コードの地図に本文を出さない（ADR-021 §K.2）
 def test_no_code_text_in_output(raw: dict[str, Any]) -> None:
     text = json.dumps(raw)
     for needle in ("check_output(cmd", "SELECT * FROM", "ping -c 1", "request.args"):
@@ -412,6 +413,7 @@ def test_coverage_metrics(cm: CodeMap, slices: Any) -> None:
     assert m["lines_in_slices_unique"] <= m["lines_total"]
 
 
+@pytest.mark.safety  # AL-067: 網羅の記録に本文を出さない（ADR-021 §K.2）
 def test_coverage_document_has_no_code_and_review_slots(cm: CodeMap, slices: Any) -> None:
     doc = coverage_document(cm, slices, commit="a" * 40)
     text = json.dumps(doc)

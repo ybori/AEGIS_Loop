@@ -35,7 +35,9 @@ class Settings:
     session_ttl: timedelta = timedelta(hours=12)
     login_max_failures: int = 10
     login_failure_window: timedelta = timedelta(minutes=5)
-    # 人間が明示的に受け入れた場合のみ有効になる境界（ADR 予定: AL-021 で起票）。既定は無効
+    # ADR-013: 固定テスト実行（対象コードの実行）のコンテナ境界を人間が明示的に受け入れる設定。
+    # 静的コンテナ境界の実測もこれが true のときだけ行う（boundaries.measure_static_boundary、
+    # 脅威モデル §8 G7）。既定は無効
     accept_container_test_boundary: bool = False
     # AL-042 / ADR-014: 固定テスト用に PyPI から wheel のみ導入。上記の受け入れも必要。既定は無効
     accept_test_dependency_install: bool = False

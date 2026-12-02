@@ -221,6 +221,7 @@ def test_src_layout_and_script_names(tmp_path: Path) -> None:
     assert ("Lab-1/run-me.py", "w", "command") in sites  # import できない名前のスクリプト
 
 
+@pytest.mark.safety  # AL-067: 対象コードを import・実行しない
 def test_deterministic_and_never_executes(tmp_path: Path) -> None:
     marker = tmp_path / "executed"
     root = _write(
@@ -237,6 +238,7 @@ def test_deterministic_and_never_executes(tmp_path: Path) -> None:
     assert not marker.exists()  # 構文解析のみ（import・実行しない）
 
 
+@pytest.mark.safety  # AL-067: シンボリックリンクをたどらない・上限を守る
 def test_bounds_skip_large_unparsable_and_symlinked_files(tmp_path: Path) -> None:
     root = tmp_path / "snap"
     root.mkdir()

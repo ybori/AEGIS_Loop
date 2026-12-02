@@ -2,7 +2,14 @@
 
 原則:
 - 既定拒否。判定に必要な情報が欠ける・不明な場合は拒否する。
-- 境界（隔離）が確認できない操作は実行しない。動的検査は VM 境界の確認が必須。
+- 境界（隔離）が確認できない操作は実行しない。動的検査（START_DYNAMIC_SCAN）は、動的 VM 境界
+  （DYNAMIC_VM）か能動検査コンテナラボの境界（DYNAMIC_CONTAINER、ADR-024）のいずれかが
+  VERIFIED でなければ拒否する。静的コンテナ境界では代替できない。VM 方式は未提供のため、
+  現状 VERIFIED になりうるのはコンテナラボだけ
+  （`aegis_api.boundary_check.check_dynamic_vm_boundary` は常に不合格）。
+- 能動検査は API・CLI に配線していない（AL-058 の時点）。START_DYNAMIC_SCAN を判定するのは
+  ライブラリの無人キャンペーン（`campaign.campaign_step` → `stop_reasons`）だけで、連続検査
+  （`aegis_adapters.active_campaign`）が送信の束の前ごとにラボの境界を測り直して渡す。
 - 判定結果は理由コードを持ち、監査記録（AL-004 以降）にそのまま残せる。
 
 永続化・バージョン管理されたポリシーの評価は AL-007 でこの判定の上に構築する。
@@ -48,7 +55,8 @@ class BoundaryStatus(StrEnum):
 class BoundaryKind(StrEnum):
     # ADR-009: 静的検査用の使い捨てコンテナ（network none / read-only / cap-drop ALL）
     STATIC_CONTAINER = "static_container"
-    # 動的検査用の専用 VM（AL-009 で検証。未検証の間は常に拒否）
+    # 動的検査用の専用 VM（ADR-009・ADR-012。将来の選択肢）。VM 方式が未提供のため、
+    # 境界検証（boundary_check.check_dynamic_vm_boundary）は常に不合格で VERIFIED にならない
     DYNAMIC_VM = "dynamic_vm"
     # ADR-024: 動的・能動検査用の隔離コンテナラボ。対象アプリを network=none で起動し、
     # 固定検査器を対象の network namespace だけに参加させる。外部・ホスト管理面・
@@ -94,7 +102,10 @@ REQUIRED_BOUNDARY: Mapping[Operation, frozenset[BoundaryKind]] = {
     Operation.START_DYNAMIC_SCAN: frozenset(
         {BoundaryKind.DYNAMIC_VM, BoundaryKind.DYNAMIC_CONTAINER}
     ),
-    # 再検証は検査と同じ境界で行う（02-design §7 Verifier）。動的再検証は AL-021 で追加。
+    # 再検証は検査と同じ境界で行う（02-design §7 Verifier）。製品の再検証（verify_worker、
+    # AL-038）は静的コンテナ境界。能動検査での修正の再検証（aegis_adapters.active_reverify、
+    # AL-037/AL-056/AL-058）はこの表を通らず、各側のラボ（製品の実装は AppLab、境界は
+    # DYNAMIC_CONTAINER）の境界が VERIFIED のときだけ送る（API・CLI には未配線）。
     Operation.VERIFY_REPAIR: frozenset({BoundaryKind.STATIC_CONTAINER}),
 }
 

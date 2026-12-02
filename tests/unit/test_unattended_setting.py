@@ -8,6 +8,9 @@ import pytest
 
 from aegis_api.settings import Settings, load_settings
 
+# AL-067: 無人能動検査が既定で無効・bool 以外を拒否することは安全上の約束（ADR-012）。
+pytestmark = pytest.mark.safety
+
 
 def test_unattended_default_off(tmp_path: Path) -> None:
     assert load_settings(tmp_path).unattended_active_testing is False
