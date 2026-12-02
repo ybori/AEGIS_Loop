@@ -26,16 +26,25 @@ import os
 import re
 import sys
 import time
+from collections import deque
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-FORMAT_VERSION = 1
+# 出力形式の版。v3（AL-088 / ADR-031）: グラフの項目（関数の仮引数・戻り値・デコレーター・印、
+# 入口の源、近似的なデータの流れ、解決できなかった呼び出しの理由）を足した。2 は使わない
+# （AL-048 の固定の安全試験が「format 2 は未知の版として拒否する」ことを確かめているため、
+# 既存の試験を変えずに版を上げる。1 以外・3 以外の値はどれも拒否される）。
+FORMAT_VERSION = 3
 # 危険な呼び出し・入口の判定規則の版。規則を変えたら上げる（記憶の再利用判定に使う）。
 # v2（AL-062）: try/except の代替 import の別名でも危険な呼び出しを判定する。種の指定できる
 # 乱数生成器の作成（random.Random・numpy.random.RandomState・numpy.random.default_rng）を加える。
+# AL-088 では危険な呼び出し・入口の規則を変えていないため上げない（切り出しと記憶はそのまま）。
 CATALOG_VERSION = "codemap-catalog-v2"
+# 要求パラメータの源の一覧（ADR-031 U5）と、関数の要約の印の一覧の版。
+SOURCES_CATALOG = "codemap-sources-v1"
+MARKERS_CATALOG = "codemap-markers-v1"
 
 # --- 上限（決定的・有界） --------------------------------------------------------------
 MAX_FILES = 20_000
@@ -51,6 +60,13 @@ MAX_LINES = 1_000_000  # 1 ファイルの行数上限（行番号の上限と�
 MAX_DOTTED_PARTS = 8
 TIME_LIMIT_SECONDS = 240.0
 MAX_AST_DEPTH = 400  # これより深い入れ子のファイルは解析しない（再帰の暴走を避ける）
+# グラフの項目（AL-088 / ADR-031）
+MAX_PARAMS = 64  # 出す仮引数の数（位置は 0〜63）
+MAX_SOURCES = 100_000  # 入口の源の総数
+MAX_SOURCES_PER_FUNCTION = 32
+MAX_FLOWS = 1_000_000
+MAX_GAPS = 1_000_000
+MAX_FLOW_ROUNDS = 64  # 関数内の名前の代入の繰り返し（これで止まらなければ flow_limit）
 
 _IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,99}$")
 _PATH_RE = re.compile(
@@ -131,8 +147,41 @@ TRUNCATION_REASONS = frozenset(
         "sink_limit",
         "entry_limit",
         "import_limit",
+        "source_limit",
+        "flow_limit",
+        "gap_limit",
     }
 )
+# --- グラフの固定の語（AL-088 / ADR-031） -------------------------------------------------
+# 入口の源の種類。"param" は入口の関数の仮引数（ルートの URL 変数・ツールの引数など）。
+SOURCE_KINDS = frozenset(
+    {
+        "param",
+        "request-query",
+        "request-body",
+        "request-cookies",
+        "request-headers",
+        "request-files",
+        "request-path",
+        "argv",
+    }
+)
+# 解決できなかった呼び出し（検査範囲の欠け）の理由
+GAP_REASONS = frozenset(
+    {
+        "dynamic-getattr",
+        "call-of-call",
+        "unknown-receiver",
+        "subscript-dispatch",
+        "dynamic-import",
+        "star-args",
+        "kwargs-unmapped",
+        "other",
+    }
+)
+FUNCTION_MARKS = frozenset({"auth_check", "input_validation"})
+FLOW_TARGETS = frozenset({"call", "sink", "gap"})
+FLOW_ORIGINS = frozenset({"param", "source"})
 SKIP_REASONS = frozenset(
     {
         "unsupported_path",
@@ -630,6 +679,153 @@ _SECRET_NAME_RE = re.compile(
     r"(?i)(secret|passw(or)?d|passwd|api_?key|private_?key|access_?key|auth_?token|token)"
 )
 
+# --- codemap-sources-v1（ADR-031 U5: §K.3 の入口と同じフレームワークの代表的な取り出し方だけ） ----
+# ``request.<属性>`` / ``req.<属性>`` / ``self.request.<属性>`` → 源の種類
+_REQUEST_NAMES = frozenset({"request", "req"})
+_REQUEST_ATTRS: dict[str, str] = {
+    # Flask / werkzeug
+    "args": "request-query",
+    "values": "request-query",
+    "form": "request-body",
+    "json": "request-body",
+    "get_json": "request-body",
+    "data": "request-body",
+    "get_data": "request-body",
+    "files": "request-files",
+    "cookies": "request-cookies",
+    "headers": "request-headers",
+    "view_args": "request-path",
+    # Django / DRF
+    "GET": "request-query",
+    "POST": "request-body",
+    "body": "request-body",
+    "FILES": "request-files",
+    "COOKIES": "request-cookies",
+    "META": "request-headers",
+    "query_params": "request-query",
+    # Starlette / FastAPI / aiohttp
+    "query": "request-query",
+    "path_params": "request-path",
+    "match_info": "request-path",
+    "rel_url": "request-query",
+    "post": "request-body",
+    "text": "request-body",
+    "read": "request-body",
+    "stream": "request-body",
+}
+# 仮引数を「源」とする入口の種類と、源にしない仮引数の名前（要求そのもの・文脈・応答の手段）
+_PARAM_SOURCE_ENTRY_KINDS = frozenset(
+    {
+        "http-route",
+        "url-pattern",
+        "class-view",
+        "request-handler",
+        "graphql-resolver",
+        "task",
+        "cli",
+        "llm-tool",
+        "wsgi-asgi",
+    }
+)
+_NON_SOURCE_PARAMS = frozenset(
+    {"self", "cls", "request", "req", "start_response", "receive", "send", "info", "root", "parent"}
+)
+_KEY_METHODS = frozenset({"get", "getlist", "getone", "get_one", "pop"})
+
+# --- codemap-markers-v1（印は手掛かりで、安全の証明ではない。ADR-031 U4） ---------------------
+_AUTH_DECORATORS = frozenset(
+    {
+        "login_required",
+        "permission_required",
+        "permission_classes",
+        "user_passes_test",
+        "staff_member_required",
+        "superuser_required",
+        "admin_required",
+        "requires_auth",
+        "auth_required",
+        "jwt_required",
+        "fresh_jwt_required",
+        "roles_required",
+        "roles_accepted",
+        "requires_permission",
+        "require_permission",
+    }
+)
+_AUTH_CALLS = frozenset(
+    {
+        "has_permission",
+        "has_perm",
+        "has_perms",
+        "has_object_permission",
+        "check_permission",
+        "check_permissions",
+        "check_object_permissions",
+        "require_permission",
+        "verify_jwt_in_request",
+        "is_authorized",
+        "check_auth",
+        "require_login",
+    }
+)
+_AUTH_ATTRS = frozenset(
+    {"is_authenticated", "is_anonymous", "is_superuser", "is_staff", "is_admin"}
+)
+# 検証・無害化の呼び出し（最後の名前、または import を解決した完全名）
+_VALIDATION_NAMES = frozenset(
+    {
+        "int",
+        "float",
+        "secure_filename",
+        "is_valid",
+        "full_clean",
+        "validate",
+        "sanitize",
+        "conditional_escape",
+    }
+)
+_VALIDATION_QUALIFIED = frozenset(
+    {
+        "re.fullmatch",
+        "re.match",
+        "shlex.quote",
+        "html.escape",
+        "markupsafe.escape",
+        "bleach.clean",
+        "urllib.parse.quote",
+        "urllib.parse.quote_plus",
+        "os.path.basename",
+        "os.path.normpath",
+        "os.path.realpath",
+        "werkzeug.utils.secure_filename",
+        "django.utils.html.escape",
+        "uuid.UUID",
+        "ipaddress.ip_address",
+        "ipaddress.ip_network",
+    }
+)
+_VALIDATION_PREFIXES = ("validate_", "sanitize_")
+# 振る舞いを変えないとみなすデコレーター（それ以外は ``dec``: 呼び出し先の振る舞いを変え得る）
+_TRANSPARENT_DECORATORS = frozenset(
+    {
+        "staticmethod",
+        "classmethod",
+        "property",
+        "setter",
+        "getter",
+        "deleter",
+        "abstractmethod",
+        "cached_property",
+        "wraps",
+        "override",
+        "overload",
+        "final",
+    }
+)
+_DYNAMIC_IMPORTS = frozenset(
+    {"importlib.import_module", "__import__", "builtins.__import__", "importlib.__import__"}
+)
+
 
 # =====================================================================================
 # 読み込み
@@ -680,6 +876,19 @@ class Func:
     end: int
     chars: int
     params: tuple[str, ...]
+    # グラフ（AL-088）: キーワード専用の仮引数・*args/**kwargs の有無・デコレーター
+    kwonly: tuple[str, ...] = ()
+    vararg: bool = False
+    varkw: bool = False
+    decorated: bool = False  # 振る舞いを変え得るデコレーターがある
+    static: bool = False
+    classmethod_: bool = False
+
+    @property
+    def all_params(self) -> tuple[str, ...]:
+        """位置の番号を振る仮引数（位置専用・通常・キーワード専用の順、上限 MAX_PARAMS）。"""
+
+        return (self.params + self.kwonly)[:MAX_PARAMS]
 
 
 @dataclass
@@ -708,6 +917,16 @@ class Module:
     funcs: dict[str, int] = field(default_factory=dict)  # 修飾名 → fid（最初の定義）
     classes: dict[str, Klass] = field(default_factory=dict)
     imported: set[str] = field(default_factory=set)  # import したモジュール名（ドット名）
+
+
+@dataclass
+class _FlowCtx:
+    """1 関数の流れの計算の状態（名前 → ラベル、源の式 → 源の id）。"""
+
+    mod: Module
+    env: dict[str, set[tuple[str, int]]] = field(default_factory=dict)
+    src_nodes: dict[ast.AST, int] = field(default_factory=dict)
+    ret: frozenset[int] = frozenset()
 
 
 @dataclass
@@ -762,8 +981,32 @@ def _dotted(expr: ast.expr) -> list[str] | None:
     return None
 
 
+def _target_names(t: ast.expr) -> list[str]:
+    """代入先 → 名前（属性はドット名、``d[k] = v`` は ``d``、タプルは展開）。"""
+
+    if isinstance(t, ast.Name):
+        return [t.id]
+    if isinstance(t, ast.Tuple | ast.List):
+        return [n for e in t.elts for n in _target_names(e)]
+    if isinstance(t, ast.Starred):
+        return _target_names(t.value)
+    if isinstance(t, ast.Attribute):
+        parts = _dotted(t)
+        return [".".join(parts)] if parts else []
+    if isinstance(t, ast.Subscript):
+        return _target_names(t.value)
+    return []
+
+
 def _dotted_ok(parts: Sequence[str]) -> bool:
     return 1 <= len(parts) <= MAX_DOTTED_PARTS and all(is_identifier(p) for p in parts)
+
+
+def _decorator_last(d: ast.expr) -> str:
+    """デコレーターの最後の名前（``@x.y(...)`` → ``y``。名前で表せないものは空文字）。"""
+
+    parts = _dotted(d.func if isinstance(d, ast.Call) else d)
+    return parts[-1] if parts else ""
 
 
 class Analyzer:
@@ -783,6 +1026,15 @@ class Analyzer:
         self.methods_by_name: dict[str, list[int]] = {}
         self.children: dict[int, list[int]] = {}
         self.funcs_by_path: dict[str, list[int]] = {}
+        # グラフ（AL-088）
+        self.resolved: dict[ast.Call, tuple[str, Any]] = {}  # 呼び出し → resolve_call の結果
+        self.sink_of_call: dict[ast.Call, dict[str, Any]] = {}
+        self.ret: dict[int, frozenset[int]] = {}  # 関数 → 戻り値へ流れる仮引数の位置
+        self.sources: list[dict[str, Any]] = []
+        self.flows: dict[tuple[Any, ...], None] = {}
+        self.gaps: dict[tuple[int, int, str], None] = {}
+        self.marks: dict[int, set[str]] = {}
+        self.func_names: set[str] = set()  # プロジェクトの関数・メソッドの最後の名前
 
     # --- 時間 -------------------------------------------------------------------------
     def out_of_time(self) -> bool:
@@ -870,6 +1122,7 @@ class Analyzer:
                     start = min([node.lineno, *(d.lineno for d in node.decorator_list)])
                     end = node.end_lineno or node.lineno
                     args = [*node.args.posonlyargs, *node.args.args]
+                    decos = [_decorator_last(d) for d in node.decorator_list]
                     fn = Func(
                         fid=len(self.funcs),
                         path=mod.path,
@@ -881,6 +1134,12 @@ class Analyzer:
                         end=end,
                         chars=self._span_chars(mod, start, end),
                         params=tuple(a.arg for a in args),
+                        kwonly=tuple(a.arg for a in node.args.kwonlyargs),
+                        vararg=node.args.vararg is not None,
+                        varkw=node.args.kwarg is not None,
+                        decorated=any(d not in _TRANSPARENT_DECORATORS for d in decos),
+                        static="staticmethod" in decos,
+                        classmethod_="classmethod" in decos,
                     )
                     self.funcs.append(fn)
                     self.funcs_by_path.setdefault(mod.path, []).append(fn.fid)
@@ -1382,9 +1641,13 @@ class Analyzer:
         top: ast.stmt | None = None,
     ) -> None:
         kind, val = self.resolve_call(call, mod, fn, locals_, nested)
+        if fn is not None:
+            self.resolved[call] = (kind, val)
         if kind == "sink":
             sink_kind, callee = val
-            self._add_sink(mod, fn, call.lineno, sink_kind, str(callee), top)
+            added = self._add_sink(mod, fn, call.lineno, sink_kind, str(callee), top)
+            if added is not None and fn is not None:
+                self.sink_of_call[call] = added
         elif kind == "func":
             fid, how = val
             if fn is not None:
@@ -1443,14 +1706,14 @@ class Analyzer:
         kind: str,
         callee: str,
         top: ast.stmt | None,
-    ) -> None:
+    ) -> dict[str, Any] | None:
         parts = callee.split(".")
         if not _dotted_ok(parts):
             self.res.names_skipped += 1
-            return
+            return None
         if len(self.sinks) >= MAX_SINKS:
             self.res.truncated.add("sink_limit")
-            return
+            return None
         entry: dict[str, Any] = {
             "path": mod.path,
             "f": fn.fid if fn is not None else None,
@@ -1466,6 +1729,7 @@ class Analyzer:
             entry["s"] = line
             entry["e"] = line
         self.sinks.append(entry)
+        return entry
 
     def analyze_module_level(self, mod: Module) -> None:
         main_calls: list[ast.Call] = []
@@ -1638,6 +1902,496 @@ class Analyzer:
             for fid in self.resolve_ref(call.args[0], mod):
                 self.add_entry(fid, "llm-tool", "tool-register")
 
+    # --- グラフ: 近似的なデータの流れ・源・印・欠け（AL-088 / ADR-031） -------------------
+    #
+    # 関数内の名前の代入だけをたどる、制御フローを見ない近似（ADR-031 U6）。値の「ラベル」は
+    # ("p", 仮引数の位置) または ("s", 源の id)。解決した呼び出し先の戻り値は、その関数の
+    # 「戻り値へ流れる仮引数」の要約（self.ret）で引き継ぐ。解決できない・外部の呼び出しの結果は、
+    # 実引数と受け手のラベルをすべて引き継ぐ（流れを失わない側に倒す）。無害化の有無は判定しない。
+
+    def _assign_pairs(self, fn: Func) -> tuple[list[tuple[list[str], ast.expr]], list[ast.expr]]:
+        """(代入先の名前の並び, 値の式) の一覧と、戻り値（return・yield）の式の一覧。"""
+
+        pairs: list[tuple[list[str], ast.expr]] = []
+        rets: list[ast.expr] = []
+        for node in self.body_nodes(fn.node):
+            if isinstance(node, ast.Assign):
+                names = [n for t in node.targets for n in _target_names(t)]
+                pairs.append((names, node.value))
+            elif isinstance(node, ast.AnnAssign | ast.AugAssign) and node.value is not None:
+                pairs.append((_target_names(node.target), node.value))
+            elif isinstance(node, ast.For | ast.AsyncFor):
+                pairs.append((_target_names(node.target), node.iter))
+            elif isinstance(node, ast.withitem) and node.optional_vars is not None:
+                pairs.append((_target_names(node.optional_vars), node.context_expr))
+            elif isinstance(node, ast.NamedExpr):
+                pairs.append((_target_names(node.target), node.value))
+            elif isinstance(node, ast.comprehension):
+                pairs.append((_target_names(node.target), node.iter))
+            elif (
+                isinstance(node, ast.Return | ast.Yield | ast.YieldFrom) and node.value is not None
+            ):
+                rets.append(node.value)
+        return [(n, v) for n, v in pairs if n], rets
+
+    def _dyn_call_kind(self, call: ast.Call, mod: Module) -> str | None:
+        """``getattr(...)`` / ``importlib.import_module(...)`` などの呼び出しなら欠けの理由。"""
+
+        parts = _dotted(call.func)
+        if not parts:
+            return None
+        if parts == ["getattr"] and "getattr" not in mod.bindings:
+            return "dynamic-getattr"
+        full = self._full_name(mod, parts) or ".".join(parts)
+        if full in _DYNAMIC_IMPORTS:
+            return "dynamic-import"
+        return None
+
+    def _dyn_names(self, fn: Func, mod: Module) -> dict[str, str]:
+        """関数内で ``x = getattr(...)`` / ``x = importlib.import_module(...)`` / ``x = d[k]``
+        と代入した名前 → 欠けの理由。"""
+
+        out: dict[str, str] = {}
+        for node in self.body_nodes(fn.node):
+            if not (
+                isinstance(node, ast.Assign)
+                and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name)
+            ):
+                continue
+            reason: str | None = None
+            if isinstance(node.value, ast.Call):
+                reason = self._dyn_call_kind(node.value, mod)
+            elif isinstance(node.value, ast.Subscript):
+                reason = "subscript-dispatch"
+            if reason is not None:
+                out.setdefault(node.targets[0].id, reason)
+        return out
+
+    def _gap_reason(
+        self, call: ast.Call, kind: str, mod: Module, dyn: dict[str, str]
+    ) -> str | None:
+        """解決できなかった呼び出し（と、動的に得た名前の呼び出し）の理由。欠けでなければ None。"""
+
+        f = call.func
+        if kind == "external":
+            parts = _dotted(f)
+            if parts and parts[0] in dyn and parts[0] not in mod.bindings:
+                return dyn[parts[0]]
+            return None
+        if kind != "unresolved":
+            return None
+        if isinstance(f, ast.Subscript):
+            return "subscript-dispatch"
+        if isinstance(f, ast.Call):
+            return self._dyn_call_kind(f, mod) or "call-of-call"
+        if isinstance(f, ast.Attribute):
+            v = f.value
+            dyn_kind: str | None = None
+            if isinstance(v, ast.Call):
+                if _dotted(v.func) != ["super"]:
+                    dyn_kind = self._dyn_call_kind(v, mod)
+            else:
+                parts = _dotted(v)
+                if parts and parts[0] in dyn:
+                    dyn_kind = dyn[parts[0]]
+            if dyn_kind is not None:
+                return dyn_kind
+            # 受け手が分からないメソッドでも、同じ名前の関数・メソッドがプロジェクトに
+            # 1 つも無ければプロジェクトのコードには入らない（外部の呼び出しと同じ扱い。
+            # 結果のラベルは引き継ぐ）
+            if f.attr not in self.func_names:
+                return None
+            return "unknown-receiver"
+        if isinstance(f, ast.Name) and f.id in dyn:
+            return dyn[f.id]
+        return "other"
+
+    def _self_offset(self, call: ast.Call, callee: Func, mod: Module) -> int:
+        """実引数の位置 → 呼び出し先の仮引数の位置のずれ（self/cls を受け手が埋めるなら 1）。"""
+
+        if callee.cls is None or callee.static or not callee.params:
+            return 0
+        f = call.func
+        if isinstance(f, ast.Attribute):
+            constructor = callee.qual.endswith(".__init__") and f.attr != "__init__"
+            parts = _dotted(f.value)
+            if (
+                parts
+                and not constructor
+                and not callee.classmethod_
+                and parts[0] not in ("self", "cls")
+                and self.class_ref(mod, parts) is not None
+            ):
+                return 0  # Cls.method(obj, x): 受け手を実引数で渡す
+        return 1
+
+    def _arg_map(
+        self, call: ast.Call, callee: Func, mod: Module
+    ) -> tuple[list[tuple[int, ast.expr]], list[str], list[ast.expr], bool]:
+        """(仮引数の位置, 実引数の式)、欠けの理由、位置の分からない式、受け手が位置 0 か。"""
+
+        offset = self._self_offset(call, callee, mod)
+        names = callee.all_params
+        npos = min(len(callee.params), MAX_PARAMS)
+        mapped: list[tuple[int, ast.expr]] = []
+        gaps: list[str] = []
+        loose: list[ast.expr] = []
+        after_star = False
+        for j, a in enumerate(call.args):
+            if isinstance(a, ast.Starred):
+                gaps.append("star-args")
+                loose.append(a.value)
+                after_star = True
+                continue
+            pos = j + offset
+            if after_star:
+                loose.append(a)
+            elif pos < npos:
+                mapped.append((pos, a))
+            else:
+                if callee.vararg or len(callee.params) > MAX_PARAMS:
+                    gaps.append("star-args")
+                loose.append(a)
+        for kw in call.keywords:
+            if kw.arg is None:
+                gaps.append("star-args")
+                loose.append(kw.value)
+            elif kw.arg in names:
+                mapped.append((names.index(kw.arg), kw.value))
+            else:
+                gaps.append("kwargs-unmapped")
+                loose.append(kw.value)
+        return mapped, gaps, loose, offset == 1
+
+    def _labels(self, e: ast.AST | None, ctx: _FlowCtx) -> set[tuple[str, int]]:
+        out: set[tuple[str, int]] = set()
+        if e is None:
+            return out
+        sid = ctx.src_nodes.get(e)
+        if sid is not None:
+            out.add(("s", sid))
+        if isinstance(e, ast.Name):
+            out |= ctx.env.get(e.id, set())
+        elif isinstance(e, ast.Attribute):
+            parts = _dotted(e)
+            if parts:
+                out |= ctx.env.get(".".join(parts), set())
+            out |= self._labels(e.value, ctx)
+        elif isinstance(e, ast.Call):
+            out |= self._call_labels(e, ctx)
+        elif isinstance(e, ast.Lambda | ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            pass
+        else:
+            for child in ast.iter_child_nodes(e):
+                if isinstance(child, ast.expr_context):
+                    continue
+                out |= self._labels(child, ctx)
+        return out
+
+    def _call_labels(self, call: ast.Call, ctx: _FlowCtx) -> set[tuple[str, int]]:
+        """呼び出しの結果のラベル。"""
+
+        kind, val = self.resolved.get(call, ("external", None))
+        out: set[tuple[str, int]] = set()
+        if kind == "func":
+            callee = self.funcs[val[0]]
+            if not callee.decorated:
+                ret = self.ret.get(callee.fid, frozenset())
+                mapped, _gaps, loose, recv0 = self._arg_map(call, callee, ctx.mod)
+                for pos, expr in mapped:
+                    if pos in ret:
+                        out |= self._labels(expr, ctx)
+                for expr in loose:
+                    out |= self._labels(expr, ctx)
+                if recv0 and 0 in ret and isinstance(call.func, ast.Attribute):
+                    out |= self._labels(call.func.value, ctx)
+                if call.func in ctx.src_nodes:
+                    out.add(("s", ctx.src_nodes[call.func]))
+                return out
+        # 外部・解決できない・危険な呼び出し・デコレーター付き:
+        # 実引数と受け手のラベルをすべて引き継ぐ
+        for a in call.args:
+            out |= self._labels(a.value if isinstance(a, ast.Starred) else a, ctx)
+        for kw in call.keywords:
+            out |= self._labels(kw.value, ctx)
+        # 受け手（``x.strip()``）や、値から得た呼び出し先（``fn = getattr(m, name); fn()``）
+        out |= self._labels(call.func, ctx)
+        return out
+
+    def _flow_ctx(
+        self, fn: Func, mod: Module, srcs: Sequence[tuple[int, dict[str, Any], ast.AST | None]]
+    ) -> _FlowCtx:
+        """関数内の名前 → ラベルを、代入をたどる繰り返し（不動点）で求める。"""
+
+        ctx = _FlowCtx(mod=mod)
+        for i, p in enumerate(fn.all_params):
+            ctx.env.setdefault(p, set()).add(("p", i))
+        for sid, rec, node in srcs:
+            if node is None:
+                p = fn.all_params[rec["i"]]
+                ctx.env.setdefault(p, set()).add(("s", sid))
+            else:
+                ctx.src_nodes[node] = sid
+        pairs, rets = self._assign_pairs(fn)
+        for _round in range(MAX_FLOW_ROUNDS):
+            changed = False
+            for names, value in pairs:
+                labs = self._labels(value, ctx)
+                if not labs:
+                    continue
+                for n in names:
+                    cur = ctx.env.setdefault(n, set())
+                    if not labs <= cur:
+                        cur |= labs
+                        changed = True
+            if not changed:
+                break
+        else:
+            self.res.truncated.add("flow_limit")
+        ret: set[tuple[str, int]] = set()
+        for r in rets:
+            ret |= self._labels(r, ctx)
+        ctx.ret = frozenset(i for k, i in ret if k == "p")
+        return ctx
+
+    # --- 源 -----------------------------------------------------------------------------
+    def _request_source(self, node: ast.Attribute, fn: Func, mod: Module) -> str | None:
+        parts = _dotted(node)
+        if not parts or len(parts) < 2:
+            return None
+        if self._full_name(mod, parts) == "sys.argv":
+            return "argv"
+        kind = _REQUEST_ATTRS.get(parts[-1])
+        if kind is None:
+            return None
+        base = parts[:-1]
+        if base == ["self", "request"] and fn.cls is not None:
+            return kind
+        if len(base) != 1 or base[0] not in _REQUEST_NAMES:
+            return None
+        if base[0] in fn.all_params:
+            return kind
+        b = mod.bindings.get(base[0])
+        if b is not None and b[0] in ("module", "symbol") and b[-1].split(".")[-1] == "request":
+            return kind
+        return None
+
+    def collect_sources(
+        self, fn: Func, mod: Module, kinds: set[str]
+    ) -> list[tuple[int, dict[str, Any], ast.AST | None]]:
+        """入口の関数の源（仮引数・要求の値の取り出し）に id を振る。"""
+
+        found: list[tuple[dict[str, Any], ast.AST | None]] = []
+        if kinds & _PARAM_SOURCE_ENTRY_KINDS:
+            for i, p in enumerate(fn.all_params):
+                if p in _NON_SOURCE_PARAMS:
+                    continue
+                rec = {"f": fn.fid, "line": fn.node.lineno, "kind": "param", "key": None, "i": i}
+                if is_identifier(p):
+                    rec["key"] = p
+                found.append((rec, None))
+        keys: dict[ast.AST, str] = {}
+        attrs: list[tuple[ast.Attribute, str]] = []
+        for node in self.body_nodes(fn.node):
+            if isinstance(node, ast.Attribute):
+                kind = self._request_source(node, fn, mod)
+                if kind is not None:
+                    attrs.append((node, kind))
+            elif (
+                isinstance(node, ast.Subscript)
+                and isinstance(node.slice, ast.Constant)
+                and isinstance(node.slice.value, str)
+            ):
+                keys.setdefault(node.value, node.slice.value)
+            elif (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr in _KEY_METHODS
+                and node.args
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, str)
+            ):
+                keys.setdefault(node.func.value, node.args[0].value)
+        for anode, kind in attrs:
+            key = keys.get(anode)
+            rec = {
+                "f": fn.fid,
+                "line": anode.lineno,
+                "kind": kind,
+                "key": key if key is not None and is_identifier(key) else None,
+                "i": None,
+            }
+            found.append((rec, anode))
+        out: list[tuple[int, dict[str, Any], ast.AST | None]] = []
+        for rec, src_node in found:
+            if len(out) >= MAX_SOURCES_PER_FUNCTION or len(self.sources) >= MAX_SOURCES:
+                self.res.truncated.add("source_limit")
+                break
+            sid = len(self.sources)
+            self.sources.append(rec)
+            out.append((sid, rec, src_node))
+        return out
+
+    # --- 出力の記録 ---------------------------------------------------------------------
+    def _add_flow(
+        self, fn: Func, line: int, to: str, target: Any, arg: int | None, label: tuple[str, int]
+    ) -> None:
+        origin = "param" if label[0] == "p" else "source"
+        key = (fn.fid, line, to, target, arg, origin, label[1])
+        if key in self.flows:
+            return
+        if len(self.flows) >= MAX_FLOWS:
+            self.res.truncated.add("flow_limit")
+            return
+        self.flows[key] = None
+
+    def _add_gap(self, fn: Func, line: int, reason: str) -> tuple[int, int, str] | None:
+        key = (fn.fid, line, reason)
+        if key in self.gaps:
+            return key
+        if len(self.gaps) >= MAX_GAPS:
+            self.res.truncated.add("gap_limit")
+            return None
+        self.gaps[key] = None
+        return key
+
+    def _is_validation(self, call: ast.Call, mod: Module) -> bool:
+        parts = _dotted(call.func)
+        if not parts:
+            return False
+        last = parts[-1]
+        if last in _VALIDATION_NAMES or last.startswith(_VALIDATION_PREFIXES):
+            return True
+        full = self._full_name(mod, parts)
+        return full is not None and full in _VALIDATION_QUALIFIED
+
+    def emit_function(
+        self, fn: Func, mod: Module, srcs: Sequence[tuple[int, dict[str, Any], ast.AST | None]]
+    ) -> None:
+        """関数の流れ・欠け・印を記録する（戻り値の要約が決まった後に 1 回）。"""
+
+        ctx = self._flow_ctx(fn, mod, srcs)
+        dyn = self._dyn_names(fn, mod)
+        marks: set[str] = set()
+        if any(_decorator_last(d) in _AUTH_DECORATORS for d in fn.node.decorator_list):
+            marks.add("auth_check")
+        for node in self.body_nodes(fn.node):
+            if isinstance(node, ast.Attribute) and node.attr in _AUTH_ATTRS:
+                marks.add("auth_check")
+            if not isinstance(node, ast.Call):
+                continue
+            parts = _dotted(node.func)
+            if parts and parts[-1] in _AUTH_CALLS:
+                marks.add("auth_check")
+            if "input_validation" not in marks and self._is_validation(node, mod):
+                labs: set[tuple[str, int]] = set()
+                for a in [*node.args, *(kw.value for kw in node.keywords)]:
+                    labs |= self._labels(a, ctx)
+                if isinstance(node.func, ast.Attribute):
+                    labs |= self._labels(node.func.value, ctx)
+                if labs:
+                    marks.add("input_validation")
+            self._emit_call(fn, node, ctx, dyn)
+        if marks:
+            self.marks[fn.fid] = marks
+
+    def _emit_call(self, fn: Func, call: ast.Call, ctx: _FlowCtx, dyn: dict[str, str]) -> None:
+        kind, val = self.resolved.get(call, ("external", None))
+        line = call.lineno
+        if kind == "func":
+            callee = self.funcs[val[0]]
+            if (fn.fid, line, callee.fid) not in self.calls:
+                return  # 呼び出しの辺を記録できなかった（上限）: 流れも出さない
+            mapped, gaps, loose, recv0 = self._arg_map(call, callee, ctx.mod)
+            for pos, expr in mapped:
+                for lab in self._labels(expr, ctx):
+                    self._add_flow(fn, line, "call", callee.fid, pos, lab)
+            if recv0 and isinstance(call.func, ast.Attribute):
+                for lab in self._labels(call.func.value, ctx):
+                    self._add_flow(fn, line, "call", callee.fid, 0, lab)
+            loose_labs: set[tuple[str, int]] = set()
+            for expr in loose:
+                loose_labs |= self._labels(expr, ctx)
+            for reason in sorted(set(gaps)):
+                gkey = self._add_gap(fn, line, reason)
+                if gkey is not None:
+                    for lab in loose_labs:
+                        self._add_flow(fn, line, "gap", gkey, None, lab)
+            return
+        if kind == "sink":
+            entry = self.sink_of_call.get(call)
+            if entry is None:
+                return
+            after_star = False
+            for j, a in enumerate(call.args):
+                if isinstance(a, ast.Starred):
+                    after_star = True
+                arg_pos = None if after_star or j >= MAX_PARAMS else j
+                value = a.value if isinstance(a, ast.Starred) else a
+                for lab in self._labels(value, ctx):
+                    self._add_flow(fn, line, "sink", id(entry), arg_pos, lab)
+            for kw in call.keywords:
+                for lab in self._labels(kw.value, ctx):
+                    self._add_flow(fn, line, "sink", id(entry), None, lab)
+            return
+        gap_reason = self._gap_reason(call, kind, ctx.mod, dyn)
+        if gap_reason is None:
+            return
+        gkey = self._add_gap(fn, line, gap_reason)
+        if gkey is None:
+            return
+        labs: set[tuple[str, int]] = set()
+        for a in call.args:
+            labs |= self._labels(a.value if isinstance(a, ast.Starred) else a, ctx)
+        for kw in call.keywords:
+            labs |= self._labels(kw.value, ctx)
+        # 呼び出し先そのものが流れのある値で決まる（``getattr(m, name)``）場合も欠けに流れる
+        labs |= self._labels(call.func, ctx)
+        for lab in labs:
+            self._add_flow(fn, line, "gap", gkey, None, lab)
+
+    def build_graph(self) -> None:
+        """戻り値の要約を不動点まで求め、源・流れ・欠け・印を記録する。"""
+
+        self.func_names = {f.qual.rsplit(".", 1)[-1] for f in self.funcs}
+        callers: dict[int, set[int]] = {}
+        for caller, _line, callee in self.calls:
+            callers.setdefault(callee, set()).add(caller)
+        pending = deque(f.fid for f in self.funcs)
+        queued = set(pending)
+        while pending:
+            if self.out_of_time():
+                return
+            fid = pending.popleft()
+            queued.discard(fid)
+            fn = self.funcs[fid]
+            try:
+                new = self._flow_ctx(fn, self.modules[fn.path], ()).ret
+            except RecursionError:  # 深い入れ子の式: 流れを出さず、打ち切りとして報告する
+                self.res.truncated.add("flow_limit")
+                continue
+            if new != self.ret.get(fid, frozenset()):
+                self.ret[fid] = new
+                for c in sorted(callers.get(fid, ())):
+                    if c not in queued:
+                        queued.add(c)
+                        pending.append(c)
+        entry_kinds: dict[int, set[str]] = {}
+        for fid, kind in self.entries:
+            entry_kinds.setdefault(fid, set()).add(kind)
+        for fn in self.funcs:
+            if self.out_of_time():
+                return
+            mod = self.modules[fn.path]
+            srcs = (
+                self.collect_sources(fn, mod, entry_kinds[fn.fid]) if fn.fid in entry_kinds else []
+            )
+            try:
+                self.emit_function(fn, mod, srcs)
+            except RecursionError:
+                self.res.truncated.add("flow_limit")
+
     # --- 全体 -------------------------------------------------------------------------
     def run(self) -> dict[str, Any]:
         self.load()
@@ -1653,6 +2407,8 @@ class Analyzer:
                 self.analyze_function(self.funcs[fid], mod)
             self.analyze_module_level(mod)
             self.detect_entries(mod)
+        # グラフ（AL-088）: 上の結果（呼び出し・危険な呼び出し・入口）を読むだけで変えない
+        self.build_graph()
         return self.to_json()
 
     def to_json(self) -> dict[str, Any]:
@@ -1698,9 +2454,42 @@ class Analyzer:
                 "cls": f.cls,
                 "parent": f.parent,
                 "unresolved": self.unresolved.get(f.fid, 0),
+                # グラフ（AL-088）: 仮引数の名前（識別子でなければ "_"）・振る舞いを変え得る
+                # デコレーター・要約の印・戻り値へ流れる仮引数の位置
+                "params": [p if is_identifier(p) else "_" for p in f.all_params],
+                "dec": f.decorated,
+                "marks": sorted(self.marks.get(f.fid, ())),
+                "ret": sorted(self.ret.get(f.fid, ())),
             }
             for f in self.funcs
         ]
+        sinks_out = sorted(self.sinks, key=lambda s: (s["path"], s["line"], s["kind"], s["callee"]))
+        sink_index = {id(s): i for i, s in enumerate(sinks_out)}
+        gaps_sorted = sorted(self.gaps)
+        gap_index = {g: i for i, g in enumerate(gaps_sorted)}
+        flows_out: list[dict[str, Any]] = []
+        for f, line, to, target, arg, origin, o in self.flows:
+            t = (
+                target
+                if to == "call"
+                else sink_index[target]
+                if to == "sink"
+                else gap_index[target]
+            )
+            flows_out.append(
+                {"f": f, "line": line, "to": to, "t": t, "a": arg, "from": origin, "o": o}
+            )
+        flows_out.sort(
+            key=lambda r: (
+                r["f"],
+                r["line"],
+                r["to"],
+                r["t"],
+                -1 if r["a"] is None else r["a"],
+                r["from"],
+                r["o"],
+            )
+        )
         return {
             "format": FORMAT_VERSION,
             "catalog": CATALOG_VERSION,
@@ -1715,15 +2504,18 @@ class Analyzer:
                 {"f": fid, "kind": kind, "how": how}
                 for (fid, kind), how in sorted(self.entries.items())
             ],
-            "sinks": sorted(
-                self.sinks, key=lambda s: (s["path"], s["line"], s["kind"], s["callee"])
-            ),
+            "sinks": sinks_out,
             "calls": [
                 {"f": a, "line": line, "t": b, "how": how}
                 for (a, line, b), how in sorted(self.calls.items())
             ],
             "module_unresolved": self.module_unresolved,
             "external_calls": self.external_calls,
+            "sources_catalog": SOURCES_CATALOG,
+            "markers_catalog": MARKERS_CATALOG,
+            "sources": self.sources,
+            "flows": flows_out,
+            "gaps": [{"f": f, "line": line, "reason": reason} for f, line, reason in gaps_sorted],
         }
 
 
