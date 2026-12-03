@@ -80,6 +80,13 @@ const POLICY_REASON: Record<string, string> = {
   clock_not_utc: "時刻の設定を確かめられません。",
   target_path_changed: "登録したリポジトリの場所が、登録後に変わっています。",
   send_approval_mismatch: "確認した送信内容と、いま送ろうとした内容（または送信先）が一致しません。",
+  // AL-119: 送信の承認は 1 回だけ・期限つき。送信先の制限
+  send_approval_used: "この確認（下書き）では、すでに 1 回送っています。同じ確認では送り直せません。",
+  send_approval_expired: "送る内容を確認してから時間がたちすぎました。",
+  policy_changed: "送る内容を確認したあとに、ポリシーが変わりました。",
+  ai_price_unknown: "端末の外の AI の料金（単価）が設定されていないため、予算を数えられません。",
+  agent_cli_not_accepted: "AI エージェントの CLI を使う了承が設定されていません。",
+  agent_cli_unverified: "AI エージェントの CLI を閉じ込める仕組みが確かめられていないため、使えません。",
 };
 
 /** "not permitted by policy: a, b" や "a, b" から理由コードを取り出し、平易な文の一覧にする。 */
@@ -135,6 +142,8 @@ export function draftError(e: unknown): PlainError {
   switch (err.code) {
     case "ai_disabled":
       return plain("このプロジェクトでは、AI に修正案を頼むことが許可されていません。", "ポリシーで AI の利用を有効にするかどうかを、管理する人と決めてください。");
+    case "agent_cli_disabled":
+      return plain("設定されている AI（AI エージェントの CLI）は、いまは使えません。", "閉じ込める仕組みが確かめられるまで使えません。運用する人と、別の AI の設定を検討してください。", policyReasons(err.message));
     case "not_allowed":
       return plain("いまはポリシーで、この操作が許可されていません。", "下の理由を確かめ、ポリシーを見直してから、もう一度試してください。", policyReasons(err.message));
     case "not_confirmed":
@@ -156,13 +165,13 @@ export function sendError(e: unknown): PlainError {
   if (c) return plain(c, "");
   switch (err.code) {
     case "send_not_allowed":
-      return plain("送信しませんでした。", "下の理由を確かめてください。内容を変えたときは、下書きを作り直して確認し直してください。", policyReasons(err.message));
+      return plain("送信しませんでした。", "下の理由を確かめてください。内容を変えたとき・送り直すときは、下書きを作り直して確認し直してください。", policyReasons(err.message));
     case "send_content_required":
       return plain("確認した送信内容が届きませんでした。", "下書きを作り直してから、もう一度送ってください。");
     case "not_draft":
       return plain("この修正案は、すでに送信済みです。", "「修正の確認」で状態を確かめてください。");
     case "model_call_failed":
-      return plain("AI からの返事を受け取れませんでした。送った内容の修正案はありません。", "送信先が動いているかを確かめてから、もう一度送ってください（下書きに戻っています）。");
+      return plain("AI からの返事を受け取れませんでした。送った内容の修正案はありません。", "送信先が動いているかを確かめてから、「内容を直す（確認をやり直す）」で下書きを作り直し、確認し直して送ってください（同じ確認では送り直せません）。");
     case "not_allowed":
     case "no_policy":
       return plain("いまはポリシーで、送信が許可されていません。", "下の理由を確かめ、ポリシーを見直してください。", policyReasons(err.message));
