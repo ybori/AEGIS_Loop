@@ -199,6 +199,7 @@ def test_t06_synthetic_secrets_absent_from_db_reports_logs_and_ai_input(
                             run_id=uuid.UUID(run_id),
                             scanners=[SecretScanner()],
                             work_dir=h.settings.work_dir,
+                            allowed_roots=h.settings.allowed_roots,
                             static_boundary=BoundaryStatus.VERIFIED,
                             actor="worker",
                             now=h.clock.now,
