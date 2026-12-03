@@ -144,7 +144,9 @@ COMPONENTS: tuple[Component, ...] = (
         purpose=(
             "docker CLI（ホスト）。呼び出し側が組み立てた docker run の実行、時間切れ・例外時の"
             " kill / rm -f / container inspect、使い捨ての確認（container inspect、AL-122）、"
-            "ブリッジのゲートウェイの確認（network inspect）"
+            "ブリッジのゲートウェイの確認（network inspect）、"
+            "取消・時間の上限での実行中のコンテナの停止と、起動時の清掃での aegis- のコンテナの"
+            "一覧（ps・container inspect）と停止（AL-117）"
         ),
         placement=Placement.HOST_PROCESS,
         network=NetworkReach.LOCAL_ONLY,
@@ -154,9 +156,11 @@ COMPONENTS: tuple[Component, ...] = (
             _site("aegis_adapters.containers", "_docker", _RUN),
             _site("aegis_adapters.containers", "run_container", _RUN),
             _site("aegis_adapters.containers", "run_container", _STOP_CONTAINER),
+            _site("aegis_adapters.containers", "ContainerScope.stop_all", _STOP_CONTAINER),
             # AL-122: 境界プローブ ephemeral_cleanup で、終了後に残っていたコンテナの片付け
             _site("aegis_api.boundary_check", "_measure_cleanup", _STOP_CONTAINER),
             _site("aegis_api.boundary_check", "docker_host_ips", _RUN),
+            _site("aegis_api.lifecycle", "_remove_containers", _STOP_CONTAINER),
         ),
     ),
     Component(
@@ -378,7 +382,8 @@ COMPONENTS: tuple[Component, ...] = (
         uses=frozenset(),
         call_sites=(
             _site("aegis_api.boundary_check", "docker_container_lab", _RUN, 0),
-            _site("aegis_api.boundary_check", "docker_container_lab", _RUN, 1),
+            # ラボの対象の後始末（kill → rm -f → 確認。AL-117）。app_lab_target と共用
+            _site("aegis_api.boundary_check", "_remove_lab_target", _STOP_CONTAINER),
         ),
         docker_network="none",
         container_names=("aegis-lab-target-",),
@@ -402,7 +407,7 @@ COMPONENTS: tuple[Component, ...] = (
         call_sites=(
             _site("aegis_api.boundary_check", "_require_local_image", _RUN),
             _site("aegis_api.boundary_check", "docker_app_lab", _RUN, 0),
-            _site("aegis_api.boundary_check", "docker_app_lab", _RUN, 1),
+            # 後始末は _remove_lab_target（lab_target_fixed に登録。AL-117）
         ),
         docker_network="none",
         container_names=("aegis-app-target-",),
@@ -492,7 +497,11 @@ COMPONENTS: tuple[Component, ...] = (
         uses=frozenset({Capability.EXTERNAL_AI_API, Capability.NETWORK_EGRESS}),
         call_sites=(
             _AGENT_CLI_POPEN,
-            _site("aegis_adapters.model_agent_cli", "CodexCliModel._command._kill_container", _RUN),
+            _site(
+                "aegis_adapters.model_agent_cli",
+                "CodexCliModel._command._kill_container",
+                _STOP_CONTAINER,
+            ),
         ),
         docker_network="bridge",
         container_names=("aegis-codex-",),

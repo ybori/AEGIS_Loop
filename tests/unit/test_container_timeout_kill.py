@@ -356,7 +356,11 @@ def test_boundary_probe_cleanup_failure_in_detail(tmp_path: Path) -> None:
 def test_lab_target_start_timeout_still_removes_target(
     tmp_path: Path, lab: Callable[[str], Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """対象の起動（run -d）が時間切れでも、名前付きの対象を rm -f で消す（以前は消さなかった）。"""
+    """対象の起動（run -d）が時間切れでも、名前付きの対象を消す（以前は消さなかった）。
+
+    AL-117（AL-066 の G3-F6）: 以前は ``rm -f`` だけ（結果も見ない）だった。今は他のコンテナと
+    同じく kill → rm -f → 残っていないことの確認（``assert_cleaned``）まで行う。
+    """
 
     # AL-068 の起動前のローカル確認（image inspect）は代役の docker では答えられないため、この試験
     # に限り通す（確認そのものは test_app_lab.py と実 Docker の試験で確かめている）。
@@ -370,7 +374,7 @@ def test_lab_target_start_timeout_still_removes_target(
     start = calls[0]
     assert start[:2] == ["run", "-d"]
     name = start[start.index("--name") + 1]
-    assert calls[1:] == [["rm", "-f", name]]
+    fake.assert_cleaned(name)
 
 
 # --- スキャナー・地図・DB 取得のコンテナ ---------------------------------------------------

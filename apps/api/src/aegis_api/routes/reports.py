@@ -30,4 +30,4 @@ def get_report(
         raise ApiError(404, "not_found", "run not found") from e
     if format == "markdown":
         return PlainTextResponse(render_markdown(report), media_type="text/markdown; charset=utf-8")
-    return JSONResponse(content=report.to_dict())
+    return JSONResponse(content=report.to_safe_dict())  # 識別子以外を再マスク（AL-118）

@@ -20,23 +20,42 @@ AL-073 / ADR-026 案 G: 元または候補に security_tests/*.repro.json（ホ�
 `accept_target_test_execution` の両方かつ静的境界 VERIFIED（ADR-028）・隔離・依存）で固定の
 実行器を元・候補の両方に動かし、ホストが観測を期待と比べた結果を判定に渡す。監査には結果の種類・件数・
 判断不能の理由（固定語）だけを残す（引数・戻り値・出力は残さない）。
+
+AL-117（T17・NFR04・NFR12）: 実行時間の上限（ポリシーの max_runtime_sec）とポリシーの失効を、
+検査器の前ごとと固定テスト・再現テストの前に確かめ、該当すれば次を動かさずに止める（判定を
+記録せず、run は failed・blocked、RepairError("verify_stopped")。verified にならない）。各コンテナの
+時間切れは固定の上限と残り時間の短い方（containers.scope）。作業ディレクトリは
+lifecycle.workspace で占有し、落ちた後の起動時の清掃で消せるようにする。
 """
 
 from __future__ import annotations
 
-import shutil
+import time
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 from pathlib import Path
 
 from sqlalchemy.orm import Session
 
+from aegis_adapters import containers
 from aegis_adapters.base import ScannerAdapter, ScanRequest
 from aegis_core.applier import ApplyError, LineMap, apply_patch, line_maps
 from aegis_core.patching import PatchRejected
-from aegis_core.safety import BoundaryKind, BoundaryStatus, Operation, SafetyContext, evaluate
+from aegis_core.runmachine import is_terminal
+from aegis_core.safety import (
+    BoundaryKind,
+    BoundaryStatus,
+    Operation,
+    Reason,
+    RunUsage,
+    SafetyContext,
+    evaluate,
+    stop_reasons,
+)
 from aegis_core.scanning import Observation, ScannerKind, ScannerResult, fingerprint
 from aegis_core.states import (
     AuditOutcome,
@@ -52,10 +71,11 @@ from .db.audit import record_audit
 from .db.models import Finding, Project, Repair, Run, ScannerRun
 from .gitsafe import GitError
 from .host_repro import HostReproRun, has_host_repro_specs, host_repro_digest, unknown_run
+from .lifecycle import workspace as lifecycle_workspace
 from .policy import latest_policy, to_snapshot
 from .registration import registered_root_intact
 from .repairs import RepairError, load_patch_text, record_verification, require_patch_approval
-from .runs import create_run, transition
+from .runs import STOP_POLICY, STOP_TIMEOUT, create_run, transition
 from .snapshot import SnapshotError, export_snapshot
 from .test_runner import (
     TestRunner,
@@ -73,6 +93,14 @@ from .test_runner import (
 )
 
 SEVERE = frozenset({Severity.HIGH, Severity.CRITICAL})
+
+
+class VerifyStopped(Exception):
+    """実行中の停止条件（時間の上限・ポリシーの失効など。AL-117）。reasons は固定語。"""
+
+    def __init__(self, reasons: list[str]) -> None:
+        super().__init__(", ".join(reasons))
+        self.reasons = reasons
 
 
 @dataclass(frozen=True)
@@ -113,18 +141,23 @@ def _scan_side(
     now: datetime,
     line_map: Mapping[str, LineMap] | None = None,
     snapshot_complete: bool = True,
+    check: Callable[[], list[str]] | None = None,
     withheld_control_files: tuple[str, ...] = (),
 ) -> SideScan:
     """片側を検査する。結果は ScannerRun に記録するが、指摘一覧には取り込まない。
 
     snapshot_complete=False（書き出せなかったファイルがある）なら、検査器が全て success でも
     その run を completed にしない（AL-081。判定側は coverage_gaps で別に不合格にする）。
+    check（停止条件）が理由を返したら、次の検査器を動かさず VerifyStopped を送出する。
     """
 
     for dst in (RunStatus.POLICY_CHECK, RunStatus.RUNNING):
         transition(db, run, dst, actor=actor, now=now)
     results: list[ScannerResult] = []
     for scanner in scanners:
+        stop = check() if check is not None else []
+        if stop:
+            raise VerifyStopped(stop)
         try:
             res = scanner.scan(
                 ScanRequest(
@@ -155,6 +188,9 @@ def _scan_side(
                 duration_ms=res.duration_ms,
             )
         )
+    stop = check() if check is not None else []
+    if stop:
+        raise VerifyStopped(stop)
     transition(db, run, RunStatus.NORMALIZING, actor=actor, now=now)
     # AL-085: 検査器が黙って飛ばしたファイル（coverage_gaps）がある側は完全な検査とみなさない
     ok = bool(results) and all(
@@ -274,12 +310,16 @@ def run_repair_verification(
     actor: str,
     now: datetime,
     host_judged_repro: bool = False,
+    clock: Callable[[], datetime] | None = None,
 ) -> tuple[Repair, Verdict]:
     """承認済み差分を隔離コピーへ適用し、元と候補を独立に再検査して判定する（AL-038）。
 
     host_judged_repro（AL-122 / AL-101 G6-F5）: ホスト側で判定する再現テスト（AL-073）を使うか。
     既定は使わない（設定 `accept_host_judged_repro`）。使わないときは仕様があっても実行せず、
     監査に denied を残し、判定は仕様が無いときと同じ（外部の指摘は unknown のまま）。
+
+    clock（AL-117）を渡せば、実行中の停止条件（時間の上限・ポリシーの失効）をその時刻で確かめる。
+    渡さなければ now に固定（時間の上限は各コンテナの時間切れ＝残り時間でだけ効く）。
     """
 
     repair = db.get(Repair, repair_id)
@@ -334,9 +374,40 @@ def run_repair_verification(
     # 2. 承認済み差分（改ざん検出つき）
     patch_text = load_patch_text(db, artifacts_dir, repair)
 
-    token = uuid.uuid4().hex[:12]
-    workspace = work_dir / f"verify-{repair.id}-{token}"  # 同時実行でも衝突しない
+    tick = clock if clock is not None else (lambda: now)
+    limit = policy.max_runtime_sec
+
+    def check() -> list[str]:
+        """実行中の停止条件（AL-117 / T17）。開始時の判定を最新のポリシーで再評価する。"""
+
+        ctx = SafetyContext(
+            target_registered=project.registered_commit_sha is not None,
+            owner_attested=project.owner_attested_at is not None,
+            policy=to_snapshot(latest_policy(db, project.id)),
+            requested_profile=policy.allowed_profile,
+            boundaries={BoundaryKind.STATIC_CONTAINER: static_boundary},
+            human_approved=True,
+            now=tick(),
+        )
+        usage = RunUsage(
+            started_at=now, log_bytes=0, ai_cost_spent=Decimal(0), cancel_requested=False
+        )
+        reasons = stop_reasons(usage, ctx, Operation.VERIFY_REPAIR, max_runtime_sec=limit)
+        return [r.value for r in reasons]
+
+    def stop_if_needed() -> None:
+        if stop := check():
+            raise VerifyStopped(stop)
+
+    # 作業ディレクトリは占有して作り（落ちた後の起動時の清掃で消せる）、コンテナの時間切れは
+    # 残り時間まで縮める（AL-117）
+    stack = ExitStack()
+    workspace = stack.enter_context(lifecycle_workspace(work_dir, "verify", repair.id))
+    left = max(0.0, limit - (tick() - now).total_seconds())
+    stack.enter_context(containers.scope(deadline=time.monotonic() + left))
+    token = workspace.name.rsplit("-", 1)[-1]
     base_dir, cand_dir = workspace / "base", workspace / "candidate"
+    runs: dict[str, Run] = {}
     try:
         # 3. 承認時のコミットを 2 つ書き出す（対象リポジトリは変更しない）
         try:
@@ -353,7 +424,6 @@ def run_repair_verification(
             raise RepairError("apply_failed", e.message) from e
 
         # 5. 元・候補を別 run として検査
-        runs: dict[str, Run] = {}
         for side in ("base", "cand"):
             run, _ = create_run(
                 db,
@@ -375,6 +445,7 @@ def run_repair_verification(
             actor=actor,
             now=now,
             snapshot_complete=not base_info.coverage_gaps,
+            check=check,
             withheld_control_files=base_info.withheld_control_files,
         )
         cand_scan = _scan_side(
@@ -387,10 +458,12 @@ def run_repair_verification(
             now=now,
             line_map=line_maps(patch_text),
             snapshot_complete=not cand_info.coverage_gaps,
+            check=check,
             withheld_control_files=cand_info.withheld_control_files,
         )
 
         # 6. 固定テスト（受け入れ時のみ実行。既定 unknown）。依存は元から 1 回だけ導入
+        stop_if_needed()
         active_runner = prepare_test_runner(test_runner, base_dir, workspace / "deps")
         deps_meta = dependency_audit(active_runner)
         if deps_meta is not None:
@@ -420,6 +493,7 @@ def run_repair_verification(
         repro_present = has_repro_tests(base_dir)
         base_repro = cand_repro = TestOutcome.UNKNOWN
         if repro_present:
+            stop_if_needed()
             base_repro = run_repro_tests(active_runner, base_dir)
             cand_repro = run_repro_tests(active_runner, cand_dir)
             # 候補は元と同じ件数の再現テストを実行していなければ判定材料にしない
@@ -448,6 +522,7 @@ def run_repair_verification(
                 metadata={"skipped": "not_accepted"},
             )
         if host_present:
+            stop_if_needed()
             base_host = run_host_repro_tests(active_runner, base_dir)
             cand_host = run_host_repro_tests(active_runner, cand_dir)
             if cand_host.cases != base_host.cases:
@@ -484,7 +559,8 @@ def run_repair_verification(
             host_repro_present=host_present,
             host_repro_accepted=host_judged_repro,
         )
-        # 7. 判定と記録
+        # 7. 判定と記録（最後の実行の後にも停止条件を確かめる。時間切れの結果で判定しない）
+        stop_if_needed()
         repair, verdict = record_verification(
             db,
             repair,
@@ -496,5 +572,42 @@ def run_repair_verification(
         )
         db.commit()
         return repair, verdict
+    except VerifyStopped as stopped:
+        _stop_verify(db, repair, runs, stopped.reasons, actor=actor, now=tick())
+        raise RepairError("verify_stopped", ", ".join(stopped.reasons)) from stopped
     finally:
-        shutil.rmtree(workspace, ignore_errors=True)
+        stack.close()  # 作業ディレクトリの削除とロックの解放
+
+
+def _stop_verify(
+    db: Session,
+    repair: Repair,
+    runs: Mapping[str, Run],
+    reasons: list[str],
+    *,
+    actor: str,
+    now: datetime,
+) -> None:
+    """停止条件で止めた再検証を記録する。判定（Verification）は残さない（verified にならない）。
+
+    検査中の run は failed、まだ始めていない run は blocked（どちらも完了にしない）。
+    """
+
+    code = STOP_TIMEOUT if Reason.TIMEOUT.value in reasons else STOP_POLICY
+    for run in runs.values():
+        status = RunStatus(run.status)
+        if is_terminal(status):
+            continue
+        dst = RunStatus.BLOCKED if status is RunStatus.QUEUED else RunStatus.FAILED
+        transition(db, run, dst, actor=actor, now=now, error_code=code)
+    record_audit(
+        db,
+        actor=actor,
+        action="repair.verify",
+        entity_type="repair",
+        entity_id=str(repair.id),
+        outcome=AuditOutcome.DENIED,
+        at=now,
+        metadata={"reasons": list(reasons), "stopped": True},
+    )
+    db.commit()

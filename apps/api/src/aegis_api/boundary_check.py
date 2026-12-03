@@ -21,6 +21,7 @@ Docker コンテナを起動して各プローブを実際に走らせ、境界�
 from __future__ import annotations
 
 import ipaddress
+import logging
 import re
 import secrets
 import subprocess
@@ -511,6 +512,20 @@ class DockerLabRunner(LabRunner):
         return _measure_cleanup(self.binary, name, lambda shell: self._launch(shell, name))
 
 
+log = logging.getLogger("aegis.boundary_check")
+
+
+def _remove_lab_target(binary: str, name: str, timeout: float) -> None:
+    """ラボの対象コンテナを kill → rm -f → 残っていないことの確認で消す（AL-117 / AL-066 G3-F6）。
+
+    確かめられなければ警告を残す。例外は送出しない（元の例外を隠さない）。
+    """
+
+    problem = stop_container(binary, name, timeout=timeout)
+    if problem is not None:
+        log.warning("lab target %s not confirmed removed: %s", name, problem)
+
+
 @contextmanager
 def docker_container_lab(binary: str = "docker", timeout: int = 30) -> Iterator[DockerLabRunner]:
     """使い捨ての対象コンテナを起動し、検査器ランナーを渡す。終了時に必ず破棄する。
@@ -551,9 +566,7 @@ def docker_container_lab(binary: str = "docker", timeout: int = 30) -> Iterator[
             time.sleep(0.3)
         yield runner
     finally:
-        subprocess.run(  # noqa: S603 - 固定テンプレート
-            [binary, "rm", "-f", name], capture_output=True, text=True, timeout=timeout, check=False
-        )
+        _remove_lab_target(binary, name, timeout)
 
 
 # --- 利用者提供の対象イメージ（自己所有アプリの隔離複製）をラボで起動（AL-034 / ADR-024） ---
@@ -923,6 +936,4 @@ def docker_app_lab(
             target_name=name, port=int(port), runner=runner, host_ips=docker_host_ips(binary)
         )
     finally:
-        subprocess.run(  # noqa: S603 - 固定テンプレート
-            [binary, "rm", "-f", name], capture_output=True, text=True, timeout=timeout, check=False
-        )
+        _remove_lab_target(binary, name, timeout)

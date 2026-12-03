@@ -35,6 +35,7 @@ from aegis_adapters.model import (
 from aegis_adapters.model_factory import send_digest
 from aegis_adapters.model_remote import ModelCallFailed, ModelDestination
 from aegis_core.patching import PatchRejected, validate_patch
+from aegis_core.redaction import contains_secret
 from aegis_core.states import AuditOutcome, FindingStatus, ModelRunStatus, RepairStatus
 from aegis_core.verification import Verdict, VerificationInput, verify
 
@@ -496,6 +497,8 @@ def approve_patch(
     適用ワーカーが patch_digest と照合して使えるようにする。
 
     - 禁止パス・サイズ上限・テスト弱体化・リネーム/追加削除を拒否（validate_patch）。
+    - 秘密らしい値（マスクの規則が伏せる部分）を含む差分は拒否する（AL-118 / G4-F3）。承認した差分は
+      原文のまま成果物に保存し、適用でもそのまま使うため、伏せて保存することはできない。
     - 対象コミットが repair.base_sha と一致しなければ拒否（SHA 変更で失効）。
     - 承認済みになったら verifying へ進める準備（独立再検証は AL-021）。
     """
@@ -508,6 +511,7 @@ def approve_patch(
         raise RepairError("sha_mismatch", "base commit changed; approval invalid")
     try:
         summary = validate_patch(diff_text)
+        _reject_secret_diff(diff_text)
     except PatchRejected as e:
         record_audit(
             db,
@@ -815,6 +819,22 @@ def _printable(value: str) -> str:
 
 
 PATCH_CONTENT_TYPE = "patch/unified-diff"
+DIFF_CONTAINS_SECRET = "diff_contains_secret"  # noqa: S105  (拒否の理由の名前)
+
+
+def _reject_secret_diff(diff_text: str) -> None:
+    """秘密らしい値を含む差分を拒否する（AL-118 / AL-101 G4-F3、FR06「秘密値を保存せず」）。
+
+    判定はマスクと同じ規則（redact_text が何かを伏せるか）。長さで切り詰めずに全体を調べる。
+    秘密を消す修正（``-API_KEY = "…"``）も拒否される。その秘密は漏れたものとして無効にし、
+    差分の外で取り除く（理由は固定の文字列で返し、差分の中身は返さない・記録しない）。
+    """
+
+    if contains_secret(diff_text):
+        raise PatchRejected(
+            DIFF_CONTAINS_SECRET,
+            "patch contains secret-like content; rotate the secret and remove it outside AEGIS",
+        )
 
 
 def store_patch_artifact(
@@ -827,6 +847,9 @@ def store_patch_artifact(
 
     from sqlalchemy import select
 
+    # 多重防御（AL-118）: 秘密らしい値を含む本文は書き出さない（approve_patch が先に拒否する）
+    if contains_secret(diff_text):
+        raise RepairError(DIFF_CONTAINS_SECRET, "patch contains secret-like content; not stored")
     data = diff_text.encode("utf-8")
     sha = hashlib.sha256(data).hexdigest()
     existing = db.scalar(select(Artifact).where(Artifact.sha256 == sha))
