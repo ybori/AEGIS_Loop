@@ -36,6 +36,6 @@ P0 の AI レビュー（[記録](../review/P0-ai-review-2026-12-03.md) §3、[A
 2. **ハンドラを消す日程を決める**: 試験専用の設定 `test_only_manual_verify` を使う試験（`test_publish_api.py`・`test_verify_api.py`・
    `test_redteam_api.py`・`test_approval_invalidation.py`・`test_manual_verify_removed.py`）を `verify-run` の代役へ移し、その後でエンドポイントの
    処理と設定を消す。
-   - 状態: **未達**。日程は決まっておらず、直す Issue は未起票。それまでは、設定を `config.toml` から指定できないこと（起動時に拒否）で守る。
+   - 状態: **未達**。日程は決まっていない。直す Issue は **AL-126**（TODO）。それまでは、設定を `config.toml` から指定できないこと（起動時に拒否）で守る。
 
 採否の判断はレビュー用エージェントの推奨を AI が記録したもので、人間のレビューではない（ADR-034 条件 6）。修正の Issue が統合された後も、別の新しい文脈のエージェントの再レビュー（ADR-034 条件 4）が済むまで、その項目を「満たした」とは確定しない。

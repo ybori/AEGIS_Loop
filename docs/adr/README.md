@@ -10,22 +10,22 @@ ADR-001〜006 は [04-references.md](../04-references.md) に記載の初期決�
 | ADR-004 | AI 出力は修正案のみ | 採用 | — |
 | ADR-005 | 検査・再検証・公開の権限分離 | 採用 | — |
 | ADR-006 | スコアより検査範囲と証跡 | 採用 | — |
-| [ADR-007](ADR-007-scanner-versions.md) | 検査ツールの固定版と取り込み方式 | 修正つきで採用（2026-12-03、ADR-034 の AI レビュー。Gitleaks の lock の引数は未達） | AL-001 |
+| [ADR-007](ADR-007-scanner-versions.md) | 検査ツールの固定版と取り込み方式 | 修正つきで採用（2026-12-03、ADR-034 の AI レビュー。Gitleaks の lock の引数は未達、AL-125） | AL-001 AL-125 |
 | [ADR-008](ADR-008-runtime-stack.md) | 実装スタックの固定版 | 採用（2026-12-03、ADR-034 の AI レビュー） | AL-001 |
-| [ADR-009](ADR-009-isolation-and-platform.md) | 静的検査の実行隔離と対応 OS | 修正つきで採用（2026-12-03、ADR-034 の AI レビュー。必須プローブの実測は AL-122 で未達） | AL-001 |
+| [ADR-009](ADR-009-isolation-and-platform.md) | 静的検査の実行隔離と対応 OS | 修正つきで採用（2026-12-03、ADR-034 の AI レビュー。`ephemeral_cleanup` の実測は AL-122 で実装済み・再レビュー待ち。NoNewPrivs・CapEff と静的境界の測り直しの時機は未達、AL-124） | AL-001 AL-122 AL-124 |
 | [ADR-010](ADR-010-db-schema-additions.md) | DB スキーマの設計書からの追加・変更 | 修正つきで採用（2026-12-03、ADR-034 の AI レビュー。AL-116） | AL-004 |
 | [ADR-011](ADR-011-plain-language-ux.md) | 開発者と非開発者の両方に伝わる表示 | 採用 | AL-032, AL-033 ほか |
 | [ADR-012](ADR-012-active-testing.md) | 能動検査・ファジング・AI攻撃計画（自己所有限定） | 採用 | AL-034〜037 |
 | [ADR-013](ADR-013-apply-and-test-execution.md) | 差分の隔離適用と固定テストの実行境界 | 修正つきで採用（2026-12-03、ADR-034 の AI レビュー。実装済み） | AL-038 |
 | [ADR-014](ADR-014-test-dependencies.md) | 固定テスト用の依存パッケージ導入 | 提案（レビュー待ち・実装済み） | AL-042 |
-| [ADR-015](ADR-015-model-providers.md) | AI モデルの接続先（ローカル/クラウドの任意モデル） | 修正つきで採用（2026-12-03、ADR-034 の AI レビュー。条件は AL-119 で未達） | AL-043 |
-| [ADR-016](ADR-016-remove-manual-verify.md) | 手入力の検証 API の廃止（verify-run に一本化） | 修正つきで採用（2026-12-03、ADR-034 の AI レビュー。ハンドラの削除は未達） | AL-021 AL-038 |
+| [ADR-015](ADR-015-model-providers.md) | AI モデルの接続先（ローカル/クラウドの任意モデル） | 修正つきで採用（2026-12-03、ADR-034 の AI レビュー。条件 1〜3 は AL-119 で実装済み・再レビュー待ち） | AL-043 AL-119 |
+| [ADR-016](ADR-016-remove-manual-verify.md) | 手入力の検証 API の廃止（verify-run に一本化） | 修正つきで採用（2026-12-03、ADR-034 の AI レビュー。ハンドラの削除は未達、AL-126） | AL-021 AL-038 AL-126 |
 | [ADR-017](ADR-017-additional-sast-and-rule-licenses.md) | 2 つ目の静的解析器（Bandit）と公開ルール集の利用可否 | 提案（レビュー待ち・実装済み・既定無効） | — |
 | [ADR-018](ADR-018-interprocedural-analysis.md) | 関数・ファイルをまたぐ追跡（ラッパー推定 + 生成規則。Opengrep は保留） | 提案（レビュー待ち・実装済み） | AL-012 AL-040 |
 | [ADR-019](ADR-019-opengrep-interfile.md) | Opengrep による関数・ファイルをまたぐ taint 追跡（ADR-018 の保留事項の決定） | 提案（レビュー待ち・実装済み・既定無効） | AL-012 AL-040 |
-| [ADR-020](ADR-020-verification-first-and-external-findings.md) | 役割の明確化と外部の検出結果（SARIF）・再現テストによる判定 | 修正つきで採用（2026-12-03、ADR-034 の AI レビュー。条件 2〜4 は AL-122 で未達） | AL-044 AL-045 |
+| [ADR-020](ADR-020-verification-first-and-external-findings.md) | 役割の明確化と外部の検出結果（SARIF）・再現テストによる判定 | 修正つきで採用（2026-12-03、ADR-034 の AI レビュー。条件 2〜4 は AL-122 で実装済み・再レビュー待ち） | AL-044 AL-045 AL-122 |
 | [ADR-021](ADR-021-ai-deep-audit.md) | AI 深掘り監査（試作）: コードの地図・経路の切り出し（§K）と AI レビュー（§L）、取り込み経路（§M） | 提案（レビュー待ち・§K/§L/§M 実装済み） | AL-048 AL-049 AL-051 |
-| [ADR-022](ADR-022-agent-cli-providers.md) | ローカルの AI エージェント CLI（Claude Code / Codex）を利用者自身のサブスクで使う接続口 | 差し戻し（2026-12-03、ADR-034 の AI レビュー。実装は残り、選べないようにするのは AL-119） | AL-050 AL-119 |
+| [ADR-022](ADR-022-agent-cli-providers.md) | ローカルの AI エージェント CLI（Claude Code / Codex）を利用者自身のサブスクで使う接続口 | 差し戻し（2026-12-03、ADR-034 の AI レビュー。実装は残るが、AL-119 で既定で使えない・再レビュー待ち。台帳の参照の整理は AL-126） | AL-050 AL-119 AL-126 |
 | [ADR-023](ADR-023-redaction-identifier-tokens.md) | AI 送信用マスクで識別子形のトークンを高エントロピー判定から外す | 差し戻し（2026-12-03、ADR-034 の AI レビュー。未実装） | AL-049 AL-118 |
 | [ADR-024](ADR-024-container-isolation-for-active-testing.md) | 能動検査の隔離を VM 必須からコンテナラボにも広げる | 採用（2026-12-01 利用者決定） | AL-034 AL-035 AL-036 |
 | [ADR-025](ADR-025-encrypted-backup-restore.md) | 管理 DB の暗号化バックアップと復元（AES-256-GCM + 鍵ファイル） | 採用（2026-12-02 利用者決定・AL-070 で実装） | AL-055 AL-070 AL-027 |
@@ -40,4 +40,4 @@ ADR-001〜006 は [04-references.md](../04-references.md) に記載の初期決�
 
 状態「提案」は人間レビュー前。採用への変更はレビュー記録とともに行う。
 
-2026-12-03: ADR-007〜010・013・015・016・020・022・023 の状態は、P0 の AI レビュー（ADR-034 条件 7、[記録](../review/P0-ai-review-2026-12-03.md) §3）の推奨を AL-123 で記録したもの。人間のレビューではない。各 ADR の末尾の「決定」に、条件ごとにコードで確かめた状態（満たしている・未達）と直す Issue を書いた。「修正つきで採用」の未達の条件は、直す Issue が統合され、ADR-034 条件 4 の再レビューが済むまで残る。
+2026-12-03: ADR-007〜010・013・015・016・020・022・023 の状態は、P0 の AI レビュー（ADR-034 条件 7、[記録](../review/P0-ai-review-2026-12-03.md) §3）の推奨を AL-123 で記録したもの。人間のレビューではない。各 ADR の末尾の「決定」に、条件ごとにコードで確かめた状態（満たしている・未達）と直す Issue を書いた。「修正つきで採用」の未達の条件は、直す Issue が統合され、ADR-034 条件 4 の再レビューが済むまで残る。同日、AL-117〜119・122 の統合（基点 `8bf62f8`）の後で、統合後のコードで確かめて状態を改めた（「実装済み・再レビュー待ち」）。残る条件は AL-124〜126。

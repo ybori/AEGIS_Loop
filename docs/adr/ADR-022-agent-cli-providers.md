@@ -130,9 +130,13 @@ P0 の AI レビュー（[記録](../review/P0-ai-review-2026-12-03.md) §3、[A
    無効のままにする。
 2. 再び提案するときは、上の 2 つを満たした証跡をつけて、新しい ADR か、この ADR への追記で出し直す。
 
-現状（2026-12-03）: **決まり 1 はまだコードで守られていない**。`[model] provider` で `claude_code_cli`・`codex_cli` を今も選べる
-（`packages/adapters/src/aegis_adapters/model_remote.py` の `PROVIDERS`）。既定は `mock` で、選ぶのは運用者だけ。設定を既定で拒否する変更は
-**AL-119**（未統合）。また、部品の台帳（`packages/core/src/aegis_core/components.py`）は Claude Code と Codex の表との食い違いの根拠に
-ADR-022 を挙げている。AL-119 で接続先を無効にするときに、この根拠も見直す。
+現状（2026-12-03、AL-119 の統合後）: 決まり 1 は**実装済み（AL-119、2026-12-03 統合。ADR-034 条件 4 の再レビュー待ち）**。
+`[model] provider` に `claude_code_cli`・`codex_cli` を選ぶには最上位の `accept_agent_cli_providers = true` が要り、無ければ起動時に拒否する
+（`apps/api/src/aegis_api/settings.py:114-123`）。了承があっても、隔離（外向き通信の許可リストと本物の CLI での試験）が未検証の間は
+下書き・送信を 403 `agent_cli_disabled` で拒否する（`packages/adapters/src/aegis_adapters/model_agent_cli.py:98`、`routes/repairs.py:226`）。
+隔離の検証済みを表す `test_only_agent_cli_isolation_verified` は試験専用で、`config.toml` からは設定できない（`settings.py:268-270`）。
+製品には隔離の実測が無いので、エージェント CLI は送信に使えない。Codex の外向き通信は今も無制限（コードは残る）。
+部品の台帳（`packages/core/src/aegis_core/components.py`）は、有効にする条件の記述は AL-119 で直したが、表との食い違いの根拠（`adrs`）に
+差し戻した ADR-022 を挙げたまま。整理は **AL-126**（TODO）。
 
 採否の判断はレビュー用エージェントの推奨を AI が記録したもので、人間のレビューではない（ADR-034 条件 6）。修正の Issue が統合された後も、別の新しい文脈のエージェントの再レビュー（ADR-034 条件 4）が済むまで、その項目を「満たした」とは確定しない。

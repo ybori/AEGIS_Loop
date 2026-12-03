@@ -42,18 +42,23 @@ P0 の AI レビュー（[記録](../review/P0-ai-review-2026-12-03.md) §3、[A
 3. **`--pull never` とダイジェスト固定**: 製品が起動するすべての `docker run` に `--pull never` を付け、イメージはダイジェストで固定する（AL-052・AL-074）。
    - 状態: 満たしている（`tests/unit/test_components.py`）。
 4. **必須のプローブは実測する**: `isolation.REQUIRED_PROBES` の必須プローブを、測らずに合格にしてはならない（検査不能を合格にしない）。
-   - 状態: **未達**。`ephemeral_cleanup` は測らずに常に合格にしている（`apps/api/src/aegis_api/boundary_check.py` の
-     `ProbeResult(ProbeName.EPHEMERAL_CLEANUP, passed=True, detail="--rm enforced by runner")`、静的境界と動的境界の 2 か所。AI レビュー G3-F3）。
-     直す Issue は **AL-122**（未統合）。また `dropped_privileges` は `id -u` が 0 でないことだけを見て、`no-new-privileges` と capability を
-     測っていない（G3-F10、low。直す Issue は未起票）。
+   - 状態: `ephemeral_cleanup` は**実装済み（AL-122、2026-12-03 統合。ADR-034 条件 4 の再レビュー待ち）**。以前は測らずに合格としていた
+     （AI レビュー G3-F3）。今は `--rm` の確認用コンテナが印を書いて終了した後、デーモンに削除されたことを消さずに確かめる
+     （`apps/api/src/aegis_api/boundary_check.py:169-197` の `_measure_cleanup`、`containers.py:229` の `confirm_removed`）。測れないランナーは
+     UNVERIFIED（`boundary_check.py:200-209`）、残っていれば FAILED。静的境界と動的境界の両方。読み取り専用・非 root のプローブも、
+     コマンドが無い・出力が無い場合は違反とする（AL-122、G7-F6）。
+     **未達**: `dropped_privileges` は `id -u` が 0 以外の数字であることだけを見て（`boundary_check.py:152`）、`no-new-privileges`（NoNewPrivs）と
+     capability（CapEff）を測っていない（G3-F10、low）。直す Issue は **AL-124**（TODO）。
 5. **決定 4 は ADR-024 で置き換える**（2026-12-02 の注記を規範にする）: 動的・能動検査は `dynamic_vm` または `dynamic_container` の境界が
    VERIFIED のときだけ許可する。コンテナが VM ではないことの残るリスクは脅威モデル TH17 に残す。
 6. **静的境界の測り直しの時機を決める**: 静的境界は API とワーカーの起動時に 1 回だけ測る（`apps/api/src/aegis_api/boundaries.py`。
    `accept_static_container_boundary` が無ければ測らない）。実行の途中・各 run の前には測り直さない。この時機を受け入れるか、測り直す時機を
    定めるかを決める。
-   - 状態: **未決**。直す Issue は未起票（脅威モデル §8.1 G4）。
+   - 状態: **未決**。直す Issue は **AL-124**（TODO。脅威モデル §8.1 G4）。
 
 既知の制限（レビューで見つかった low。条件には入れない）: Trivy の脆弱性 DB を取得する管理工程のコンテナ（`trivy.fetch_db`）は
-`--pull never` だけで、非 root・`--cap-drop ALL`・`no-new-privileges` を付けていない（G3-F13。検査対象はマウントしない）。直す Issue は未起票。
+`--pull never` だけで、非 root・`--cap-drop ALL`・`no-new-privileges` を付けていない（G3-F13、`packages/adapters/src/aegis_adapters/trivy.py:261`）。
+Issue は起票せず、理由つきの既知の制限として記録する（ADR-034 条件 4）。理由: 信頼済みの管理工程で、検査対象をマウントせず、固定イメージ（ダイジェスト・
+`--pull never`）で公式の DB だけを取得する（脅威モデル TH19）。
 
 採否の判断はレビュー用エージェントの推奨を AI が記録したもので、人間のレビューではない（ADR-034 条件 6）。修正の Issue が統合された後も、別の新しい文脈のエージェントの再レビュー（ADR-034 条件 4）が済むまで、その項目を「満たした」とは確定しない。

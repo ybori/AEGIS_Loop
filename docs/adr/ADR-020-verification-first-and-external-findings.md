@@ -72,13 +72,21 @@ P0 の AI レビュー（[記録](../review/P0-ai-review-2026-12-03.md) §3、[A
    - 状態: 満たしている（`packages/core/src/aegis_core/verification.py`。AL-072・AL-056）。
 2. **外部の指摘を verified にできる経路は、既定で無効の設定の後ろに置く**: ホスト判定の再現テスト（AL-073）は、AL-073 が DONE になるまで、
    既定で無効の設定で明示して有効にしたときだけ使う。
-   - 状態: **未達**。今は設定なしで有効で、外部の指摘を verified にできる（AI レビュー G6-F5）。直す Issue は **AL-122**（未統合）。
+   - 状態: **実装済み（AL-122、2026-12-03 統合。ADR-034 条件 4 の再レビュー待ち）**（AI レビュー G6-F5）。設定 `accept_host_judged_repro`
+     （既定は false、真偽値以外は起動拒否。`apps/api/src/aegis_api/settings.py:87`・`:263-265`）が無ければ、ホスト判定の再現テストを実行せず
+     監査に denied を残し、外部の指摘は unknown のまま（`verify_worker.py:511`、`routes/repairs.py:548`）。
 3. **能動の再検証も製品の判定を通す**: 能動検査での修正の再検証（`active_reverify.reverify_active_fix`）は、登録・所有確認・ポリシー・リース・
    停止条件・送信の上限を、連続検査と同じく通る。
-   - 状態: **未達**（G3-F8。今は境界だけを確かめる。ライブラリのみで未配線）。直す Issue は **AL-122**（未統合）。
+   - 状態: **実装済み（AL-122、2026-12-03 統合。ADR-034 条件 4 の再レビュー待ち）**（G3-F8）。各側を `run_active_campaign` で送る
+     （`packages/adapters/src/aegis_adapters/active_reverify.py:116`、spec は 200 件まで `:43`、途中で止まれば `ReverifyStoppedError` `:135`）。製品の入口
+     `apps/api/src/aegis_api/active_worker.py:133` の `run_active_reverify` は対象の排他リースを取ってから送る。API・CLI には未配線のまま。
 4. **応答を受けても、検査できたとは限らない**: 修正後の対象がすべての要求に 5xx（または 404）を返す場合は、能動の再検証を PASS にしない
    （検査不能を合格にしない）。
-   - 状態: **未達**（G7-F2、high、ライブラリのみ。AL-054 H-1 の残り）。直す Issue は **AL-122**（未統合）。
+   - 状態: **実装済み（AL-122、2026-12-03 統合。ADR-034 条件 4 の再レビュー待ち）**（G7-F2）。入口ごとに無害な対照の要求（固定の値 `1`）を
+     先に送り、対照が比べられない・対照の応答の種類が修正前と違う・修正後の対象の入口への確認が 5xx か新たな 404 なら unknown
+     （`packages/core/src/aegis_core/verification.py:212` の `_liveness_reasons`）。
+     **残る制限**: 対照の値 `1` だけを受け付け、それ以外の入力をすべて 4xx で拒む修正後は PASS になりうる（4xx は入力を拒んだ修正と見なす。
+     AL-122 の既知の制限、脅威モデル TH24）。
 5. **「実装との対応」を直す**: 取り込みの安全判定は `START_STATIC_SCAN` の流用をやめ、専用の操作 `import_findings` にした（境界は要らない。
    登録・所有確認・ポリシーの明示の許可は要る。ADR-028・AL-075）。上の「実装との対応」の 2 つ目の項目は古い。
    - 状態: 満たしている（`packages/core/src/aegis_core/safety.py`、`apps/api/src/aegis_api/routes/imports.py`）。

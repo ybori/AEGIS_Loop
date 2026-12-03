@@ -60,7 +60,7 @@ P0 の AI レビュー（[記録](../review/P0-ai-review-2026-12-03.md) §3、[A
    - 状態: コードは満たしている。Semgrep・Bandit・Opengrep は lock の `required_flags` とコードの一致を契約試験で確かめる
      （`tests/contract/test_semgrep_adapter.py`・`test_bandit_adapter.py`・`test_opengrep_adapter.py`）。
      **未達**: lock の Gitleaks の `required_flags` に上の 2 つの引数が無く（`notes` に固定の設定だけがある）、Gitleaks には lock と引数を
-     照合する契約試験が無い。AL-123 は文書だけを直す範囲のため lock を変えていない。直す Issue は未起票。
+     照合する契約試験が無い。AL-123 は文書だけを直す範囲のため lock を変えていない。直す Issue は **AL-125**（TODO）。
 3. 検査器は非 root・検査器ごとの資源の上限・`--pull never` で動かす（ADR-009 の決定に記す）。
 4. 「未確認事項」のライセンスの法務確認と Trivy の脆弱性 DB のデータライセンスは、未解決のままリリースを止める条件として残す
    （T22、`license_status`）。この採用は配布してよいという判断ではない。
