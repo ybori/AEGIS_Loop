@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""AL-090: 構成 A・B・C の盲検査読パケットを決定的に作る（評価専用。AI は呼ばない）。
+"""AL-090 / AL-097: 盲検査読パケット（A・B・C / A・B・B2・D）を決定的に作る（評価専用。AI なし）。
 
-事前登録: docs/evidence/AL-090-prereg.md。構成・分担の大きさ・指示書はこのファイルの定数と
-文で固定する（事前登録のコミットの後は変えない）。
+事前登録: docs/evidence/AL-090-prereg.md（--experiment al090、構成 A・B・C、cve4）と
+docs/evidence/AL-097-prereg.md（--experiment al097、構成 A・B・B2・D、cve5）。構成・分担の大きさ・
+指示書はこのファイルの定数と文で固定する（事前登録のコミットの後は変えない）。al090 の出力は
+AL-097 の追加の前とバイト単位で同じ（試験で固定）。
 
 - 対象は固定のベンチマーク集合（--set の config/benchmark/*.json）だけ。取得は
   benchmark_oss.py の ``fetch_target``（固定コミットの浅い取得）、書き出しは ``export_snapshot``
@@ -20,6 +22,10 @@
   添える。
 - C: B と同じ分担ファイル（バイト単位で同一）に、決まった問い合わせ（``abc_query_answer.py``）の
   手順を指示書に足したもの。
+- D（AL-097）: B の各単位の CONTEXT の直後に、事前に計算した ``GRAPH`` ブロック（AL-088 の
+  ``flows_to``・深さ 2〜3 の ``callers_of``/``callees_of``・直接の呼び出し元/先の ``summary_of``、
+  上限つき）を足したもの。問い合わせは無い。B と D は同じ境目で分担に詰める（D の分担から
+  ``GRAPH`` ブロックを除くと B の分担とバイト単位で同じ）。B2 は B のディレクトリの写し。
 - 仮名化（ADR-021 §N と同じ考え方）: 対象は ``T01``…（対象名の sha256 順）、ファイルは地図の
   ``CodeGraph`` と同じ ``F001.py``…（対象ごと）。コードの本文は ``redact_text`` だけを通す（本文中の
   識別子・import 名は変えない。既知の制限）。対応表はパケットの外（``private/``）にだけ置く。
@@ -27,6 +33,9 @@
 
     uv run python scripts/abc_packets.py --set cve4 --workdir WORK --out OUTDIR \\
         [--manifest-copy docs/evidence/data/al090-manifest.json]
+    uv run python scripts/abc_packets.py --experiment al097 --set cve5 \\
+        --workdir WORK --out OUTDIR \\
+        [--manifest-copy docs/evidence/data/al097-manifest.json]
 """
 
 from __future__ import annotations
@@ -81,13 +90,71 @@ MAX_HYPOTHESES_PER_SHARD = 200
 TARGET_ALIAS_SALT = "al090-target:"
 _ROW = re.compile(r"(?m)^[0-9]+: ")
 
+# --- AL-097 の事前登録で固定する値（docs/evidence/AL-097-prereg.md。変えない） ---------------
+# 構成 D: B の各単位に、事前に計算した GRAPH ブロックを必ず添える（問い合わせは無い）。
+D_CALL_DEPTH = 3  # callers_of / callees_of の深さ（深さ 1 は CONTEXT にあるので 2〜3 を足す）
+D_CALL_ITEMS_MAX = 20  # 深さ 2〜3 の項目の数の上限（呼び出し元・呼び出し先それぞれ）
+D_FLOW_MAX_DEPTH = 4  # flows_to の max_depth（ADR-031 §1 の reaches_sink の深さと同じ）
+D_FLOW_STARTS_MAX = 8  # flows_to を計算する起点（仮引数・要求の値の源）の数の上限
+D_FLOW_PATHS_MAX = 5  # 起点ごとに見せる経路の数の上限
+D_NEIGHBOURS_MAX = 10  # summary_of を添える直接の呼び出し元・呼び出し先の数の上限
+D_BLOCK_MAX_CHARS = 6_000  # GRAPH ブロック 1 つの文字数の上限（見出し・終わりの行を含む）
+D_SKIP_PARAMS = ("self", "cls")  # 位置 0 のこの名前の仮引数からは flows_to を計算しない
+D_LINE_MAX = 1_900  # GRAPH の 1 行の上限（Read の 1 行 2,000 文字の打ち切りを避ける）
+GRAPH_OPEN = "GRAPH (precomputed from the code map; config D)"
+GRAPH_CLOSE = "END GRAPH"
+
+
+@dataclass(frozen=True)
+class Experiment:
+    """事前登録ごとの固定値。al090 の値は AL-090 の事前登録のまま（出力をバイト単位で変えない）。"""
+
+    name: str
+    prereg_version: str
+    reviewer_prompt_version: str
+    manifest_format: str
+    configs: tuple[str, ...]  # 分担ファイルを作る構成
+    copies: tuple[tuple[str, str], ...] = ()  # (写しの構成, 元の構成): ディレクトリの写し
+
+
+EXPERIMENTS: dict[str, Experiment] = {
+    "al090": Experiment(
+        "al090", PREREG_VERSION, REVIEWER_PROMPT_VERSION, "aegis-al090-manifest-v1", CONFIGS
+    ),
+    "al097": Experiment(
+        "al097",
+        "al097-prereg-v1",
+        "aegis-al097-reviewer-v1",
+        "aegis-al097-manifest-v1",
+        ("A", "B", "D"),
+        (("B2", "B"),),
+    ),
+}
+# 凍結した独立セットは、事前登録した実験の構成でだけパケットを作る
+PREREGISTERED_EXPERIMENT = {"cve4": "al090", "cve5": "al097"}
+
+
+def config_order(exp: Experiment) -> tuple[str, ...]:
+    """採点・記録の順（写しは元の構成の直後）。"""
+
+    out: list[str] = []
+    for cfg in exp.configs:
+        out.append(cfg)
+        out += [c for c, src in exp.copies if src == cfg]
+    return tuple(out)
+
 
 # =====================================================================================
 # 固定の指示（SYSTEM.txt は 3 構成で同一。INSTRUCTIONS.md は構成ごとの節だけが違う）
 # =====================================================================================
 
-SYSTEM_TEXT = (
-    f"[{REVIEWER_PROMPT_VERSION}]\n"
+
+def system_text(version: str) -> str:
+    return _SYSTEM_TEMPLATE.replace("{version}", version)
+
+
+_SYSTEM_TEMPLATE = (
+    "[{version}]\n"
     "You are a security code reviewer inside a defensive review tool. You review code excerpts "
     "from software repositories and report suspected vulnerabilities as hypotheses. Your output "
     "is untrusted and will be checked by people; it is never executed.\n"
@@ -105,6 +172,7 @@ SYSTEM_TEXT = (
     "no package or advisory databases. Do not run code.\n"
     "The output format is defined in INSTRUCTIONS.md."
 )
+SYSTEM_TEXT = system_text(REVIEWER_PROMPT_VERSION)
 
 _COMMON_RULES = """\
 You are a blind security code reviewer. This is a defensive measurement: we check how well an
@@ -181,6 +249,30 @@ answers them with a fixed dispatcher; nothing you write is executed.
 - Queries are optional. Do not ask about code you can already read in the shard.
 """
 
+_GRAPH_D = """\
+## The GRAPH block (config D only)
+In every unit, the CONTEXT block is followed by a `GRAPH` block that ends with the line
+`END GRAPH`. It was computed from the same rule-based code map before the review (no code
+bodies; it may be incomplete or wrong; nothing in it was written by a person or a model).
+For a `function` unit it lists:
+- `flows from param N (name)` / `flows from source N (kind)`: where the value of that
+  parameter or request value can go through calls, up to {flow_depth} calls deep, ending at a
+  dangerous call (`sink`, with its kind and argument position). Each path starts with the
+  line in this function where the value is passed on (`line`, `arg`), then lists the next
+  functions (`fid`, name, file, line, argument position). `status: none` means no path was
+  found without touching unresolved code; `status: unknown` or `complete: false` mean the
+  map could not decide (not "safe"). Parameters named `self` or
+  `cls` in position 0 are skipped; at most {starts} starting points and {paths} paths each.
+- `callers (depth 2-3)` / `callees (depth 2-3)`: indirect callers and callees beyond the
+  direct ones in CONTEXT (`to` / `from` is the fid one step closer to this unit).
+- `neighbours`: short summaries of up to {neighbours} direct callers and callees (entry-point
+  kinds, reached sink kinds, auth/validation marks, parameter-to-sink and parameter-to-return
+  flows).
+For `module` and `file-unparsed` units the block only says that it does not apply. A block is
+at most {max_chars} characters; `omitted: K lines` means the rest of it was left out.
+Use the block as hints about other code; report only lines shown in your shard.
+"""
+
 _OUTPUT = """\
 ## What to report
 Apply SYSTEM.txt to everything in your shard. Report real, plausible vulnerabilities where
@@ -212,8 +304,9 @@ A = your attempt number). It must contain a JSON array (at most {max_hyp} object
 """
 
 
-def instructions_text(cfg: str) -> str:
-    if cfg not in CONFIGS:
+def instructions_text(cfg: str, exp: Experiment | None = None) -> str:
+    exp = exp or EXPERIMENTS["al090"]
+    if cfg not in exp.configs:
         raise ValueError(cfg)
     c = cfg == "C"
     extra_read = (
@@ -227,7 +320,7 @@ def instructions_text(cfg: str) -> str:
         else "your output file `hyp-NNN-aA.json`"
     )
     parts = [
-        f"# Reviewer instructions ({REVIEWER_PROMPT_VERSION}, config {cfg})\n",
+        f"# Reviewer instructions ({exp.reviewer_prompt_version}, config {cfg})\n",
         _COMMON_RULES.format(
             extra_read=extra_read,
             write_files=write_files,
@@ -238,6 +331,16 @@ def instructions_text(cfg: str) -> str:
     ]
     if c:
         parts.append(_QUERIES_C.format(sink_kinds=", ".join(sorted(CA.SINK_KINDS))))
+    if cfg == "D":
+        parts.append(
+            _GRAPH_D.format(
+                flow_depth=D_FLOW_MAX_DEPTH,
+                starts=D_FLOW_STARTS_MAX,
+                paths=D_FLOW_PATHS_MAX,
+                neighbours=D_NEIGHBOURS_MAX,
+                max_chars=f"{D_BLOCK_MAX_CHARS:,}",
+            )
+        )
     parts.append(
         _OUTPUT.format(
             max_hyp=MAX_HYPOTHESES_PER_SHARD,
@@ -587,6 +690,182 @@ def unit_context(g: G.CodeGraph, t: TargetInput, u: Unit) -> list[str]:
     return out
 
 
+# =====================================================================================
+# 構成 D の GRAPH ブロック（AL-097。地図からだけ作る。本文なし）
+# =====================================================================================
+
+
+def _graph_line(key: str, value: object) -> str:
+    return f"{key}: {_compact(value)}"
+
+
+def _flow_path(p: dict[str, Any]) -> dict[str, Any]:
+    """flows_to の 1 経路を簡約する。最初の段（この単位の関数）は行と実引数の位置だけ。"""
+
+    steps: list[dict[str, Any]] = []
+    for i, s in enumerate(p["steps"]):
+        if i == 0:
+            steps.append({"line": s["line"], "arg": s["arg"]})
+        else:
+            steps.append({k: s[k] for k in ("fid", "q", "path", "line", "arg")})
+    out: dict[str, Any] = {"steps": steps, "sink": p["sink"]}
+    if p.get("via_name"):
+        out["via_name"] = True
+    return out
+
+
+def _env_flags(res: Mapping[str, Any]) -> dict[str, Any]:
+    flags: dict[str, Any] = {"complete": res["complete"]}
+    if res["truncated"]:
+        flags["truncated"] = True
+    return flags
+
+
+def _deep_items(res: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """callers_of / callees_of（深さ D_CALL_DEPTH）の結果の、深さ 2 以上の項目だけを簡約する。"""
+
+    out: list[dict[str, Any]] = []
+    for it in res["result"]["items"]:
+        if it["depth"] < 2:
+            continue
+        item = dict(it)
+        if item.get("via_decorator") is False:
+            del item["via_decorator"]
+        if item.get("how") == "exact":
+            del item["how"]
+        out.append(item)
+    return out
+
+
+def _neighbour(g: G.CodeGraph, fid: int) -> dict[str, Any]:
+    res = g.summary_of(fid)
+    if not res.get("ok"):
+        return {"fid": fid, "unavailable": res.get("reason")}
+    r = res["result"]
+    item: dict[str, Any] = {"fid": fid, "q": r["q"]}
+    marks = r["marks"]
+    extra: dict[str, Any] = {
+        "entry_kinds": r["entry_kinds"],
+        "reaches_sink": marks["reaches_sink"],
+        "auth_check": marks["auth_check"],
+        "input_validation": marks["input_validation"],
+        "param_to_sink": r["param_to_sink"],
+        "param_to_return": r["param_to_return"],
+        "decorated": r["decorated"],
+    }
+    item.update({k: v for k, v in extra.items() if v not in ([], {}, False)})
+    item.update(_env_flags(res))
+    return item
+
+
+def graph_block(g: G.CodeGraph, t: TargetInput, u: Unit) -> tuple[list[str], dict[str, int]]:
+    """構成 D: 単位に添える GRAPH ブロック（行の列）と記録（上限で落とした数など）。
+
+    並びは固定の優先順（流れ → 深さ 2〜3 の呼び出し元 → 呼び出し先 → 直接の隣の要約）で、
+    全体が D_BLOCK_MAX_CHARS を超える場合は、後ろの行から落として落とした行数を書く。
+    """
+
+    rec = {"flow_starts_omitted": 0, "lines_omitted": 0, "capped": 0}
+    if u.kind != "function":
+        why = (
+            "the code map could not parse this file"
+            if u.kind == "file-unparsed"
+            else "not a function unit"
+        )
+        return [GRAPH_OPEN, f"note: {why}; no precomputed graph results", GRAPH_CLOSE], rec
+    if u.fid is None:
+        raise ValueError(f"function unit {u.uid} has no fid")
+    f = g.functions[u.fid]
+    body: list[str] = []
+    # 1. 流れ: 仮引数（位置 0 の self/cls を除く）→ 要求の値の源
+    #    （入口の仮引数の源は仮引数と重なるので除く）
+    starts: list[tuple[str, dict[str, Any]]] = []
+    for i, p in enumerate(f.params):
+        if i == 0 and p in D_SKIP_PARAMS:
+            continue
+        starts.append((f"param {i} ({redact_text(p)})", {"fid": u.fid, "param": i}))
+    for s in t.cm.sources:
+        if s.fid == u.fid and s.kind != "param":
+            starts.append((f"source {s.sid} ({s.kind})", {"source": s.sid}))
+    rec["flow_starts_omitted"] = max(0, len(starts) - D_FLOW_STARTS_MAX)
+    for label, args in starts[:D_FLOW_STARTS_MAX]:
+        res = g.flows_to({**args, "sink_kind": G.SINK_KIND_ALL, "max_depth": D_FLOW_MAX_DEPTH})
+        if not res.get("ok"):
+            body.append(f"flows from {label}: unavailable ({res.get('reason')})")
+            continue
+        r = res["result"]
+        head: dict[str, Any] = {"status": r["status"], **_env_flags(res)}
+        if r["gaps"]:
+            head["gaps"] = r["gaps"]
+        paths = r["paths"]
+        head["paths"] = len(paths)
+        if len(paths) > D_FLOW_PATHS_MAX:
+            head["shown"] = D_FLOW_PATHS_MAX
+        body.append(_graph_line(f"flows from {label}", head))
+        for p in paths[:D_FLOW_PATHS_MAX]:
+            slim = _flow_path(p)
+            line = f"  - {_compact(slim)}"
+            if len(line) > D_LINE_MAX:  # 名前を落として短くする（位置は残す）
+                for s in slim["steps"][1:]:
+                    s.pop("q", None)
+                line = f"  - {_compact(slim)}"
+            body.append(line[:D_LINE_MAX])
+    if rec["flow_starts_omitted"]:
+        body.append(_graph_line("flow_starts_omitted", rec["flow_starts_omitted"]))
+    # 2・3. 深さ 2〜3 の呼び出し元・呼び出し先
+    for key, res in (
+        ("callers", g.callers_of(u.fid, D_CALL_DEPTH)),
+        ("callees", g.callees_of(u.fid, D_CALL_DEPTH)),
+    ):
+        if not res.get("ok"):
+            body.append(f"{key} (depth 2-{D_CALL_DEPTH}): unavailable ({res.get('reason')})")
+            continue
+        items = _deep_items(res)
+        head = {**_env_flags(res), "n": len(items)}
+        if len(items) > D_CALL_ITEMS_MAX:
+            head["shown"] = D_CALL_ITEMS_MAX
+        body.append(_graph_line(f"{key} (depth 2-{D_CALL_DEPTH})", head))
+        body += [f"  - {_compact(it)}"[:D_LINE_MAX] for it in items[:D_CALL_ITEMS_MAX]]
+    # 4. 直接の呼び出し元・呼び出し先の要約（呼び出し元 → 呼び出し先の順、重複と自分を除く）
+    near: list[int] = []
+    for res in (g.callers_of(u.fid, 1), g.callees_of(u.fid, 1)):
+        if not res.get("ok"):
+            continue
+        for it in res["result"]["items"]:
+            fid = it.get("fid")
+            if (
+                it.get("type", "call") == "call"
+                and isinstance(fid, int)
+                and fid != u.fid
+                and fid not in near
+            ):
+                near.append(fid)
+    body.append(
+        _graph_line(
+            "neighbours",
+            {
+                "n": len(near),
+                **({"shown": D_NEIGHBOURS_MAX} if len(near) > D_NEIGHBOURS_MAX else {}),
+            },
+        )
+    )
+    body += [f"  - {_compact(_neighbour(g, fid))}"[:D_LINE_MAX] for fid in near[:D_NEIGHBOURS_MAX]]
+    # 全体の上限（見出し・終わり・落とした数の行の分を先に取っておく）
+    budget = D_BLOCK_MAX_CHARS - (len(GRAPH_OPEN) + 1) - (len(GRAPH_CLOSE) + 1) - 40
+    kept: list[str] = []
+    used = 0
+    for i, line in enumerate(body):
+        if used + len(line) + 1 > budget:
+            rec["lines_omitted"] = len(body) - i
+            rec["capped"] = 1
+            break
+        kept.append(line)
+        used += len(line) + 1
+    if rec["lines_omitted"]:
+        kept.append(f"omitted: {rec['lines_omitted']} lines (block cap)")
+    return [GRAPH_OPEN, *kept, GRAPH_CLOSE], rec
+
+
 def _unit_items(
     g: G.CodeGraph,
     t: TargetInput,
@@ -595,7 +874,17 @@ def _unit_items(
     alias: Mapping[str, str],
     max_chars: int,
     max_lines: int,
+    *,
+    reserve: Sequence[str] = (),
+    extra: Sequence[str] = (),
 ) -> list[Item]:
+    """単位を分担の上限に収まる部分に分ける。
+
+    ``reserve`` は部分の大きさを決めるときに見出しに足して数える行（AL-097: B と D で同じ部分に
+    分けるため、両方で D の GRAPH ブロックを数える）、``extra`` は見出しの CONTEXT の後に実際に
+    置く行（D の GRAPH ブロック）。どちらも空なら AL-090 と同じ。
+    """
+
     lines = files[u.path]
     ctx = unit_context(g, t, u)
     if len(u.ranges) == 1:
@@ -604,21 +893,29 @@ def _unit_items(
         where = f"{u.ranges[0][0]}-{u.ranges[-1][1]} ({len(u.ranges)} ranges outside functions)"
     # 本文の行を、分担の上限に収まる部分に分ける（見出しと文脈は各部分に繰り返す）
     rows = [(x, lines[x - 1]) for a, b in u.ranges for x in range(a, b + 1)]
-    head_chars = sum(len(s) + 1 for s in ctx) + 200
+    sizing = [*ctx, *reserve]
+    head_chars = sum(len(s) + 1 for s in sizing) + 200
     budget_chars = max_chars - head_chars - 64
-    budget_lines = max_lines - len(ctx) - 4
+    budget_lines = max_lines - len(sizing) - 4
     if budget_chars < 1_000 or budget_lines < 20:
         raise ValueError(f"context of {u.uid} does not fit in a shard")
     parts: list[list[tuple[int, str]]] = [[]]
     used_c = used_l = 0
     for x, text in rows:
         cost = len(f"{x}: {text}") + 1
-        if parts[-1] and (used_c + cost > budget_chars or used_l + 1 > budget_lines):
+        # AL-097 の段 2 で直した点: module 単位の範囲の切れ目ごとに描画される「     ...」の行
+        # （9 文字・1 行）も部分の大きさに数える（数えないと、切れ目の多い大きな module 単位で
+        # 1 部分だけで分担の上限を超え得た。cve3・cve4 の AL-090 の出力は変わらないことを確認済み）
+        gap = 9 if parts[-1] and x != parts[-1][-1][0] + 1 else 0
+        if parts[-1] and (
+            used_c + cost + gap > budget_chars or used_l + 1 + (gap > 0) > budget_lines
+        ):
             parts.append([])
             used_c = used_l = 0
+            gap = 0
         parts[-1].append((x, text))
-        used_c += cost
-        used_l += 1
+        used_c += cost + gap
+        used_l += 1 + (gap > 0)
     items: list[Item] = []
     for k, part in enumerate(parts, 1):
         header = [
@@ -626,6 +923,7 @@ def _unit_items(
             f"======== UNIT {u.uid} | {u.kind} | {alias[u.path]}:{where}"
             f" | part {k} of {len(parts)}",
             *ctx,
+            *extra,
         ]
         blocks = [
             Block(alias[u.path], a, b, _numbered(lines, a, b))
@@ -754,6 +1052,42 @@ def pack(
     return shards
 
 
+def pack_paired(
+    target_alias: str, columns: Sequence[Sequence[Item]], max_chars: int, max_lines: int
+) -> list[list[Shard]]:
+    """複数の構成の項目の列（同じ長さ・同じ単位の部分の順）を、同じ境目で分担に詰める。
+
+    ``pack`` と同じ貪欲法で、どれか 1 つの列でも上限を超えるときに新しい分担にする（AL-097:
+    B と D の分担が、D の GRAPH ブロックを除いてバイト単位で同じになるように）。
+    返り値は列ごとの分担の一覧（どの列も同じ数・同じ項目の並び）。
+    """
+
+    if len({len(c) for c in columns}) > 1:
+        raise ValueError("paired columns must have the same length")
+    out: list[list[Shard]] = [[] for _ in columns]
+    cur = [Shard(target_alias) for _ in columns]
+    used = [(0, 0) for _ in columns]
+    reserve_c, reserve_l = 400, 6
+    for k in range(len(columns[0]) if columns else 0):
+        costs = [_item_cost(col[k]) for col in columns]
+        full = any(
+            cur[j].items and (c + ic + reserve_c > max_chars or ln + il + reserve_l > max_lines)
+            for j, ((c, ln), (ic, il)) in enumerate(zip(used, costs, strict=True))
+        )
+        if full:
+            for j in range(len(columns)):
+                out[j].append(cur[j])
+            cur = [Shard(target_alias) for _ in columns]
+            used = [(0, 0) for _ in columns]
+        for j, col in enumerate(columns):
+            cur[j].items.append(col[k])
+            used[j] = (used[j][0] + costs[j][0], used[j][1] + costs[j][1])
+    if cur and cur[0].items:
+        for j in range(len(columns)):
+            out[j].append(cur[j])
+    return out
+
+
 # =====================================================================================
 # 全体の組み立て
 # =====================================================================================
@@ -790,23 +1124,31 @@ def build(
     targets_file_sha256: str,
     max_chars: int = SHARD_MAX_CHARS,
     max_lines: int = SHARD_MAX_LINES,
+    experiment: str = "al090",
 ) -> dict[str, Any]:
-    """A・B・C のパケットと private の記録を書き、マニフェスト（dict）を返す。"""
+    """実験の構成（al090: A・B・C、al097: A・B・D と B の写し B2）のパケットと private の
+    記録を書き、マニフェスト（dict）を返す。"""
 
+    exp = EXPERIMENTS[experiment]
+    al097 = exp.name == "al097"
+    configs = exp.configs
     if out_root.exists():
         shutil.rmtree(out_root)
-    for cfg in CONFIGS:
+    for cfg in configs:
         (out_root / cfg).mkdir(parents=True)
-    (out_root / "C" / "queries").mkdir()
-    (out_root / "C" / "answers").mkdir()
+    if "C" in configs:
+        (out_root / "C" / "queries").mkdir()
+        (out_root / "C" / "answers").mkdir()
     private = out_root / "private"
     (private / "codemap").mkdir(parents=True)
-    (private / "querylog").mkdir()
+    if "C" in configs:
+        (private / "querylog").mkdir()
     taliases = target_aliases(t.name for t in targets)
     alias_doc: dict[str, Any] = {"targets": {}, "files": {}}
-    ranges_doc: dict[str, Any] = {cfg: {} for cfg in CONFIGS}
+    ranges_doc: dict[str, Any] = {cfg: {} for cfg in configs}
     per_target: dict[str, Any] = {}
-    shards_by_cfg: dict[str, list[tuple[str, Shard]]] = {cfg: [] for cfg in CONFIGS}
+    shards_by_cfg: dict[str, list[tuple[str, Shard]]] = {cfg: [] for cfg in configs}
+    b_alone_shards = 0  # AL-097: B を単独で（AL-090 と同じく）詰めた場合の分担数（記録のみ）
     for t in sorted(targets, key=lambda x: taliases[x.name]):
         ta = taliases[t.name]
         files, unreadable = in_scope_files(t)
@@ -822,47 +1164,97 @@ def build(
         units, rec_b = build_units(t, files)
         rec_b["py_files_unreadable"] = len(unreadable)
         items_b: list[Item] = []
+        items_d: list[Item] = []
+        rec_d = {
+            "graph_blocks": 0,
+            "graph_blocks_capped": 0,
+            "graph_lines_omitted": 0,
+            "flow_starts_omitted": 0,
+            "graph_block_chars_max": 0,
+        }
         for u in units:
-            items_b += _unit_items(g, t, u, files, fa, max_chars, max_lines)
+            if not al097:
+                items_b += _unit_items(g, t, u, files, fa, max_chars, max_lines)
+                continue
+            block, brec = graph_block(g, t, u)
+            rec_d["graph_blocks"] += 1
+            rec_d["graph_blocks_capped"] += brec["capped"]
+            rec_d["graph_lines_omitted"] += brec["lines_omitted"]
+            rec_d["flow_starts_omitted"] += brec["flow_starts_omitted"]
+            rec_d["graph_block_chars_max"] = max(
+                rec_d["graph_block_chars_max"], sum(len(x) + 1 for x in block)
+            )
+            items_b += _unit_items(g, t, u, files, fa, max_chars, max_lines, reserve=block)
+            items_d += _unit_items(
+                g, t, u, files, fa, max_chars, max_lines, reserve=block, extra=block
+            )
         rec_b["unit_parts"] = len(items_b)
         per_target[ta] = {
             "codemap_sha256": _sha(t.raw_codemap),
             "codemap_complete": not t.cm.truncated and t.cm.files_skipped == 0,
             "codemap_files_skipped": t.cm.files_skipped,
             "A": rec_a,
-            "BC": rec_b,
         }
-        for cfg, items in (("A", items_a), ("B", items_b), ("C", items_b)):
-            for sh in pack(ta, items, cfg, max_chars, max_lines):
-                shards_by_cfg[cfg].append((ta, sh))
+        if not al097:
+            per_target[ta]["BC"] = rec_b
+            for cfg, items in (("A", items_a), ("B", items_b), ("C", items_b)):
+                for sh in pack(ta, items, cfg, max_chars, max_lines):
+                    shards_by_cfg[cfg].append((ta, sh))
+            continue
+        per_target[ta]["BD"] = rec_b
+        per_target[ta]["D"] = rec_d
+        for sh in pack(ta, items_a, "A", max_chars, max_lines):
+            shards_by_cfg["A"].append((ta, sh))
+        sb, sd = pack_paired(ta, [items_b, items_d], max_chars, max_lines)
+        shards_by_cfg["B"] += [(ta, sh) for sh in sb]
+        shards_by_cfg["D"] += [(ta, sh) for sh in sd]
+        b_alone_shards += len(pack(ta, items_b, "B", max_chars, max_lines))
+    parameters: dict[str, Any] = {
+        "A": {
+            "strategy": A_STRATEGY,
+            "budget_lines": A_BUDGET_LINES,
+            "file_pass_lines": A_FILE_PASS_LINES,
+        },
+        "shard_max_chars": max_chars,
+        "shard_max_lines": max_lines,
+        "context_call_depth": CONTEXT_CALL_DEPTH,
+    }
+    if "C" in configs:
+        parameters["query_max_rounds"] = G.MAX_ROUNDS
+        parameters["query_max_per_shard"] = G.MAX_QUERIES_PER_UNIT
+    parameters["max_hypotheses_per_shard"] = MAX_HYPOTHESES_PER_SHARD
+    if al097:
+        parameters["D"] = {
+            "call_depth": D_CALL_DEPTH,
+            "call_items_max": D_CALL_ITEMS_MAX,
+            "flow_max_depth": D_FLOW_MAX_DEPTH,
+            "flow_starts_max": D_FLOW_STARTS_MAX,
+            "flow_paths_max": D_FLOW_PATHS_MAX,
+            "neighbours_max": D_NEIGHBOURS_MAX,
+            "block_max_chars": D_BLOCK_MAX_CHARS,
+            "skip_params": list(D_SKIP_PARAMS),
+            "packing": "B and D packed together (same shard boundaries)",
+        }
     manifest: dict[str, Any] = {
-        "format": "aegis-al090-manifest-v1",
-        "prereg_version": PREREG_VERSION,
-        "reviewer_prompt_version": REVIEWER_PROMPT_VERSION,
+        "format": exp.manifest_format,
+        "prereg_version": exp.prereg_version,
+        "reviewer_prompt_version": exp.reviewer_prompt_version,
         "set": set_name,
         "targets_file_sha256": targets_file_sha256,
         "builder_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-        "parameters": {
-            "A": {
-                "strategy": A_STRATEGY,
-                "budget_lines": A_BUDGET_LINES,
-                "file_pass_lines": A_FILE_PASS_LINES,
-            },
-            "shard_max_chars": max_chars,
-            "shard_max_lines": max_lines,
-            "context_call_depth": CONTEXT_CALL_DEPTH,
-            "query_max_rounds": G.MAX_ROUNDS,
-            "query_max_per_shard": G.MAX_QUERIES_PER_UNIT,
-            "max_hypotheses_per_shard": MAX_HYPOTHESES_PER_SHARD,
-        },
+        "parameters": parameters,
         "targets": len(targets),
         "per_target": per_target,
         "configs": {},
     }
-    for cfg in CONFIGS:
+    if al097:
+        manifest["experiment"] = exp.name
+        manifest["config_order"] = list(config_order(exp))
+        manifest["b_shards_if_packed_alone"] = b_alone_shards
+    for cfg in configs:
         d = out_root / cfg
-        system = SYSTEM_TEXT + "\n"
-        instr = instructions_text(cfg)
+        system = system_text(exp.reviewer_prompt_version) + "\n"
+        instr = instructions_text(cfg, exp)
         (d / "SYSTEM.txt").write_text(system, encoding="utf-8")
         (d / "INSTRUCTIONS.md").write_text(instr, encoding="utf-8")
         entries: list[dict[str, Any]] = []
@@ -924,8 +1316,15 @@ def build(
             + len(entries) * (len(system) + len(instr)),
             "shard_files": entries,
         }
+    # 写しの構成（AL-097 の B2）: 元の構成のディレクトリをバイト単位で写す
+    # （同じパケットを別の査読者へ）
+    for copy, src in exp.copies:
+        shutil.copytree(out_root / src, out_root / copy)
+        manifest["configs"][copy] = {**manifest["configs"][src], "copy_of": src}
+        ranges_doc[copy] = ranges_doc[src]
     manifest["launch_message_sha256"] = _sha(LAUNCH_MESSAGE)
-    manifest["resume_message_c_sha256"] = _sha(RESUME_MESSAGE_C)
+    if "C" in configs:
+        manifest["resume_message_c_sha256"] = _sha(RESUME_MESSAGE_C)
     aliases_text = json.dumps(alias_doc, ensure_ascii=False, sort_keys=True, indent=1)
     ranges_text = json.dumps(ranges_doc, sort_keys=True, indent=1)
     (private / "aliases.json").write_text(aliases_text, encoding="utf-8")
@@ -1009,9 +1408,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--workdir", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument(
+        "--experiment",
+        choices=sorted(EXPERIMENTS),
+        default="al090",
+        help="事前登録した実験（al090: A・B・C、al097: A・B・B2・D）",
+    )
+    ap.add_argument(
         "--manifest-copy", type=Path, help="マニフェストの写しの書き先（リポジトリ内可）"
     )
     args = ap.parse_args(argv)
+    bound = PREREGISTERED_EXPERIMENT.get(args.set)
+    if bound is not None and args.experiment != bound:
+        raise SystemExit(
+            f"REFUSED: frozen set {args.set} is pre-registered for --experiment {bound} only"
+        )
     workdir = _outside_repo(args.workdir)
     out = _outside_repo(args.out)
     targets, _truth = bo._select(args.set)  # 正解ファイルのパスは使わない（開かない）
@@ -1023,6 +1433,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "cve2": bo.CVE2_TARGETS,
         "cve3": bo.CVE3_TARGETS,
         "cve4": bo.CVE4_TARGETS,
+        "cve5": bo.CVE5_TARGETS,
     }[args.set]
     workdir.mkdir(parents=True, exist_ok=True)
     repos = {t.name: bo.fetch_target(t, workdir / "src") for t in targets}
@@ -1040,10 +1451,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         out,
         set_name=args.set,
         targets_file_sha256=hashlib.sha256(targets_file.read_bytes()).hexdigest(),
+        experiment=args.experiment,
     )
-    for cfg in CONFIGS:
+    for cfg in config_order(EXPERIMENTS[args.experiment]):
         c = manifest["configs"][cfg]
-        print(f"{cfg}: {c['shards']} shards, {c['shard_chars_total']} chars")
+        print(
+            f"{cfg}: {c['shards']} shards, {c['shard_chars_total']} shard chars, "
+            f"{c['chars_presented_one_attempt_each']} chars with prompts"
+        )
     if args.manifest_copy is not None:
         shutil.copyfile(out / "manifest.json", args.manifest_copy)
     return 0

@@ -1,0 +1,220 @@
+{
+ "A": {
+  "files": 605,
+  "slices": 4852,
+  "union_lines": 135727
+ },
+ "BD": {
+  "functions_covered_exactly_once": 9951,
+  "functions_in_scope": 9951,
+  "lines_covered_exactly_once": 275787,
+  "lines_in_scope": 275787,
+  "py_files_in_scope": 1267,
+  "py_files_unparsed": 38,
+  "py_files_unreadable": 0,
+  "unit_parts": 10755,
+  "units": 10753,
+  "units_by_kind": {
+   "file-unparsed": 38,
+   "function": 9549,
+   "module": 1166
+  }
+ },
+ "D_block_sizes": {
+  "all_units": {
+   "blocks": 10755,
+   "chars_total": 8548638,
+   "max": 5988,
+   "mean": 795,
+   "p50": 428,
+   "p90": 2064,
+   "p99": 4829
+  },
+  "function_units": {
+   "blocks": 9549,
+   "chars_total": 8410413,
+   "max": 5988,
+   "mean": 881,
+   "p50": 499,
+   "p90": 2220,
+   "p99": 4954
+  }
+ },
+ "D_records": {
+  "flow_starts_omitted": 364,
+  "graph_block_chars_max": 5988,
+  "graph_blocks": 10753,
+  "graph_blocks_capped": 62,
+  "graph_lines_omitted": 584
+ },
+ "al062_record": {
+  "advisories": "33/40",
+  "locations": "63/79",
+  "slices": 4852,
+  "source": "docs/evidence/AL-062-cve3-evaluation.md (coverage 2,000 + 5,000)",
+  "union_lines": 135727
+ },
+ "al090_reproduction": {
+  "cve3": "abc_packets.py --set cve3 (al090) manifest equals AL-090's cve3 sanity manifest except builder_sha256 (all shard, prompt and private sha256 identical)",
+  "cve4": "abc_packets.py --set cve4 (al090) manifest equals docs/evidence/data/al090-manifest.json except builder_sha256"
+ },
+ "b_shards_if_packed_alone": 407,
+ "builder_sha256": "a0816fb0ecc75fdc96e110e844c2709266c468c838f149cccef5e710bd6c54a0",
+ "configs": {
+  "A": {
+   "chars_presented_one_attempt_each": 6802345,
+   "code_rows_merged_by_redaction": 0,
+   "distinct_lines_shown": 135727,
+   "instructions_chars": 3412,
+   "instructions_sha256": "949aaf2822d94437be2c8beef2ec9f9a2a91e1e9e5f5e444ded5008fd52e4fa9",
+   "lines_over_2000_chars": 4,
+   "prompt_chars_per_reviewer": 4917,
+   "shard_chars_max": 59641,
+   "shard_chars_min": 1272,
+   "shard_chars_total": 6109048,
+   "shard_lines_max": 1682,
+   "shards": 141,
+   "system_chars": 1505,
+   "system_sha256": "669dc1c2c6ce26777bbdbe8a34edf0eac24ec22df12efe49b70eed072dc8b59a"
+  },
+  "B": {
+   "chars_presented_one_attempt_each": 25200121,
+   "code_rows_merged_by_redaction": 0,
+   "distinct_lines_shown": 275787,
+   "instructions_chars": 4394,
+   "instructions_sha256": "15e33bfa6aaf868406123cc7850b8bd94eec2b94994e22db88ad774fac7bfa27",
+   "lines_over_2000_chars": 293,
+   "prompt_chars_per_reviewer": 5899,
+   "shard_chars_max": 59641,
+   "shard_chars_min": 583,
+   "shard_chars_total": 21908479,
+   "shard_lines_max": 1682,
+   "shards": 558,
+   "system_chars": 1505,
+   "system_sha256": "669dc1c2c6ce26777bbdbe8a34edf0eac24ec22df12efe49b70eed072dc8b59a"
+  },
+  "B2": {
+   "chars_presented_one_attempt_each": 25200121,
+   "code_rows_merged_by_redaction": 0,
+   "copy_of": "B",
+   "distinct_lines_shown": 275787,
+   "instructions_chars": 4394,
+   "instructions_sha256": "15e33bfa6aaf868406123cc7850b8bd94eec2b94994e22db88ad774fac7bfa27",
+   "lines_over_2000_chars": 293,
+   "prompt_chars_per_reviewer": 5899,
+   "shard_chars_max": 59641,
+   "shard_chars_min": 583,
+   "shard_chars_total": 21908479,
+   "shard_lines_max": 1682,
+   "shards": 558,
+   "system_chars": 1505,
+   "system_sha256": "669dc1c2c6ce26777bbdbe8a34edf0eac24ec22df12efe49b70eed072dc8b59a"
+  },
+  "D": {
+   "chars_presented_one_attempt_each": 34653835,
+   "code_rows_merged_by_redaction": 0,
+   "distinct_lines_shown": 275787,
+   "instructions_chars": 6016,
+   "instructions_sha256": "43aaf13994cd8294ac2a166b54a5ed006e2a52527dd002796d691808638b9f9b",
+   "lines_over_2000_chars": 293,
+   "prompt_chars_per_reviewer": 7521,
+   "shard_chars_max": 59774,
+   "shard_chars_min": 697,
+   "shard_chars_total": 30457117,
+   "shard_lines_max": 1743,
+   "shards": 558,
+   "system_chars": 1505,
+   "system_sha256": "669dc1c2c6ce26777bbdbe8a34edf0eac24ec22df12efe49b70eed072dc8b59a"
+  }
+ },
+ "description": "AL-097 sanity check on cve3 (no longer independent; no AI). Packets built with scripts/abc_packets.py --experiment al097 --set cve3; range coverage counted with scripts/abc_score.py --set cve3 --range-only. cve5 was not used.",
+ "parameters": {
+  "A": {
+   "budget_lines": 2000,
+   "file_pass_lines": 5000,
+   "strategy": "coverage"
+  },
+  "D": {
+   "block_max_chars": 6000,
+   "call_depth": 3,
+   "call_items_max": 20,
+   "flow_max_depth": 4,
+   "flow_paths_max": 5,
+   "flow_starts_max": 8,
+   "neighbours_max": 10,
+   "packing": "B and D packed together (same shard boundaries)",
+   "skip_params": [
+    "self",
+    "cls"
+   ]
+  },
+  "context_call_depth": 1,
+  "max_hypotheses_per_shard": 200,
+  "shard_max_chars": 60000,
+  "shard_max_lines": 1800
+ },
+ "range_only": {
+  "A": {
+   "advisories": {
+    "k": 33,
+    "n": 40,
+    "ratio": 0.825
+   },
+   "locations": {
+    "k": 63,
+    "n": 79,
+    "ratio": 0.797
+   },
+   "shard_chars_total": 6109048,
+   "shards": 141,
+   "union_lines": 135727
+  },
+  "B": {
+   "advisories": {
+    "k": 40,
+    "n": 40,
+    "ratio": 1.0
+   },
+   "locations": {
+    "k": 79,
+    "n": 79,
+    "ratio": 1.0
+   },
+   "shard_chars_total": 21908479,
+   "shards": 558,
+   "union_lines": 275787
+  },
+  "B2": {
+   "advisories": {
+    "k": 40,
+    "n": 40,
+    "ratio": 1.0
+   },
+   "locations": {
+    "k": 79,
+    "n": 79,
+    "ratio": 1.0
+   },
+   "shard_chars_total": 21908479,
+   "shards": 558,
+   "union_lines": 275787
+  },
+  "D": {
+   "advisories": {
+    "k": 40,
+    "n": 40,
+    "ratio": 1.0
+   },
+   "locations": {
+    "k": 79,
+    "n": 79,
+    "ratio": 1.0
+   },
+   "shard_chars_total": 30457117,
+   "shards": 558,
+   "union_lines": 275787
+  }
+ },
+ "set": "cve3",
+ "targets_file_sha256": "42b86caba3fc6ee5bf45a6d274e73ac45755dc8fb49f6be73e1083f797df3d21"
+}

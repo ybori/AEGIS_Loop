@@ -1,0 +1,483 @@
+{
+ "config": "A",
+ "reviewer": "same model as the other configs (model ID not recorded)",
+ "shards": {
+  "001": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "002": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "003": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "004": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "005": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "006": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "007": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "008": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "009": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "010": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "011": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "012": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "013": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "014": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "015": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "016": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "017": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "018": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "019": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "020": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "021": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "022": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "023": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "024": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "025": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "026": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "027": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "028": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "029": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "030": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "031": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "032": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "033": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "034": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "035": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "036": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "037": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "038": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "039": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "040": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "041": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "042": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "043": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "044": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "045": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "046": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "047": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "048": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "049": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "050": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "051": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "052": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  },
+  "053": {
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "ok",
+     "reason": ""
+    }
+   ]
+  }
+ }
+}

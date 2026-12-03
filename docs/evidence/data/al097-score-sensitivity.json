@@ -1,0 +1,3591 @@
+{
+ "advisories": 18,
+ "advisory_subsets": {
+  "dataset_cross_file": {
+   "advisories": 12,
+   "truths": 34
+  },
+  "dataset_not_cross_file": {
+   "advisories": 6,
+   "truths": 9
+  },
+  "dataset_x2_flow": {
+   "advisories": 7,
+   "truths": 18
+  }
+ },
+ "configs": {
+  "A": {
+   "by_threshold": {
+    "high": {
+     "advisory": {
+      "detectable": {
+       "k": 13,
+       "n": 16,
+       "ratio": 0.812
+      },
+      "detected": [
+       "GHSA-538v-3wq9-4h3r",
+       "GHSA-564j-v29w-rqr6",
+       "GHSA-836c-xg97-8p4h",
+       "GHSA-89g2-xw5c-v95p",
+       "GHSA-8p42-7597-p2f6",
+       "GHSA-8rq8-f485-7v8x",
+       "GHSA-9jjr-qqfp-ppwx",
+       "GHSA-f9q6-69fh-4w5w",
+       "GHSA-gg84-qgv9-w4pq",
+       "GHSA-p9wf-3xpg-c9g5",
+       "GHSA-q97g-c29h-x2p7",
+       "GHSA-rh5m-2482-966c",
+       "GHSA-vghm-8cjp-hjw6",
+       "GHSA-x2pc-fqrw-hc7f"
+      ],
+      "k": 14,
+      "n": 18,
+      "per_class": {
+       "code-eval": {
+        "advisories": 2,
+        "detected": 1
+       },
+       "command-injection": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "deserialization": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "open-redirect": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "other": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "path-traversal": {
+        "advisories": 2,
+        "detected": 1
+       },
+       "sql-injection": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "ssrf": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "ssti": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "xss": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "xxe": {
+        "advisories": 1,
+        "detected": 1
+       }
+      },
+      "ratio": 0.778
+     },
+     "advisory_subsets": {
+      "dataset_cross_file": {
+       "advisories": {
+        "k": 11,
+        "n": 12,
+        "ratio": 0.917
+       },
+       "detected": [
+        "GHSA-538v-3wq9-4h3r",
+        "GHSA-564j-v29w-rqr6",
+        "GHSA-836c-xg97-8p4h",
+        "GHSA-89g2-xw5c-v95p",
+        "GHSA-8rq8-f485-7v8x",
+        "GHSA-9jjr-qqfp-ppwx",
+        "GHSA-gg84-qgv9-w4pq",
+        "GHSA-p9wf-3xpg-c9g5",
+        "GHSA-rh5m-2482-966c",
+        "GHSA-vghm-8cjp-hjw6",
+        "GHSA-x2pc-fqrw-hc7f"
+       ],
+       "locations": {
+        "k": 28,
+        "n": 34,
+        "ratio": 0.824
+       }
+      },
+      "dataset_not_cross_file": {
+       "advisories": {
+        "k": 3,
+        "n": 6,
+        "ratio": 0.5
+       },
+       "detected": [
+        "GHSA-8p42-7597-p2f6",
+        "GHSA-f9q6-69fh-4w5w",
+        "GHSA-q97g-c29h-x2p7"
+       ],
+       "locations": {
+        "k": 3,
+        "n": 9,
+        "ratio": 0.333
+       }
+      },
+      "dataset_x2_flow": {
+       "advisories": {
+        "k": 6,
+        "n": 7,
+        "ratio": 0.857
+       },
+       "detected": [
+        "GHSA-538v-3wq9-4h3r",
+        "GHSA-89g2-xw5c-v95p",
+        "GHSA-8rq8-f485-7v8x",
+        "GHSA-9jjr-qqfp-ppwx",
+        "GHSA-rh5m-2482-966c",
+        "GHSA-vghm-8cjp-hjw6"
+       ],
+       "locations": {
+        "k": 13,
+        "n": 18,
+        "ratio": 0.722
+       }
+      }
+     },
+     "cross_file": {
+      "advisories": {
+       "k": 8,
+       "n": 9,
+       "ratio": 0.889
+      },
+      "locations": {
+       "k": 14,
+       "n": 18,
+       "ratio": 0.778
+      }
+     },
+     "cvss_weighted": {
+      "denominator": 138.6,
+      "excluded": [
+       "GHSA-w832-v3c6-m6rg"
+      ],
+      "included": 17,
+      "numerator": 120.1,
+      "value": 0.867
+     },
+     "duplicates": 0,
+     "findings": 68,
+     "in_range_but_missed": {
+      "advisories": [
+       "GHSA-c5px-58j2-7fqp",
+       "GHSA-gx2m-mcc2-r4p3",
+       "GHSA-w832-v3c6-m6rg"
+      ],
+      "advisories_count": {
+       "k": 3,
+       "n": 17,
+       "ratio": 0.176
+      },
+      "locations_count": {
+       "k": 11,
+       "n": 42,
+       "ratio": 0.262
+      }
+     },
+     "location": {
+      "detectable": {
+       "k": 30,
+       "n": 40,
+       "ratio": 0.75
+      },
+      "k": 31,
+      "n": 43,
+      "ratio": 0.721
+     },
+     "unmatched_findings": 37
+    },
+    "low": {
+     "advisory": {
+      "detectable": {
+       "k": 14,
+       "n": 16,
+       "ratio": 0.875
+      },
+      "detected": [
+       "GHSA-538v-3wq9-4h3r",
+       "GHSA-564j-v29w-rqr6",
+       "GHSA-836c-xg97-8p4h",
+       "GHSA-89g2-xw5c-v95p",
+       "GHSA-8p42-7597-p2f6",
+       "GHSA-8rq8-f485-7v8x",
+       "GHSA-9jjr-qqfp-ppwx",
+       "GHSA-f9q6-69fh-4w5w",
+       "GHSA-gg84-qgv9-w4pq",
+       "GHSA-gx2m-mcc2-r4p3",
+       "GHSA-p9wf-3xpg-c9g5",
+       "GHSA-q97g-c29h-x2p7",
+       "GHSA-rh5m-2482-966c",
+       "GHSA-vghm-8cjp-hjw6",
+       "GHSA-x2pc-fqrw-hc7f"
+      ],
+      "k": 15,
+      "n": 18,
+      "per_class": {
+       "code-eval": {
+        "advisories": 2,
+        "detected": 1
+       },
+       "command-injection": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "deserialization": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "open-redirect": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "other": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "path-traversal": {
+        "advisories": 2,
+        "detected": 1
+       },
+       "sql-injection": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "ssrf": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "ssti": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "xss": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "xxe": {
+        "advisories": 1,
+        "detected": 1
+       }
+      },
+      "ratio": 0.833
+     },
+     "advisory_subsets": {
+      "dataset_cross_file": {
+       "advisories": {
+        "k": 11,
+        "n": 12,
+        "ratio": 0.917
+       },
+       "detected": [
+        "GHSA-538v-3wq9-4h3r",
+        "GHSA-564j-v29w-rqr6",
+        "GHSA-836c-xg97-8p4h",
+        "GHSA-89g2-xw5c-v95p",
+        "GHSA-8rq8-f485-7v8x",
+        "GHSA-9jjr-qqfp-ppwx",
+        "GHSA-gg84-qgv9-w4pq",
+        "GHSA-p9wf-3xpg-c9g5",
+        "GHSA-rh5m-2482-966c",
+        "GHSA-vghm-8cjp-hjw6",
+        "GHSA-x2pc-fqrw-hc7f"
+       ],
+       "locations": {
+        "k": 33,
+        "n": 34,
+        "ratio": 0.971
+       }
+      },
+      "dataset_not_cross_file": {
+       "advisories": {
+        "k": 4,
+        "n": 6,
+        "ratio": 0.667
+       },
+       "detected": [
+        "GHSA-8p42-7597-p2f6",
+        "GHSA-f9q6-69fh-4w5w",
+        "GHSA-gx2m-mcc2-r4p3",
+        "GHSA-q97g-c29h-x2p7"
+       ],
+       "locations": {
+        "k": 5,
+        "n": 9,
+        "ratio": 0.556
+       }
+      },
+      "dataset_x2_flow": {
+       "advisories": {
+        "k": 6,
+        "n": 7,
+        "ratio": 0.857
+       },
+       "detected": [
+        "GHSA-538v-3wq9-4h3r",
+        "GHSA-89g2-xw5c-v95p",
+        "GHSA-8rq8-f485-7v8x",
+        "GHSA-9jjr-qqfp-ppwx",
+        "GHSA-rh5m-2482-966c",
+        "GHSA-vghm-8cjp-hjw6"
+       ],
+       "locations": {
+        "k": 17,
+        "n": 18,
+        "ratio": 0.944
+       }
+      }
+     },
+     "cross_file": {
+      "advisories": {
+       "k": 8,
+       "n": 9,
+       "ratio": 0.889
+      },
+      "locations": {
+       "k": 17,
+       "n": 18,
+       "ratio": 0.944
+      }
+     },
+     "cvss_weighted": {
+      "denominator": 138.6,
+      "excluded": [
+       "GHSA-w832-v3c6-m6rg"
+      ],
+      "included": 17,
+      "numerator": 125.2,
+      "value": 0.903
+     },
+     "duplicates": 0,
+     "findings": 244,
+     "in_range_but_missed": {
+      "advisories": [
+       "GHSA-c5px-58j2-7fqp",
+       "GHSA-w832-v3c6-m6rg"
+      ],
+      "advisories_count": {
+       "k": 2,
+       "n": 17,
+       "ratio": 0.118
+      },
+      "locations_count": {
+       "k": 4,
+       "n": 42,
+       "ratio": 0.095
+      }
+     },
+     "location": {
+      "detectable": {
+       "k": 36,
+       "n": 40,
+       "ratio": 0.9
+      },
+      "k": 38,
+      "n": 43,
+      "ratio": 0.884
+     },
+     "unmatched_findings": 206
+    },
+    "med": {
+     "advisory": {
+      "detectable": {
+       "k": 14,
+       "n": 16,
+       "ratio": 0.875
+      },
+      "detected": [
+       "GHSA-538v-3wq9-4h3r",
+       "GHSA-564j-v29w-rqr6",
+       "GHSA-836c-xg97-8p4h",
+       "GHSA-89g2-xw5c-v95p",
+       "GHSA-8p42-7597-p2f6",
+       "GHSA-8rq8-f485-7v8x",
+       "GHSA-9jjr-qqfp-ppwx",
+       "GHSA-f9q6-69fh-4w5w",
+       "GHSA-gg84-qgv9-w4pq",
+       "GHSA-gx2m-mcc2-r4p3",
+       "GHSA-p9wf-3xpg-c9g5",
+       "GHSA-q97g-c29h-x2p7",
+       "GHSA-rh5m-2482-966c",
+       "GHSA-vghm-8cjp-hjw6",
+       "GHSA-x2pc-fqrw-hc7f"
+      ],
+      "k": 15,
+      "n": 18,
+      "per_class": {
+       "code-eval": {
+        "advisories": 2,
+        "detected": 1
+       },
+       "command-injection": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "deserialization": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "open-redirect": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "other": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "path-traversal": {
+        "advisories": 2,
+        "detected": 1
+       },
+       "sql-injection": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "ssrf": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "ssti": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "xss": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "xxe": {
+        "advisories": 1,
+        "detected": 1
+       }
+      },
+      "ratio": 0.833
+     },
+     "advisory_subsets": {
+      "dataset_cross_file": {
+       "advisories": {
+        "k": 11,
+        "n": 12,
+        "ratio": 0.917
+       },
+       "detected": [
+        "GHSA-538v-3wq9-4h3r",
+        "GHSA-564j-v29w-rqr6",
+        "GHSA-836c-xg97-8p4h",
+        "GHSA-89g2-xw5c-v95p",
+        "GHSA-8rq8-f485-7v8x",
+        "GHSA-9jjr-qqfp-ppwx",
+        "GHSA-gg84-qgv9-w4pq",
+        "GHSA-p9wf-3xpg-c9g5",
+        "GHSA-rh5m-2482-966c",
+        "GHSA-vghm-8cjp-hjw6",
+        "GHSA-x2pc-fqrw-hc7f"
+       ],
+       "locations": {
+        "k": 33,
+        "n": 34,
+        "ratio": 0.971
+       }
+      },
+      "dataset_not_cross_file": {
+       "advisories": {
+        "k": 4,
+        "n": 6,
+        "ratio": 0.667
+       },
+       "detected": [
+        "GHSA-8p42-7597-p2f6",
+        "GHSA-f9q6-69fh-4w5w",
+        "GHSA-gx2m-mcc2-r4p3",
+        "GHSA-q97g-c29h-x2p7"
+       ],
+       "locations": {
+        "k": 5,
+        "n": 9,
+        "ratio": 0.556
+       }
+      },
+      "dataset_x2_flow": {
+       "advisories": {
+        "k": 6,
+        "n": 7,
+        "ratio": 0.857
+       },
+       "detected": [
+        "GHSA-538v-3wq9-4h3r",
+        "GHSA-89g2-xw5c-v95p",
+        "GHSA-8rq8-f485-7v8x",
+        "GHSA-9jjr-qqfp-ppwx",
+        "GHSA-rh5m-2482-966c",
+        "GHSA-vghm-8cjp-hjw6"
+       ],
+       "locations": {
+        "k": 17,
+        "n": 18,
+        "ratio": 0.944
+       }
+      }
+     },
+     "cross_file": {
+      "advisories": {
+       "k": 8,
+       "n": 9,
+       "ratio": 0.889
+      },
+      "locations": {
+       "k": 17,
+       "n": 18,
+       "ratio": 0.944
+      }
+     },
+     "cvss_weighted": {
+      "denominator": 138.6,
+      "excluded": [
+       "GHSA-w832-v3c6-m6rg"
+      ],
+      "included": 17,
+      "numerator": 125.2,
+      "value": 0.903
+     },
+     "duplicates": 0,
+     "findings": 125,
+     "in_range_but_missed": {
+      "advisories": [
+       "GHSA-c5px-58j2-7fqp",
+       "GHSA-w832-v3c6-m6rg"
+      ],
+      "advisories_count": {
+       "k": 2,
+       "n": 17,
+       "ratio": 0.118
+      },
+      "locations_count": {
+       "k": 4,
+       "n": 42,
+       "ratio": 0.095
+      }
+     },
+     "location": {
+      "detectable": {
+       "k": 36,
+       "n": 40,
+       "ratio": 0.9
+      },
+      "k": 38,
+      "n": 43,
+      "ratio": 0.884
+     },
+     "unmatched_findings": 87
+    }
+   },
+   "cost": {
+    "chars_presented_shards_and_prompts": 2525371,
+    "chars_presented_total": 2525371,
+    "distinct_lines_shown": 53283,
+    "reviewer_invocations": 53,
+    "shards": 53
+   },
+   "headline": {
+    "advisory": {
+     "detectable": {
+      "k": 14,
+      "n": 16,
+      "ratio": 0.875
+     },
+     "detected": [
+      "GHSA-538v-3wq9-4h3r",
+      "GHSA-564j-v29w-rqr6",
+      "GHSA-836c-xg97-8p4h",
+      "GHSA-89g2-xw5c-v95p",
+      "GHSA-8p42-7597-p2f6",
+      "GHSA-8rq8-f485-7v8x",
+      "GHSA-9jjr-qqfp-ppwx",
+      "GHSA-f9q6-69fh-4w5w",
+      "GHSA-gg84-qgv9-w4pq",
+      "GHSA-gx2m-mcc2-r4p3",
+      "GHSA-p9wf-3xpg-c9g5",
+      "GHSA-q97g-c29h-x2p7",
+      "GHSA-rh5m-2482-966c",
+      "GHSA-vghm-8cjp-hjw6",
+      "GHSA-x2pc-fqrw-hc7f"
+     ],
+     "k": 15,
+     "n": 18,
+     "per_class": {
+      "code-eval": {
+       "advisories": 2,
+       "detected": 1
+      },
+      "command-injection": {
+       "advisories": 2,
+       "detected": 2
+      },
+      "deserialization": {
+       "advisories": 2,
+       "detected": 2
+      },
+      "open-redirect": {
+       "advisories": 2,
+       "detected": 2
+      },
+      "other": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "path-traversal": {
+       "advisories": 2,
+       "detected": 1
+      },
+      "sql-injection": {
+       "advisories": 2,
+       "detected": 2
+      },
+      "ssrf": {
+       "advisories": 2,
+       "detected": 2
+      },
+      "ssti": {
+       "advisories": 1,
+       "detected": 0
+      },
+      "xss": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "xxe": {
+       "advisories": 1,
+       "detected": 1
+      }
+     },
+     "ratio": 0.833
+    },
+    "advisory_subsets": {
+     "dataset_cross_file": {
+      "advisories": {
+       "k": 11,
+       "n": 12,
+       "ratio": 0.917
+      },
+      "detected": [
+       "GHSA-538v-3wq9-4h3r",
+       "GHSA-564j-v29w-rqr6",
+       "GHSA-836c-xg97-8p4h",
+       "GHSA-89g2-xw5c-v95p",
+       "GHSA-8rq8-f485-7v8x",
+       "GHSA-9jjr-qqfp-ppwx",
+       "GHSA-gg84-qgv9-w4pq",
+       "GHSA-p9wf-3xpg-c9g5",
+       "GHSA-rh5m-2482-966c",
+       "GHSA-vghm-8cjp-hjw6",
+       "GHSA-x2pc-fqrw-hc7f"
+      ],
+      "locations": {
+       "k": 33,
+       "n": 34,
+       "ratio": 0.971
+      }
+     },
+     "dataset_not_cross_file": {
+      "advisories": {
+       "k": 4,
+       "n": 6,
+       "ratio": 0.667
+      },
+      "detected": [
+       "GHSA-8p42-7597-p2f6",
+       "GHSA-f9q6-69fh-4w5w",
+       "GHSA-gx2m-mcc2-r4p3",
+       "GHSA-q97g-c29h-x2p7"
+      ],
+      "locations": {
+       "k": 5,
+       "n": 9,
+       "ratio": 0.556
+      }
+     },
+     "dataset_x2_flow": {
+      "advisories": {
+       "k": 6,
+       "n": 7,
+       "ratio": 0.857
+      },
+      "detected": [
+       "GHSA-538v-3wq9-4h3r",
+       "GHSA-89g2-xw5c-v95p",
+       "GHSA-8rq8-f485-7v8x",
+       "GHSA-9jjr-qqfp-ppwx",
+       "GHSA-rh5m-2482-966c",
+       "GHSA-vghm-8cjp-hjw6"
+      ],
+      "locations": {
+       "k": 17,
+       "n": 18,
+       "ratio": 0.944
+      }
+     }
+    },
+    "cross_file": {
+     "advisories": {
+      "k": 8,
+      "n": 9,
+      "ratio": 0.889
+     },
+     "locations": {
+      "k": 17,
+      "n": 18,
+      "ratio": 0.944
+     }
+    },
+    "cvss_weighted": {
+     "denominator": 138.6,
+     "excluded": [
+      "GHSA-w832-v3c6-m6rg"
+     ],
+     "included": 17,
+     "numerator": 125.2,
+     "value": 0.903
+    },
+    "duplicates": 0,
+    "findings": 125,
+    "in_range_but_missed": {
+     "advisories": [
+      "GHSA-c5px-58j2-7fqp",
+      "GHSA-w832-v3c6-m6rg"
+     ],
+     "advisories_count": {
+      "k": 2,
+      "n": 17,
+      "ratio": 0.118
+     },
+     "locations_count": {
+      "k": 4,
+      "n": 42,
+      "ratio": 0.095
+     }
+    },
+    "location": {
+     "detectable": {
+      "k": 36,
+      "n": 40,
+      "ratio": 0.9
+     },
+     "k": 38,
+     "n": 43,
+     "ratio": 0.884
+    },
+    "unmatched_findings": 87
+   },
+   "hypotheses_dropped": {},
+   "hypotheses_out_of_scope": 7,
+   "hypotheses_valid": 251,
+   "precision": {
+    "bucket": {
+     "high": {
+      "hypotheses": 68,
+      "matched": 31,
+      "precision_lower_bound": 0.456,
+      "tp_one_to_one": 31
+     },
+     "low": {
+      "hypotheses": 119,
+      "matched": 0,
+      "precision_lower_bound": 0.0,
+      "tp_one_to_one": 0
+     },
+     "med": {
+      "hypotheses": 57,
+      "matched": 7,
+      "precision_lower_bound": 0.123,
+      "tp_one_to_one": 7
+     }
+    },
+    "threshold": {
+     "high": {
+      "hypotheses": 68,
+      "matched": 31,
+      "precision_lower_bound": 0.456,
+      "tp_one_to_one": 31
+     },
+     "low": {
+      "hypotheses": 244,
+      "matched": 38,
+      "precision_lower_bound": 0.156,
+      "tp_one_to_one": 38
+     },
+     "med": {
+      "hypotheses": 125,
+      "matched": 38,
+      "precision_lower_bound": 0.304,
+      "tp_one_to_one": 38
+     }
+    }
+   },
+   "range_all_shards": {
+    "advisories": {
+     "k": 17,
+     "n": 18,
+     "ratio": 0.944
+    },
+    "locations": {
+     "k": 42,
+     "n": 43,
+     "ratio": 0.977
+    },
+    "union_lines": 53283
+   },
+   "range_reviewed_shards": {
+    "advisories": {
+     "k": 17,
+     "n": 18,
+     "ratio": 0.944
+    },
+    "locations": {
+     "k": 42,
+     "n": 43,
+     "ratio": 0.977
+    },
+    "union_lines": 53283
+   },
+   "reruns": 0,
+   "shard_problems": {},
+   "shards": 53,
+   "shards_missing": []
+  },
+  "B": {
+   "by_threshold": {
+    "high": {
+     "advisory": {
+      "detectable": {
+       "k": 13,
+       "n": 16,
+       "ratio": 0.812
+      },
+      "detected": [
+       "GHSA-538v-3wq9-4h3r",
+       "GHSA-564j-v29w-rqr6",
+       "GHSA-836c-xg97-8p4h",
+       "GHSA-89g2-xw5c-v95p",
+       "GHSA-8p42-7597-p2f6",
+       "GHSA-8rq8-f485-7v8x",
+       "GHSA-9jjr-qqfp-ppwx",
+       "GHSA-f9q6-69fh-4w5w",
+       "GHSA-p9wf-3xpg-c9g5",
+       "GHSA-q97g-c29h-x2p7",
+       "GHSA-rh5m-2482-966c",
+       "GHSA-vghm-8cjp-hjw6",
+       "GHSA-x2pc-fqrw-hc7f"
+      ],
+      "k": 13,
+      "n": 18,
+      "per_class": {
+       "code-eval": {
+        "advisories": 2,
+        "detected": 1
+       },
+       "command-injection": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "deserialization": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "open-redirect": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "other": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "path-traversal": {
+        "advisories": 2,
+        "detected": 1
+       },
+       "sql-injection": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "ssrf": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "ssti": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "xss": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "xxe": {
+        "advisories": 1,
+        "detected": 1
+       }
+      },
+      "ratio": 0.722
+     },
+     "advisory_subsets": {
+      "dataset_cross_file": {
+       "advisories": {
+        "k": 10,
+        "n": 12,
+        "ratio": 0.833
+       },
+       "detected": [
+        "GHSA-538v-3wq9-4h3r",
+        "GHSA-564j-v29w-rqr6",
+        "GHSA-836c-xg97-8p4h",
+        "GHSA-89g2-xw5c-v95p",
+        "GHSA-8rq8-f485-7v8x",
+        "GHSA-9jjr-qqfp-ppwx",
+        "GHSA-p9wf-3xpg-c9g5",
+        "GHSA-rh5m-2482-966c",
+        "GHSA-vghm-8cjp-hjw6",
+        "GHSA-x2pc-fqrw-hc7f"
+       ],
+       "locations": {
+        "k": 27,
+        "n": 34,
+        "ratio": 0.794
+       }
+      },
+      "dataset_not_cross_file": {
+       "advisories": {
+        "k": 3,
+        "n": 6,
+        "ratio": 0.5
+       },
+       "detected": [
+        "GHSA-8p42-7597-p2f6",
+        "GHSA-f9q6-69fh-4w5w",
+        "GHSA-q97g-c29h-x2p7"
+       ],
+       "locations": {
+        "k": 3,
+        "n": 9,
+        "ratio": 0.333
+       }
+      },
+      "dataset_x2_flow": {
+       "advisories": {
+        "k": 6,
+        "n": 7,
+        "ratio": 0.857
+       },
+       "detected": [
+        "GHSA-538v-3wq9-4h3r",
+        "GHSA-89g2-xw5c-v95p",
+        "GHSA-8rq8-f485-7v8x",
+        "GHSA-9jjr-qqfp-ppwx",
+        "GHSA-rh5m-2482-966c",
+        "GHSA-vghm-8cjp-hjw6"
+       ],
+       "locations": {
+        "k": 16,
+        "n": 18,
+        "ratio": 0.889
+       }
+      }
+     },
+     "cross_file": {
+      "advisories": {
+       "k": 7,
+       "n": 9,
+       "ratio": 0.778
+      },
+      "locations": {
+       "k": 12,
+       "n": 18,
+       "ratio": 0.667
+      }
+     },
+     "cvss_weighted": {
+      "denominator": 138.6,
+      "excluded": [
+       "GHSA-w832-v3c6-m6rg"
+      ],
+      "included": 17,
+      "numerator": 113.3,
+      "value": 0.817
+     },
+     "duplicates": 0,
+     "findings": 71,
+     "in_range_but_missed": {
+      "advisories": [
+       "GHSA-c5px-58j2-7fqp",
+       "GHSA-gg84-qgv9-w4pq",
+       "GHSA-gx2m-mcc2-r4p3",
+       "GHSA-v5gf-r78h-55q6",
+       "GHSA-w832-v3c6-m6rg"
+      ],
+      "advisories_count": {
+       "k": 5,
+       "n": 18,
+       "ratio": 0.278
+      },
+      "locations_count": {
+       "k": 13,
+       "n": 43,
+       "ratio": 0.302
+      }
+     },
+     "location": {
+      "detectable": {
+       "k": 30,
+       "n": 40,
+       "ratio": 0.75
+      },
+      "k": 30,
+      "n": 43,
+      "ratio": 0.698
+     },
+     "unmatched_findings": 41
+    },
+    "low": {
+     "advisory": {
+      "detectable": {
+       "k": 15,
+       "n": 16,
+       "ratio": 0.938
+      },
+      "detected": [
+       "GHSA-538v-3wq9-4h3r",
+       "GHSA-564j-v29w-rqr6",
+       "GHSA-836c-xg97-8p4h",
+       "GHSA-89g2-xw5c-v95p",
+       "GHSA-8p42-7597-p2f6",
+       "GHSA-8rq8-f485-7v8x",
+       "GHSA-9jjr-qqfp-ppwx",
+       "GHSA-f9q6-69fh-4w5w",
+       "GHSA-gg84-qgv9-w4pq",
+       "GHSA-gx2m-mcc2-r4p3",
+       "GHSA-p9wf-3xpg-c9g5",
+       "GHSA-q97g-c29h-x2p7",
+       "GHSA-rh5m-2482-966c",
+       "GHSA-v5gf-r78h-55q6",
+       "GHSA-vghm-8cjp-hjw6",
+       "GHSA-w832-v3c6-m6rg",
+       "GHSA-x2pc-fqrw-hc7f"
+      ],
+      "k": 17,
+      "n": 18,
+      "per_class": {
+       "code-eval": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "command-injection": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "deserialization": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "open-redirect": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "other": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "path-traversal": {
+        "advisories": 2,
+        "detected": 1
+       },
+       "sql-injection": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "ssrf": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "ssti": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "xss": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "xxe": {
+        "advisories": 1,
+        "detected": 1
+       }
+      },
+      "ratio": 0.944
+     },
+     "advisory_subsets": {
+      "dataset_cross_file": {
+       "advisories": {
+        "k": 12,
+        "n": 12,
+        "ratio": 1.0
+       },
+       "detected": [
+        "GHSA-538v-3wq9-4h3r",
+        "GHSA-564j-v29w-rqr6",
+        "GHSA-836c-xg97-8p4h",
+        "GHSA-89g2-xw5c-v95p",
+        "GHSA-8rq8-f485-7v8x",
+        "GHSA-9jjr-qqfp-ppwx",
+        "GHSA-gg84-qgv9-w4pq",
+        "GHSA-p9wf-3xpg-c9g5",
+        "GHSA-rh5m-2482-966c",
+        "GHSA-v5gf-r78h-55q6",
+        "GHSA-vghm-8cjp-hjw6",
+        "GHSA-x2pc-fqrw-hc7f"
+       ],
+       "locations": {
+        "k": 34,
+        "n": 34,
+        "ratio": 1.0
+       }
+      },
+      "dataset_not_cross_file": {
+       "advisories": {
+        "k": 5,
+        "n": 6,
+        "ratio": 0.833
+       },
+       "detected": [
+        "GHSA-8p42-7597-p2f6",
+        "GHSA-f9q6-69fh-4w5w",
+        "GHSA-gx2m-mcc2-r4p3",
+        "GHSA-q97g-c29h-x2p7",
+        "GHSA-w832-v3c6-m6rg"
+       ],
+       "locations": {
+        "k": 7,
+        "n": 9,
+        "ratio": 0.778
+       }
+      },
+      "dataset_x2_flow": {
+       "advisories": {
+        "k": 7,
+        "n": 7,
+        "ratio": 1.0
+       },
+       "detected": [
+        "GHSA-538v-3wq9-4h3r",
+        "GHSA-89g2-xw5c-v95p",
+        "GHSA-8rq8-f485-7v8x",
+        "GHSA-9jjr-qqfp-ppwx",
+        "GHSA-rh5m-2482-966c",
+        "GHSA-v5gf-r78h-55q6",
+        "GHSA-vghm-8cjp-hjw6"
+       ],
+       "locations": {
+        "k": 18,
+        "n": 18,
+        "ratio": 1.0
+       }
+      }
+     },
+     "cross_file": {
+      "advisories": {
+       "k": 9,
+       "n": 9,
+       "ratio": 1.0
+      },
+      "locations": {
+       "k": 18,
+       "n": 18,
+       "ratio": 1.0
+      }
+     },
+     "cvss_weighted": {
+      "denominator": 138.6,
+      "excluded": [
+       "GHSA-w832-v3c6-m6rg"
+      ],
+      "included": 17,
+      "numerator": 132.4,
+      "value": 0.955
+     },
+     "duplicates": 1,
+     "findings": 472,
+     "in_range_but_missed": {
+      "advisories": [
+       "GHSA-c5px-58j2-7fqp"
+      ],
+      "advisories_count": {
+       "k": 1,
+       "n": 18,
+       "ratio": 0.056
+      },
+      "locations_count": {
+       "k": 2,
+       "n": 43,
+       "ratio": 0.047
+      }
+     },
+     "location": {
+      "detectable": {
+       "k": 38,
+       "n": 40,
+       "ratio": 0.95
+      },
+      "k": 41,
+      "n": 43,
+      "ratio": 0.953
+     },
+     "unmatched_findings": 430
+    },
+    "med": {
+     "advisory": {
+      "detectable": {
+       "k": 15,
+       "n": 16,
+       "ratio": 0.938
+      },
+      "detected": [
+       "GHSA-538v-3wq9-4h3r",
+       "GHSA-564j-v29w-rqr6",
+       "GHSA-836c-xg97-8p4h",
+       "GHSA-89g2-xw5c-v95p",
+       "GHSA-8p42-7597-p2f6",
+       "GHSA-8rq8-f485-7v8x",
+       "GHSA-9jjr-qqfp-ppwx",
+       "GHSA-f9q6-69fh-4w5w",
+       "GHSA-gg84-qgv9-w4pq",
+       "GHSA-gx2m-mcc2-r4p3",
+       "GHSA-p9wf-3xpg-c9g5",
+       "GHSA-q97g-c29h-x2p7",
+       "GHSA-rh5m-2482-966c",
+       "GHSA-v5gf-r78h-55q6",
+       "GHSA-vghm-8cjp-hjw6",
+       "GHSA-w832-v3c6-m6rg",
+       "GHSA-x2pc-fqrw-hc7f"
+      ],
+      "k": 17,
+      "n": 18,
+      "per_class": {
+       "code-eval": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "command-injection": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "deserialization": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "open-redirect": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "other": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "path-traversal": {
+        "advisories": 2,
+        "detected": 1
+       },
+       "sql-injection": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "ssrf": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "ssti": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "xss": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "xxe": {
+        "advisories": 1,
+        "detected": 1
+       }
+      },
+      "ratio": 0.944
+     },
+     "advisory_subsets": {
+      "dataset_cross_file": {
+       "advisories": {
+        "k": 12,
+        "n": 12,
+        "ratio": 1.0
+       },
+       "detected": [
+        "GHSA-538v-3wq9-4h3r",
+        "GHSA-564j-v29w-rqr6",
+        "GHSA-836c-xg97-8p4h",
+        "GHSA-89g2-xw5c-v95p",
+        "GHSA-8rq8-f485-7v8x",
+        "GHSA-9jjr-qqfp-ppwx",
+        "GHSA-gg84-qgv9-w4pq",
+        "GHSA-p9wf-3xpg-c9g5",
+        "GHSA-rh5m-2482-966c",
+        "GHSA-v5gf-r78h-55q6",
+        "GHSA-vghm-8cjp-hjw6",
+        "GHSA-x2pc-fqrw-hc7f"
+       ],
+       "locations": {
+        "k": 34,
+        "n": 34,
+        "ratio": 1.0
+       }
+      },
+      "dataset_not_cross_file": {
+       "advisories": {
+        "k": 5,
+        "n": 6,
+        "ratio": 0.833
+       },
+       "detected": [
+        "GHSA-8p42-7597-p2f6",
+        "GHSA-f9q6-69fh-4w5w",
+        "GHSA-gx2m-mcc2-r4p3",
+        "GHSA-q97g-c29h-x2p7",
+        "GHSA-w832-v3c6-m6rg"
+       ],
+       "locations": {
+        "k": 6,
+        "n": 9,
+        "ratio": 0.667
+       }
+      },
+      "dataset_x2_flow": {
+       "advisories": {
+        "k": 7,
+        "n": 7,
+        "ratio": 1.0
+       },
+       "detected": [
+        "GHSA-538v-3wq9-4h3r",
+        "GHSA-89g2-xw5c-v95p",
+        "GHSA-8rq8-f485-7v8x",
+        "GHSA-9jjr-qqfp-ppwx",
+        "GHSA-rh5m-2482-966c",
+        "GHSA-v5gf-r78h-55q6",
+        "GHSA-vghm-8cjp-hjw6"
+       ],
+       "locations": {
+        "k": 18,
+        "n": 18,
+        "ratio": 1.0
+       }
+      }
+     },
+     "cross_file": {
+      "advisories": {
+       "k": 9,
+       "n": 9,
+       "ratio": 1.0
+      },
+      "locations": {
+       "k": 18,
+       "n": 18,
+       "ratio": 1.0
+      }
+     },
+     "cvss_weighted": {
+      "denominator": 138.6,
+      "excluded": [
+       "GHSA-w832-v3c6-m6rg"
+      ],
+      "included": 17,
+      "numerator": 132.4,
+      "value": 0.955
+     },
+     "duplicates": 1,
+     "findings": 189,
+     "in_range_but_missed": {
+      "advisories": [
+       "GHSA-c5px-58j2-7fqp"
+      ],
+      "advisories_count": {
+       "k": 1,
+       "n": 18,
+       "ratio": 0.056
+      },
+      "locations_count": {
+       "k": 3,
+       "n": 43,
+       "ratio": 0.07
+      }
+     },
+     "location": {
+      "detectable": {
+       "k": 37,
+       "n": 40,
+       "ratio": 0.925
+      },
+      "k": 40,
+      "n": 43,
+      "ratio": 0.93
+     },
+     "unmatched_findings": 148
+    }
+   },
+   "cost": {
+    "chars_presented_shards_and_prompts": 6067224,
+    "chars_presented_total": 6067224,
+    "distinct_lines_shown": 62827,
+    "reviewer_invocations": 149,
+    "shards": 149
+   },
+   "headline": {
+    "advisory": {
+     "detectable": {
+      "k": 15,
+      "n": 16,
+      "ratio": 0.938
+     },
+     "detected": [
+      "GHSA-538v-3wq9-4h3r",
+      "GHSA-564j-v29w-rqr6",
+      "GHSA-836c-xg97-8p4h",
+      "GHSA-89g2-xw5c-v95p",
+      "GHSA-8p42-7597-p2f6",
+      "GHSA-8rq8-f485-7v8x",
+      "GHSA-9jjr-qqfp-ppwx",
+      "GHSA-f9q6-69fh-4w5w",
+      "GHSA-gg84-qgv9-w4pq",
+      "GHSA-gx2m-mcc2-r4p3",
+      "GHSA-p9wf-3xpg-c9g5",
+      "GHSA-q97g-c29h-x2p7",
+      "GHSA-rh5m-2482-966c",
+      "GHSA-v5gf-r78h-55q6",
+      "GHSA-vghm-8cjp-hjw6",
+      "GHSA-w832-v3c6-m6rg",
+      "GHSA-x2pc-fqrw-hc7f"
+     ],
+     "k": 17,
+     "n": 18,
+     "per_class": {
+      "code-eval": {
+       "advisories": 2,
+       "detected": 2
+      },
+      "command-injection": {
+       "advisories": 2,
+       "detected": 2
+      },
+      "deserialization": {
+       "advisories": 2,
+       "detected": 2
+      },
+      "open-redirect": {
+       "advisories": 2,
+       "detected": 2
+      },
+      "other": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "path-traversal": {
+       "advisories": 2,
+       "detected": 1
+      },
+      "sql-injection": {
+       "advisories": 2,
+       "detected": 2
+      },
+      "ssrf": {
+       "advisories": 2,
+       "detected": 2
+      },
+      "ssti": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "xss": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "xxe": {
+       "advisories": 1,
+       "detected": 1
+      }
+     },
+     "ratio": 0.944
+    },
+    "advisory_subsets": {
+     "dataset_cross_file": {
+      "advisories": {
+       "k": 12,
+       "n": 12,
+       "ratio": 1.0
+      },
+      "detected": [
+       "GHSA-538v-3wq9-4h3r",
+       "GHSA-564j-v29w-rqr6",
+       "GHSA-836c-xg97-8p4h",
+       "GHSA-89g2-xw5c-v95p",
+       "GHSA-8rq8-f485-7v8x",
+       "GHSA-9jjr-qqfp-ppwx",
+       "GHSA-gg84-qgv9-w4pq",
+       "GHSA-p9wf-3xpg-c9g5",
+       "GHSA-rh5m-2482-966c",
+       "GHSA-v5gf-r78h-55q6",
+       "GHSA-vghm-8cjp-hjw6",
+       "GHSA-x2pc-fqrw-hc7f"
+      ],
+      "locations": {
+       "k": 34,
+       "n": 34,
+       "ratio": 1.0
+      }
+     },
+     "dataset_not_cross_file": {
+      "advisories": {
+       "k": 5,
+       "n": 6,
+       "ratio": 0.833
+      },
+      "detected": [
+       "GHSA-8p42-7597-p2f6",
+       "GHSA-f9q6-69fh-4w5w",
+       "GHSA-gx2m-mcc2-r4p3",
+       "GHSA-q97g-c29h-x2p7",
+       "GHSA-w832-v3c6-m6rg"
+      ],
+      "locations": {
+       "k": 6,
+       "n": 9,
+       "ratio": 0.667
+      }
+     },
+     "dataset_x2_flow": {
+      "advisories": {
+       "k": 7,
+       "n": 7,
+       "ratio": 1.0
+      },
+      "detected": [
+       "GHSA-538v-3wq9-4h3r",
+       "GHSA-89g2-xw5c-v95p",
+       "GHSA-8rq8-f485-7v8x",
+       "GHSA-9jjr-qqfp-ppwx",
+       "GHSA-rh5m-2482-966c",
+       "GHSA-v5gf-r78h-55q6",
+       "GHSA-vghm-8cjp-hjw6"
+      ],
+      "locations": {
+       "k": 18,
+       "n": 18,
+       "ratio": 1.0
+      }
+     }
+    },
+    "cross_file": {
+     "advisories": {
+      "k": 9,
+      "n": 9,
+      "ratio": 1.0
+     },
+     "locations": {
+      "k": 18,
+      "n": 18,
+      "ratio": 1.0
+     }
+    },
+    "cvss_weighted": {
+     "denominator": 138.6,
+     "excluded": [
+      "GHSA-w832-v3c6-m6rg"
+     ],
+     "included": 17,
+     "numerator": 132.4,
+     "value": 0.955
+    },
+    "duplicates": 1,
+    "findings": 189,
+    "in_range_but_missed": {
+     "advisories": [
+      "GHSA-c5px-58j2-7fqp"
+     ],
+     "advisories_count": {
+      "k": 1,
+      "n": 18,
+      "ratio": 0.056
+     },
+     "locations_count": {
+      "k": 3,
+      "n": 43,
+      "ratio": 0.07
+     }
+    },
+    "location": {
+     "detectable": {
+      "k": 37,
+      "n": 40,
+      "ratio": 0.925
+     },
+     "k": 40,
+     "n": 43,
+     "ratio": 0.93
+    },
+    "unmatched_findings": 148
+   },
+   "hypotheses_dropped": {},
+   "hypotheses_out_of_scope": 0,
+   "hypotheses_valid": 472,
+   "precision": {
+    "bucket": {
+     "high": {
+      "hypotheses": 71,
+      "matched": 30,
+      "precision_lower_bound": 0.423,
+      "tp_one_to_one": 30
+     },
+     "low": {
+      "hypotheses": 283,
+      "matched": 1,
+      "precision_lower_bound": 0.004,
+      "tp_one_to_one": 1
+     },
+     "med": {
+      "hypotheses": 118,
+      "matched": 11,
+      "precision_lower_bound": 0.093,
+      "tp_one_to_one": 11
+     }
+    },
+    "threshold": {
+     "high": {
+      "hypotheses": 71,
+      "matched": 30,
+      "precision_lower_bound": 0.423,
+      "tp_one_to_one": 30
+     },
+     "low": {
+      "hypotheses": 472,
+      "matched": 42,
+      "precision_lower_bound": 0.089,
+      "tp_one_to_one": 41
+     },
+     "med": {
+      "hypotheses": 189,
+      "matched": 41,
+      "precision_lower_bound": 0.217,
+      "tp_one_to_one": 40
+     }
+    }
+   },
+   "range_all_shards": {
+    "advisories": {
+     "k": 18,
+     "n": 18,
+     "ratio": 1.0
+    },
+    "locations": {
+     "k": 43,
+     "n": 43,
+     "ratio": 1.0
+    },
+    "union_lines": 62827
+   },
+   "range_reviewed_shards": {
+    "advisories": {
+     "k": 18,
+     "n": 18,
+     "ratio": 1.0
+    },
+    "locations": {
+     "k": 43,
+     "n": 43,
+     "ratio": 1.0
+    },
+    "union_lines": 62827
+   },
+   "reruns": 0,
+   "shard_problems": {},
+   "shards": 149,
+   "shards_missing": []
+  },
+  "B2": {
+   "by_threshold": {
+    "high": {
+     "advisory": {
+      "detectable": {
+       "k": 12,
+       "n": 16,
+       "ratio": 0.75
+      },
+      "detected": [
+       "GHSA-538v-3wq9-4h3r",
+       "GHSA-564j-v29w-rqr6",
+       "GHSA-836c-xg97-8p4h",
+       "GHSA-89g2-xw5c-v95p",
+       "GHSA-8p42-7597-p2f6",
+       "GHSA-8rq8-f485-7v8x",
+       "GHSA-9jjr-qqfp-ppwx",
+       "GHSA-p9wf-3xpg-c9g5",
+       "GHSA-q97g-c29h-x2p7",
+       "GHSA-rh5m-2482-966c",
+       "GHSA-vghm-8cjp-hjw6",
+       "GHSA-x2pc-fqrw-hc7f"
+      ],
+      "k": 12,
+      "n": 18,
+      "per_class": {
+       "code-eval": {
+        "advisories": 2,
+        "detected": 1
+       },
+       "command-injection": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "deserialization": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "open-redirect": {
+        "advisories": 2,
+        "detected": 1
+       },
+       "other": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "path-traversal": {
+        "advisories": 2,
+        "detected": 1
+       },
+       "sql-injection": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "ssrf": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "ssti": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "xss": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "xxe": {
+        "advisories": 1,
+        "detected": 1
+       }
+      },
+      "ratio": 0.667
+     },
+     "advisory_subsets": {
+      "dataset_cross_file": {
+       "advisories": {
+        "k": 10,
+        "n": 12,
+        "ratio": 0.833
+       },
+       "detected": [
+        "GHSA-538v-3wq9-4h3r",
+        "GHSA-564j-v29w-rqr6",
+        "GHSA-836c-xg97-8p4h",
+        "GHSA-89g2-xw5c-v95p",
+        "GHSA-8rq8-f485-7v8x",
+        "GHSA-9jjr-qqfp-ppwx",
+        "GHSA-p9wf-3xpg-c9g5",
+        "GHSA-rh5m-2482-966c",
+        "GHSA-vghm-8cjp-hjw6",
+        "GHSA-x2pc-fqrw-hc7f"
+       ],
+       "locations": {
+        "k": 26,
+        "n": 34,
+        "ratio": 0.765
+       }
+      },
+      "dataset_not_cross_file": {
+       "advisories": {
+        "k": 2,
+        "n": 6,
+        "ratio": 0.333
+       },
+       "detected": [
+        "GHSA-8p42-7597-p2f6",
+        "GHSA-q97g-c29h-x2p7"
+       ],
+       "locations": {
+        "k": 2,
+        "n": 9,
+        "ratio": 0.222
+       }
+      },
+      "dataset_x2_flow": {
+       "advisories": {
+        "k": 6,
+        "n": 7,
+        "ratio": 0.857
+       },
+       "detected": [
+        "GHSA-538v-3wq9-4h3r",
+        "GHSA-89g2-xw5c-v95p",
+        "GHSA-8rq8-f485-7v8x",
+        "GHSA-9jjr-qqfp-ppwx",
+        "GHSA-rh5m-2482-966c",
+        "GHSA-vghm-8cjp-hjw6"
+       ],
+       "locations": {
+        "k": 16,
+        "n": 18,
+        "ratio": 0.889
+       }
+      }
+     },
+     "cross_file": {
+      "advisories": {
+       "k": 7,
+       "n": 9,
+       "ratio": 0.778
+      },
+      "locations": {
+       "k": 13,
+       "n": 18,
+       "ratio": 0.722
+      }
+     },
+     "cvss_weighted": {
+      "denominator": 138.6,
+      "excluded": [
+       "GHSA-w832-v3c6-m6rg"
+      ],
+      "included": 17,
+      "numerator": 105.9,
+      "value": 0.764
+     },
+     "duplicates": 0,
+     "findings": 66,
+     "in_range_but_missed": {
+      "advisories": [
+       "GHSA-c5px-58j2-7fqp",
+       "GHSA-f9q6-69fh-4w5w",
+       "GHSA-gg84-qgv9-w4pq",
+       "GHSA-gx2m-mcc2-r4p3",
+       "GHSA-v5gf-r78h-55q6",
+       "GHSA-w832-v3c6-m6rg"
+      ],
+      "advisories_count": {
+       "k": 6,
+       "n": 18,
+       "ratio": 0.333
+      },
+      "locations_count": {
+       "k": 15,
+       "n": 43,
+       "ratio": 0.349
+      }
+     },
+     "location": {
+      "detectable": {
+       "k": 28,
+       "n": 40,
+       "ratio": 0.7
+      },
+      "k": 28,
+      "n": 43,
+      "ratio": 0.651
+     },
+     "unmatched_findings": 38
+    },
+    "low": {
+     "advisory": {
+      "detectable": {
+       "k": 15,
+       "n": 16,
+       "ratio": 0.938
+      },
+      "detected": [
+       "GHSA-538v-3wq9-4h3r",
+       "GHSA-564j-v29w-rqr6",
+       "GHSA-836c-xg97-8p4h",
+       "GHSA-89g2-xw5c-v95p",
+       "GHSA-8p42-7597-p2f6",
+       "GHSA-8rq8-f485-7v8x",
+       "GHSA-9jjr-qqfp-ppwx",
+       "GHSA-f9q6-69fh-4w5w",
+       "GHSA-gg84-qgv9-w4pq",
+       "GHSA-gx2m-mcc2-r4p3",
+       "GHSA-p9wf-3xpg-c9g5",
+       "GHSA-q97g-c29h-x2p7",
+       "GHSA-rh5m-2482-966c",
+       "GHSA-v5gf-r78h-55q6",
+       "GHSA-vghm-8cjp-hjw6",
+       "GHSA-x2pc-fqrw-hc7f"
+      ],
+      "k": 16,
+      "n": 18,
+      "per_class": {
+       "code-eval": {
+        "advisories": 2,
+        "detected": 1
+       },
+       "command-injection": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "deserialization": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "open-redirect": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "other": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "path-traversal": {
+        "advisories": 2,
+        "detected": 1
+       },
+       "sql-injection": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "ssrf": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "ssti": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "xss": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "xxe": {
+        "advisories": 1,
+        "detected": 1
+       }
+      },
+      "ratio": 0.889
+     },
+     "advisory_subsets": {
+      "dataset_cross_file": {
+       "advisories": {
+        "k": 12,
+        "n": 12,
+        "ratio": 1.0
+       },
+       "detected": [
+        "GHSA-538v-3wq9-4h3r",
+        "GHSA-564j-v29w-rqr6",
+        "GHSA-836c-xg97-8p4h",
+        "GHSA-89g2-xw5c-v95p",
+        "GHSA-8rq8-f485-7v8x",
+        "GHSA-9jjr-qqfp-ppwx",
+        "GHSA-gg84-qgv9-w4pq",
+        "GHSA-p9wf-3xpg-c9g5",
+        "GHSA-rh5m-2482-966c",
+        "GHSA-v5gf-r78h-55q6",
+        "GHSA-vghm-8cjp-hjw6",
+        "GHSA-x2pc-fqrw-hc7f"
+       ],
+       "locations": {
+        "k": 33,
+        "n": 34,
+        "ratio": 0.971
+       }
+      },
+      "dataset_not_cross_file": {
+       "advisories": {
+        "k": 4,
+        "n": 6,
+        "ratio": 0.667
+       },
+       "detected": [
+        "GHSA-8p42-7597-p2f6",
+        "GHSA-f9q6-69fh-4w5w",
+        "GHSA-gx2m-mcc2-r4p3",
+        "GHSA-q97g-c29h-x2p7"
+       ],
+       "locations": {
+        "k": 6,
+        "n": 9,
+        "ratio": 0.667
+       }
+      },
+      "dataset_x2_flow": {
+       "advisories": {
+        "k": 7,
+        "n": 7,
+        "ratio": 1.0
+       },
+       "detected": [
+        "GHSA-538v-3wq9-4h3r",
+        "GHSA-89g2-xw5c-v95p",
+        "GHSA-8rq8-f485-7v8x",
+        "GHSA-9jjr-qqfp-ppwx",
+        "GHSA-rh5m-2482-966c",
+        "GHSA-v5gf-r78h-55q6",
+        "GHSA-vghm-8cjp-hjw6"
+       ],
+       "locations": {
+        "k": 18,
+        "n": 18,
+        "ratio": 1.0
+       }
+      }
+     },
+     "cross_file": {
+      "advisories": {
+       "k": 9,
+       "n": 9,
+       "ratio": 1.0
+      },
+      "locations": {
+       "k": 18,
+       "n": 18,
+       "ratio": 1.0
+      }
+     },
+     "cvss_weighted": {
+      "denominator": 138.6,
+      "excluded": [
+       "GHSA-w832-v3c6-m6rg"
+      ],
+      "included": 17,
+      "numerator": 132.4,
+      "value": 0.955
+     },
+     "duplicates": 2,
+     "findings": 482,
+     "in_range_but_missed": {
+      "advisories": [
+       "GHSA-c5px-58j2-7fqp",
+       "GHSA-w832-v3c6-m6rg"
+      ],
+      "advisories_count": {
+       "k": 2,
+       "n": 18,
+       "ratio": 0.111
+      },
+      "locations_count": {
+       "k": 4,
+       "n": 43,
+       "ratio": 0.093
+      }
+     },
+     "location": {
+      "detectable": {
+       "k": 37,
+       "n": 40,
+       "ratio": 0.925
+      },
+      "k": 39,
+      "n": 43,
+      "ratio": 0.907
+     },
+     "unmatched_findings": 441
+    },
+    "med": {
+     "advisory": {
+      "detectable": {
+       "k": 15,
+       "n": 16,
+       "ratio": 0.938
+      },
+      "detected": [
+       "GHSA-538v-3wq9-4h3r",
+       "GHSA-564j-v29w-rqr6",
+       "GHSA-836c-xg97-8p4h",
+       "GHSA-89g2-xw5c-v95p",
+       "GHSA-8p42-7597-p2f6",
+       "GHSA-8rq8-f485-7v8x",
+       "GHSA-9jjr-qqfp-ppwx",
+       "GHSA-f9q6-69fh-4w5w",
+       "GHSA-gg84-qgv9-w4pq",
+       "GHSA-gx2m-mcc2-r4p3",
+       "GHSA-p9wf-3xpg-c9g5",
+       "GHSA-q97g-c29h-x2p7",
+       "GHSA-rh5m-2482-966c",
+       "GHSA-v5gf-r78h-55q6",
+       "GHSA-vghm-8cjp-hjw6",
+       "GHSA-x2pc-fqrw-hc7f"
+      ],
+      "k": 16,
+      "n": 18,
+      "per_class": {
+       "code-eval": {
+        "advisories": 2,
+        "detected": 1
+       },
+       "command-injection": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "deserialization": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "open-redirect": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "other": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "path-traversal": {
+        "advisories": 2,
+        "detected": 1
+       },
+       "sql-injection": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "ssrf": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "ssti": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "xss": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "xxe": {
+        "advisories": 1,
+        "detected": 1
+       }
+      },
+      "ratio": 0.889
+     },
+     "advisory_subsets": {
+      "dataset_cross_file": {
+       "advisories": {
+        "k": 12,
+        "n": 12,
+        "ratio": 1.0
+       },
+       "detected": [
+        "GHSA-538v-3wq9-4h3r",
+        "GHSA-564j-v29w-rqr6",
+        "GHSA-836c-xg97-8p4h",
+        "GHSA-89g2-xw5c-v95p",
+        "GHSA-8rq8-f485-7v8x",
+        "GHSA-9jjr-qqfp-ppwx",
+        "GHSA-gg84-qgv9-w4pq",
+        "GHSA-p9wf-3xpg-c9g5",
+        "GHSA-rh5m-2482-966c",
+        "GHSA-v5gf-r78h-55q6",
+        "GHSA-vghm-8cjp-hjw6",
+        "GHSA-x2pc-fqrw-hc7f"
+       ],
+       "locations": {
+        "k": 33,
+        "n": 34,
+        "ratio": 0.971
+       }
+      },
+      "dataset_not_cross_file": {
+       "advisories": {
+        "k": 4,
+        "n": 6,
+        "ratio": 0.667
+       },
+       "detected": [
+        "GHSA-8p42-7597-p2f6",
+        "GHSA-f9q6-69fh-4w5w",
+        "GHSA-gx2m-mcc2-r4p3",
+        "GHSA-q97g-c29h-x2p7"
+       ],
+       "locations": {
+        "k": 5,
+        "n": 9,
+        "ratio": 0.556
+       }
+      },
+      "dataset_x2_flow": {
+       "advisories": {
+        "k": 7,
+        "n": 7,
+        "ratio": 1.0
+       },
+       "detected": [
+        "GHSA-538v-3wq9-4h3r",
+        "GHSA-89g2-xw5c-v95p",
+        "GHSA-8rq8-f485-7v8x",
+        "GHSA-9jjr-qqfp-ppwx",
+        "GHSA-rh5m-2482-966c",
+        "GHSA-v5gf-r78h-55q6",
+        "GHSA-vghm-8cjp-hjw6"
+       ],
+       "locations": {
+        "k": 18,
+        "n": 18,
+        "ratio": 1.0
+       }
+      }
+     },
+     "cross_file": {
+      "advisories": {
+       "k": 9,
+       "n": 9,
+       "ratio": 1.0
+      },
+      "locations": {
+       "k": 18,
+       "n": 18,
+       "ratio": 1.0
+      }
+     },
+     "cvss_weighted": {
+      "denominator": 138.6,
+      "excluded": [
+       "GHSA-w832-v3c6-m6rg"
+      ],
+      "included": 17,
+      "numerator": 132.4,
+      "value": 0.955
+     },
+     "duplicates": 1,
+     "findings": 184,
+     "in_range_but_missed": {
+      "advisories": [
+       "GHSA-c5px-58j2-7fqp",
+       "GHSA-w832-v3c6-m6rg"
+      ],
+      "advisories_count": {
+       "k": 2,
+       "n": 18,
+       "ratio": 0.111
+      },
+      "locations_count": {
+       "k": 5,
+       "n": 43,
+       "ratio": 0.116
+      }
+     },
+     "location": {
+      "detectable": {
+       "k": 36,
+       "n": 40,
+       "ratio": 0.9
+      },
+      "k": 38,
+      "n": 43,
+      "ratio": 0.884
+     },
+     "unmatched_findings": 145
+    }
+   },
+   "cost": {
+    "chars_presented_shards_and_prompts": 6067224,
+    "chars_presented_total": 6067224,
+    "distinct_lines_shown": 62827,
+    "reviewer_invocations": 149,
+    "shards": 149
+   },
+   "headline": {
+    "advisory": {
+     "detectable": {
+      "k": 15,
+      "n": 16,
+      "ratio": 0.938
+     },
+     "detected": [
+      "GHSA-538v-3wq9-4h3r",
+      "GHSA-564j-v29w-rqr6",
+      "GHSA-836c-xg97-8p4h",
+      "GHSA-89g2-xw5c-v95p",
+      "GHSA-8p42-7597-p2f6",
+      "GHSA-8rq8-f485-7v8x",
+      "GHSA-9jjr-qqfp-ppwx",
+      "GHSA-f9q6-69fh-4w5w",
+      "GHSA-gg84-qgv9-w4pq",
+      "GHSA-gx2m-mcc2-r4p3",
+      "GHSA-p9wf-3xpg-c9g5",
+      "GHSA-q97g-c29h-x2p7",
+      "GHSA-rh5m-2482-966c",
+      "GHSA-v5gf-r78h-55q6",
+      "GHSA-vghm-8cjp-hjw6",
+      "GHSA-x2pc-fqrw-hc7f"
+     ],
+     "k": 16,
+     "n": 18,
+     "per_class": {
+      "code-eval": {
+       "advisories": 2,
+       "detected": 1
+      },
+      "command-injection": {
+       "advisories": 2,
+       "detected": 2
+      },
+      "deserialization": {
+       "advisories": 2,
+       "detected": 2
+      },
+      "open-redirect": {
+       "advisories": 2,
+       "detected": 2
+      },
+      "other": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "path-traversal": {
+       "advisories": 2,
+       "detected": 1
+      },
+      "sql-injection": {
+       "advisories": 2,
+       "detected": 2
+      },
+      "ssrf": {
+       "advisories": 2,
+       "detected": 2
+      },
+      "ssti": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "xss": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "xxe": {
+       "advisories": 1,
+       "detected": 1
+      }
+     },
+     "ratio": 0.889
+    },
+    "advisory_subsets": {
+     "dataset_cross_file": {
+      "advisories": {
+       "k": 12,
+       "n": 12,
+       "ratio": 1.0
+      },
+      "detected": [
+       "GHSA-538v-3wq9-4h3r",
+       "GHSA-564j-v29w-rqr6",
+       "GHSA-836c-xg97-8p4h",
+       "GHSA-89g2-xw5c-v95p",
+       "GHSA-8rq8-f485-7v8x",
+       "GHSA-9jjr-qqfp-ppwx",
+       "GHSA-gg84-qgv9-w4pq",
+       "GHSA-p9wf-3xpg-c9g5",
+       "GHSA-rh5m-2482-966c",
+       "GHSA-v5gf-r78h-55q6",
+       "GHSA-vghm-8cjp-hjw6",
+       "GHSA-x2pc-fqrw-hc7f"
+      ],
+      "locations": {
+       "k": 33,
+       "n": 34,
+       "ratio": 0.971
+      }
+     },
+     "dataset_not_cross_file": {
+      "advisories": {
+       "k": 4,
+       "n": 6,
+       "ratio": 0.667
+      },
+      "detected": [
+       "GHSA-8p42-7597-p2f6",
+       "GHSA-f9q6-69fh-4w5w",
+       "GHSA-gx2m-mcc2-r4p3",
+       "GHSA-q97g-c29h-x2p7"
+      ],
+      "locations": {
+       "k": 5,
+       "n": 9,
+       "ratio": 0.556
+      }
+     },
+     "dataset_x2_flow": {
+      "advisories": {
+       "k": 7,
+       "n": 7,
+       "ratio": 1.0
+      },
+      "detected": [
+       "GHSA-538v-3wq9-4h3r",
+       "GHSA-89g2-xw5c-v95p",
+       "GHSA-8rq8-f485-7v8x",
+       "GHSA-9jjr-qqfp-ppwx",
+       "GHSA-rh5m-2482-966c",
+       "GHSA-v5gf-r78h-55q6",
+       "GHSA-vghm-8cjp-hjw6"
+      ],
+      "locations": {
+       "k": 18,
+       "n": 18,
+       "ratio": 1.0
+      }
+     }
+    },
+    "cross_file": {
+     "advisories": {
+      "k": 9,
+      "n": 9,
+      "ratio": 1.0
+     },
+     "locations": {
+      "k": 18,
+      "n": 18,
+      "ratio": 1.0
+     }
+    },
+    "cvss_weighted": {
+     "denominator": 138.6,
+     "excluded": [
+      "GHSA-w832-v3c6-m6rg"
+     ],
+     "included": 17,
+     "numerator": 132.4,
+     "value": 0.955
+    },
+    "duplicates": 1,
+    "findings": 184,
+    "in_range_but_missed": {
+     "advisories": [
+      "GHSA-c5px-58j2-7fqp",
+      "GHSA-w832-v3c6-m6rg"
+     ],
+     "advisories_count": {
+      "k": 2,
+      "n": 18,
+      "ratio": 0.111
+     },
+     "locations_count": {
+      "k": 5,
+      "n": 43,
+      "ratio": 0.116
+     }
+    },
+    "location": {
+     "detectable": {
+      "k": 36,
+      "n": 40,
+      "ratio": 0.9
+     },
+     "k": 38,
+     "n": 43,
+     "ratio": 0.884
+    },
+    "unmatched_findings": 145
+   },
+   "hypotheses_dropped": {},
+   "hypotheses_out_of_scope": 0,
+   "hypotheses_valid": 482,
+   "precision": {
+    "bucket": {
+     "high": {
+      "hypotheses": 66,
+      "matched": 28,
+      "precision_lower_bound": 0.424,
+      "tp_one_to_one": 28
+     },
+     "low": {
+      "hypotheses": 298,
+      "matched": 2,
+      "precision_lower_bound": 0.007,
+      "tp_one_to_one": 2
+     },
+     "med": {
+      "hypotheses": 118,
+      "matched": 11,
+      "precision_lower_bound": 0.093,
+      "tp_one_to_one": 11
+     }
+    },
+    "threshold": {
+     "high": {
+      "hypotheses": 66,
+      "matched": 28,
+      "precision_lower_bound": 0.424,
+      "tp_one_to_one": 28
+     },
+     "low": {
+      "hypotheses": 482,
+      "matched": 41,
+      "precision_lower_bound": 0.085,
+      "tp_one_to_one": 39
+     },
+     "med": {
+      "hypotheses": 184,
+      "matched": 39,
+      "precision_lower_bound": 0.212,
+      "tp_one_to_one": 38
+     }
+    }
+   },
+   "range_all_shards": {
+    "advisories": {
+     "k": 18,
+     "n": 18,
+     "ratio": 1.0
+    },
+    "locations": {
+     "k": 43,
+     "n": 43,
+     "ratio": 1.0
+    },
+    "union_lines": 62827
+   },
+   "range_reviewed_shards": {
+    "advisories": {
+     "k": 18,
+     "n": 18,
+     "ratio": 1.0
+    },
+    "locations": {
+     "k": 43,
+     "n": 43,
+     "ratio": 1.0
+    },
+    "union_lines": 62526
+   },
+   "reruns": 0,
+   "shard_problems": {
+    "104": "sensitivity: tool rule violation (Edit) treated as failure, no rerun"
+   },
+   "shards": 149,
+   "shards_missing": [
+    "104"
+   ]
+  },
+  "D": {
+   "by_threshold": {
+    "high": {
+     "advisory": {
+      "detectable": {
+       "k": 13,
+       "n": 16,
+       "ratio": 0.812
+      },
+      "detected": [
+       "GHSA-538v-3wq9-4h3r",
+       "GHSA-564j-v29w-rqr6",
+       "GHSA-836c-xg97-8p4h",
+       "GHSA-89g2-xw5c-v95p",
+       "GHSA-8p42-7597-p2f6",
+       "GHSA-8rq8-f485-7v8x",
+       "GHSA-9jjr-qqfp-ppwx",
+       "GHSA-f9q6-69fh-4w5w",
+       "GHSA-gg84-qgv9-w4pq",
+       "GHSA-p9wf-3xpg-c9g5",
+       "GHSA-q97g-c29h-x2p7",
+       "GHSA-rh5m-2482-966c",
+       "GHSA-vghm-8cjp-hjw6",
+       "GHSA-x2pc-fqrw-hc7f"
+      ],
+      "k": 14,
+      "n": 18,
+      "per_class": {
+       "code-eval": {
+        "advisories": 2,
+        "detected": 1
+       },
+       "command-injection": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "deserialization": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "open-redirect": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "other": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "path-traversal": {
+        "advisories": 2,
+        "detected": 1
+       },
+       "sql-injection": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "ssrf": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "ssti": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "xss": {
+        "advisories": 1,
+        "detected": 0
+       },
+       "xxe": {
+        "advisories": 1,
+        "detected": 1
+       }
+      },
+      "ratio": 0.778
+     },
+     "advisory_subsets": {
+      "dataset_cross_file": {
+       "advisories": {
+        "k": 11,
+        "n": 12,
+        "ratio": 0.917
+       },
+       "detected": [
+        "GHSA-538v-3wq9-4h3r",
+        "GHSA-564j-v29w-rqr6",
+        "GHSA-836c-xg97-8p4h",
+        "GHSA-89g2-xw5c-v95p",
+        "GHSA-8rq8-f485-7v8x",
+        "GHSA-9jjr-qqfp-ppwx",
+        "GHSA-gg84-qgv9-w4pq",
+        "GHSA-p9wf-3xpg-c9g5",
+        "GHSA-rh5m-2482-966c",
+        "GHSA-vghm-8cjp-hjw6",
+        "GHSA-x2pc-fqrw-hc7f"
+       ],
+       "locations": {
+        "k": 30,
+        "n": 34,
+        "ratio": 0.882
+       }
+      },
+      "dataset_not_cross_file": {
+       "advisories": {
+        "k": 3,
+        "n": 6,
+        "ratio": 0.5
+       },
+       "detected": [
+        "GHSA-8p42-7597-p2f6",
+        "GHSA-f9q6-69fh-4w5w",
+        "GHSA-q97g-c29h-x2p7"
+       ],
+       "locations": {
+        "k": 3,
+        "n": 9,
+        "ratio": 0.333
+       }
+      },
+      "dataset_x2_flow": {
+       "advisories": {
+        "k": 6,
+        "n": 7,
+        "ratio": 0.857
+       },
+       "detected": [
+        "GHSA-538v-3wq9-4h3r",
+        "GHSA-89g2-xw5c-v95p",
+        "GHSA-8rq8-f485-7v8x",
+        "GHSA-9jjr-qqfp-ppwx",
+        "GHSA-rh5m-2482-966c",
+        "GHSA-vghm-8cjp-hjw6"
+       ],
+       "locations": {
+        "k": 16,
+        "n": 18,
+        "ratio": 0.889
+       }
+      }
+     },
+     "cross_file": {
+      "advisories": {
+       "k": 8,
+       "n": 9,
+       "ratio": 0.889
+      },
+      "locations": {
+       "k": 15,
+       "n": 18,
+       "ratio": 0.833
+      }
+     },
+     "cvss_weighted": {
+      "denominator": 138.6,
+      "excluded": [
+       "GHSA-w832-v3c6-m6rg"
+      ],
+      "included": 17,
+      "numerator": 120.1,
+      "value": 0.867
+     },
+     "duplicates": 0,
+     "findings": 73,
+     "in_range_but_missed": {
+      "advisories": [
+       "GHSA-c5px-58j2-7fqp",
+       "GHSA-gx2m-mcc2-r4p3",
+       "GHSA-v5gf-r78h-55q6",
+       "GHSA-w832-v3c6-m6rg"
+      ],
+      "advisories_count": {
+       "k": 4,
+       "n": 18,
+       "ratio": 0.222
+      },
+      "locations_count": {
+       "k": 10,
+       "n": 43,
+       "ratio": 0.233
+      }
+     },
+     "location": {
+      "detectable": {
+       "k": 32,
+       "n": 40,
+       "ratio": 0.8
+      },
+      "k": 33,
+      "n": 43,
+      "ratio": 0.767
+     },
+     "unmatched_findings": 40
+    },
+    "low": {
+     "advisory": {
+      "detectable": {
+       "k": 15,
+       "n": 16,
+       "ratio": 0.938
+      },
+      "detected": [
+       "GHSA-538v-3wq9-4h3r",
+       "GHSA-564j-v29w-rqr6",
+       "GHSA-836c-xg97-8p4h",
+       "GHSA-89g2-xw5c-v95p",
+       "GHSA-8p42-7597-p2f6",
+       "GHSA-8rq8-f485-7v8x",
+       "GHSA-9jjr-qqfp-ppwx",
+       "GHSA-f9q6-69fh-4w5w",
+       "GHSA-gg84-qgv9-w4pq",
+       "GHSA-gx2m-mcc2-r4p3",
+       "GHSA-p9wf-3xpg-c9g5",
+       "GHSA-q97g-c29h-x2p7",
+       "GHSA-rh5m-2482-966c",
+       "GHSA-v5gf-r78h-55q6",
+       "GHSA-vghm-8cjp-hjw6",
+       "GHSA-x2pc-fqrw-hc7f"
+      ],
+      "k": 16,
+      "n": 18,
+      "per_class": {
+       "code-eval": {
+        "advisories": 2,
+        "detected": 1
+       },
+       "command-injection": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "deserialization": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "open-redirect": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "other": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "path-traversal": {
+        "advisories": 2,
+        "detected": 1
+       },
+       "sql-injection": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "ssrf": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "ssti": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "xss": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "xxe": {
+        "advisories": 1,
+        "detected": 1
+       }
+      },
+      "ratio": 0.889
+     },
+     "advisory_subsets": {
+      "dataset_cross_file": {
+       "advisories": {
+        "k": 12,
+        "n": 12,
+        "ratio": 1.0
+       },
+       "detected": [
+        "GHSA-538v-3wq9-4h3r",
+        "GHSA-564j-v29w-rqr6",
+        "GHSA-836c-xg97-8p4h",
+        "GHSA-89g2-xw5c-v95p",
+        "GHSA-8rq8-f485-7v8x",
+        "GHSA-9jjr-qqfp-ppwx",
+        "GHSA-gg84-qgv9-w4pq",
+        "GHSA-p9wf-3xpg-c9g5",
+        "GHSA-rh5m-2482-966c",
+        "GHSA-v5gf-r78h-55q6",
+        "GHSA-vghm-8cjp-hjw6",
+        "GHSA-x2pc-fqrw-hc7f"
+       ],
+       "locations": {
+        "k": 34,
+        "n": 34,
+        "ratio": 1.0
+       }
+      },
+      "dataset_not_cross_file": {
+       "advisories": {
+        "k": 4,
+        "n": 6,
+        "ratio": 0.667
+       },
+       "detected": [
+        "GHSA-8p42-7597-p2f6",
+        "GHSA-f9q6-69fh-4w5w",
+        "GHSA-gx2m-mcc2-r4p3",
+        "GHSA-q97g-c29h-x2p7"
+       ],
+       "locations": {
+        "k": 6,
+        "n": 9,
+        "ratio": 0.667
+       }
+      },
+      "dataset_x2_flow": {
+       "advisories": {
+        "k": 7,
+        "n": 7,
+        "ratio": 1.0
+       },
+       "detected": [
+        "GHSA-538v-3wq9-4h3r",
+        "GHSA-89g2-xw5c-v95p",
+        "GHSA-8rq8-f485-7v8x",
+        "GHSA-9jjr-qqfp-ppwx",
+        "GHSA-rh5m-2482-966c",
+        "GHSA-v5gf-r78h-55q6",
+        "GHSA-vghm-8cjp-hjw6"
+       ],
+       "locations": {
+        "k": 18,
+        "n": 18,
+        "ratio": 1.0
+       }
+      }
+     },
+     "cross_file": {
+      "advisories": {
+       "k": 9,
+       "n": 9,
+       "ratio": 1.0
+      },
+      "locations": {
+       "k": 18,
+       "n": 18,
+       "ratio": 1.0
+      }
+     },
+     "cvss_weighted": {
+      "denominator": 138.6,
+      "excluded": [
+       "GHSA-w832-v3c6-m6rg"
+      ],
+      "included": 17,
+      "numerator": 132.4,
+      "value": 0.955
+     },
+     "duplicates": 2,
+     "findings": 488,
+     "in_range_but_missed": {
+      "advisories": [
+       "GHSA-c5px-58j2-7fqp",
+       "GHSA-w832-v3c6-m6rg"
+      ],
+      "advisories_count": {
+       "k": 2,
+       "n": 18,
+       "ratio": 0.111
+      },
+      "locations_count": {
+       "k": 3,
+       "n": 43,
+       "ratio": 0.07
+      }
+     },
+     "location": {
+      "detectable": {
+       "k": 38,
+       "n": 40,
+       "ratio": 0.95
+      },
+      "k": 40,
+      "n": 43,
+      "ratio": 0.93
+     },
+     "unmatched_findings": 446
+    },
+    "med": {
+     "advisory": {
+      "detectable": {
+       "k": 15,
+       "n": 16,
+       "ratio": 0.938
+      },
+      "detected": [
+       "GHSA-538v-3wq9-4h3r",
+       "GHSA-564j-v29w-rqr6",
+       "GHSA-836c-xg97-8p4h",
+       "GHSA-89g2-xw5c-v95p",
+       "GHSA-8p42-7597-p2f6",
+       "GHSA-8rq8-f485-7v8x",
+       "GHSA-9jjr-qqfp-ppwx",
+       "GHSA-f9q6-69fh-4w5w",
+       "GHSA-gg84-qgv9-w4pq",
+       "GHSA-gx2m-mcc2-r4p3",
+       "GHSA-p9wf-3xpg-c9g5",
+       "GHSA-q97g-c29h-x2p7",
+       "GHSA-rh5m-2482-966c",
+       "GHSA-v5gf-r78h-55q6",
+       "GHSA-vghm-8cjp-hjw6",
+       "GHSA-x2pc-fqrw-hc7f"
+      ],
+      "k": 16,
+      "n": 18,
+      "per_class": {
+       "code-eval": {
+        "advisories": 2,
+        "detected": 1
+       },
+       "command-injection": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "deserialization": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "open-redirect": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "other": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "path-traversal": {
+        "advisories": 2,
+        "detected": 1
+       },
+       "sql-injection": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "ssrf": {
+        "advisories": 2,
+        "detected": 2
+       },
+       "ssti": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "xss": {
+        "advisories": 1,
+        "detected": 1
+       },
+       "xxe": {
+        "advisories": 1,
+        "detected": 1
+       }
+      },
+      "ratio": 0.889
+     },
+     "advisory_subsets": {
+      "dataset_cross_file": {
+       "advisories": {
+        "k": 12,
+        "n": 12,
+        "ratio": 1.0
+       },
+       "detected": [
+        "GHSA-538v-3wq9-4h3r",
+        "GHSA-564j-v29w-rqr6",
+        "GHSA-836c-xg97-8p4h",
+        "GHSA-89g2-xw5c-v95p",
+        "GHSA-8rq8-f485-7v8x",
+        "GHSA-9jjr-qqfp-ppwx",
+        "GHSA-gg84-qgv9-w4pq",
+        "GHSA-p9wf-3xpg-c9g5",
+        "GHSA-rh5m-2482-966c",
+        "GHSA-v5gf-r78h-55q6",
+        "GHSA-vghm-8cjp-hjw6",
+        "GHSA-x2pc-fqrw-hc7f"
+       ],
+       "locations": {
+        "k": 34,
+        "n": 34,
+        "ratio": 1.0
+       }
+      },
+      "dataset_not_cross_file": {
+       "advisories": {
+        "k": 4,
+        "n": 6,
+        "ratio": 0.667
+       },
+       "detected": [
+        "GHSA-8p42-7597-p2f6",
+        "GHSA-f9q6-69fh-4w5w",
+        "GHSA-gx2m-mcc2-r4p3",
+        "GHSA-q97g-c29h-x2p7"
+       ],
+       "locations": {
+        "k": 5,
+        "n": 9,
+        "ratio": 0.556
+       }
+      },
+      "dataset_x2_flow": {
+       "advisories": {
+        "k": 7,
+        "n": 7,
+        "ratio": 1.0
+       },
+       "detected": [
+        "GHSA-538v-3wq9-4h3r",
+        "GHSA-89g2-xw5c-v95p",
+        "GHSA-8rq8-f485-7v8x",
+        "GHSA-9jjr-qqfp-ppwx",
+        "GHSA-rh5m-2482-966c",
+        "GHSA-v5gf-r78h-55q6",
+        "GHSA-vghm-8cjp-hjw6"
+       ],
+       "locations": {
+        "k": 18,
+        "n": 18,
+        "ratio": 1.0
+       }
+      }
+     },
+     "cross_file": {
+      "advisories": {
+       "k": 9,
+       "n": 9,
+       "ratio": 1.0
+      },
+      "locations": {
+       "k": 18,
+       "n": 18,
+       "ratio": 1.0
+      }
+     },
+     "cvss_weighted": {
+      "denominator": 138.6,
+      "excluded": [
+       "GHSA-w832-v3c6-m6rg"
+      ],
+      "included": 17,
+      "numerator": 132.4,
+      "value": 0.955
+     },
+     "duplicates": 1,
+     "findings": 193,
+     "in_range_but_missed": {
+      "advisories": [
+       "GHSA-c5px-58j2-7fqp",
+       "GHSA-w832-v3c6-m6rg"
+      ],
+      "advisories_count": {
+       "k": 2,
+       "n": 18,
+       "ratio": 0.111
+      },
+      "locations_count": {
+       "k": 4,
+       "n": 43,
+       "ratio": 0.093
+      }
+     },
+     "location": {
+      "detectable": {
+       "k": 37,
+       "n": 40,
+       "ratio": 0.925
+      },
+      "k": 39,
+      "n": 43,
+      "ratio": 0.907
+     },
+     "unmatched_findings": 153
+    }
+   },
+   "cost": {
+    "chars_presented_shards_and_prompts": 9197101,
+    "chars_presented_total": 9197101,
+    "distinct_lines_shown": 62827,
+    "reviewer_invocations": 149,
+    "shards": 149
+   },
+   "headline": {
+    "advisory": {
+     "detectable": {
+      "k": 15,
+      "n": 16,
+      "ratio": 0.938
+     },
+     "detected": [
+      "GHSA-538v-3wq9-4h3r",
+      "GHSA-564j-v29w-rqr6",
+      "GHSA-836c-xg97-8p4h",
+      "GHSA-89g2-xw5c-v95p",
+      "GHSA-8p42-7597-p2f6",
+      "GHSA-8rq8-f485-7v8x",
+      "GHSA-9jjr-qqfp-ppwx",
+      "GHSA-f9q6-69fh-4w5w",
+      "GHSA-gg84-qgv9-w4pq",
+      "GHSA-gx2m-mcc2-r4p3",
+      "GHSA-p9wf-3xpg-c9g5",
+      "GHSA-q97g-c29h-x2p7",
+      "GHSA-rh5m-2482-966c",
+      "GHSA-v5gf-r78h-55q6",
+      "GHSA-vghm-8cjp-hjw6",
+      "GHSA-x2pc-fqrw-hc7f"
+     ],
+     "k": 16,
+     "n": 18,
+     "per_class": {
+      "code-eval": {
+       "advisories": 2,
+       "detected": 1
+      },
+      "command-injection": {
+       "advisories": 2,
+       "detected": 2
+      },
+      "deserialization": {
+       "advisories": 2,
+       "detected": 2
+      },
+      "open-redirect": {
+       "advisories": 2,
+       "detected": 2
+      },
+      "other": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "path-traversal": {
+       "advisories": 2,
+       "detected": 1
+      },
+      "sql-injection": {
+       "advisories": 2,
+       "detected": 2
+      },
+      "ssrf": {
+       "advisories": 2,
+       "detected": 2
+      },
+      "ssti": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "xss": {
+       "advisories": 1,
+       "detected": 1
+      },
+      "xxe": {
+       "advisories": 1,
+       "detected": 1
+      }
+     },
+     "ratio": 0.889
+    },
+    "advisory_subsets": {
+     "dataset_cross_file": {
+      "advisories": {
+       "k": 12,
+       "n": 12,
+       "ratio": 1.0
+      },
+      "detected": [
+       "GHSA-538v-3wq9-4h3r",
+       "GHSA-564j-v29w-rqr6",
+       "GHSA-836c-xg97-8p4h",
+       "GHSA-89g2-xw5c-v95p",
+       "GHSA-8rq8-f485-7v8x",
+       "GHSA-9jjr-qqfp-ppwx",
+       "GHSA-gg84-qgv9-w4pq",
+       "GHSA-p9wf-3xpg-c9g5",
+       "GHSA-rh5m-2482-966c",
+       "GHSA-v5gf-r78h-55q6",
+       "GHSA-vghm-8cjp-hjw6",
+       "GHSA-x2pc-fqrw-hc7f"
+      ],
+      "locations": {
+       "k": 34,
+       "n": 34,
+       "ratio": 1.0
+      }
+     },
+     "dataset_not_cross_file": {
+      "advisories": {
+       "k": 4,
+       "n": 6,
+       "ratio": 0.667
+      },
+      "detected": [
+       "GHSA-8p42-7597-p2f6",
+       "GHSA-f9q6-69fh-4w5w",
+       "GHSA-gx2m-mcc2-r4p3",
+       "GHSA-q97g-c29h-x2p7"
+      ],
+      "locations": {
+       "k": 5,
+       "n": 9,
+       "ratio": 0.556
+      }
+     },
+     "dataset_x2_flow": {
+      "advisories": {
+       "k": 7,
+       "n": 7,
+       "ratio": 1.0
+      },
+      "detected": [
+       "GHSA-538v-3wq9-4h3r",
+       "GHSA-89g2-xw5c-v95p",
+       "GHSA-8rq8-f485-7v8x",
+       "GHSA-9jjr-qqfp-ppwx",
+       "GHSA-rh5m-2482-966c",
+       "GHSA-v5gf-r78h-55q6",
+       "GHSA-vghm-8cjp-hjw6"
+      ],
+      "locations": {
+       "k": 18,
+       "n": 18,
+       "ratio": 1.0
+      }
+     }
+    },
+    "cross_file": {
+     "advisories": {
+      "k": 9,
+      "n": 9,
+      "ratio": 1.0
+     },
+     "locations": {
+      "k": 18,
+      "n": 18,
+      "ratio": 1.0
+     }
+    },
+    "cvss_weighted": {
+     "denominator": 138.6,
+     "excluded": [
+      "GHSA-w832-v3c6-m6rg"
+     ],
+     "included": 17,
+     "numerator": 132.4,
+     "value": 0.955
+    },
+    "duplicates": 1,
+    "findings": 193,
+    "in_range_but_missed": {
+     "advisories": [
+      "GHSA-c5px-58j2-7fqp",
+      "GHSA-w832-v3c6-m6rg"
+     ],
+     "advisories_count": {
+      "k": 2,
+      "n": 18,
+      "ratio": 0.111
+     },
+     "locations_count": {
+      "k": 4,
+      "n": 43,
+      "ratio": 0.093
+     }
+    },
+    "location": {
+     "detectable": {
+      "k": 37,
+      "n": 40,
+      "ratio": 0.925
+     },
+     "k": 39,
+     "n": 43,
+     "ratio": 0.907
+    },
+    "unmatched_findings": 153
+   },
+   "hypotheses_dropped": {},
+   "hypotheses_out_of_scope": 0,
+   "hypotheses_valid": 488,
+   "precision": {
+    "bucket": {
+     "high": {
+      "hypotheses": 73,
+      "matched": 33,
+      "precision_lower_bound": 0.452,
+      "tp_one_to_one": 33
+     },
+     "low": {
+      "hypotheses": 295,
+      "matched": 2,
+      "precision_lower_bound": 0.007,
+      "tp_one_to_one": 2
+     },
+     "med": {
+      "hypotheses": 120,
+      "matched": 7,
+      "precision_lower_bound": 0.058,
+      "tp_one_to_one": 7
+     }
+    },
+    "threshold": {
+     "high": {
+      "hypotheses": 73,
+      "matched": 33,
+      "precision_lower_bound": 0.452,
+      "tp_one_to_one": 33
+     },
+     "low": {
+      "hypotheses": 488,
+      "matched": 42,
+      "precision_lower_bound": 0.086,
+      "tp_one_to_one": 40
+     },
+     "med": {
+      "hypotheses": 193,
+      "matched": 40,
+      "precision_lower_bound": 0.207,
+      "tp_one_to_one": 39
+     }
+    }
+   },
+   "range_all_shards": {
+    "advisories": {
+     "k": 18,
+     "n": 18,
+     "ratio": 1.0
+    },
+    "locations": {
+     "k": 43,
+     "n": 43,
+     "ratio": 1.0
+    },
+    "union_lines": 62827
+   },
+   "range_reviewed_shards": {
+    "advisories": {
+     "k": 18,
+     "n": 18,
+     "ratio": 1.0
+    },
+    "locations": {
+     "k": 43,
+     "n": 43,
+     "ratio": 1.0
+    },
+    "union_lines": 62173
+   },
+   "reruns": 0,
+   "shard_problems": {
+    "130": "sensitivity: tool rule violation (Edit) treated as failure, no rerun"
+   },
+   "shards": 149,
+   "shards_missing": [
+    "130"
+   ]
+  }
+ },
+ "cross_file_advisories": 9,
+ "cross_file_truths": 18,
+ "decision": {
+  "rule": "beyond_noise iff |diff| > max(|B - B2|, 1) (detected advisories at med)",
+  "scopes": {
+   "all": {
+    "contrasts": {
+     "B-A": {
+      "beyond_noise": true,
+      "diff": 2,
+      "only_A": [],
+      "only_B": [
+       "GHSA-v5gf-r78h-55q6",
+       "GHSA-w832-v3c6-m6rg"
+      ]
+     },
+     "D-A": {
+      "beyond_noise": false,
+      "diff": 1,
+      "only_A": [],
+      "only_D": [
+       "GHSA-v5gf-r78h-55q6"
+      ]
+     },
+     "D-B": {
+      "beyond_noise": false,
+      "diff": -1,
+      "only_B": [
+       "GHSA-w832-v3c6-m6rg"
+      ],
+      "only_D": []
+     }
+    },
+    "detected": {
+     "A": 15,
+     "B": 17,
+     "B2": 16,
+     "D": 16
+    },
+    "discordant_B_vs_B2": 1,
+    "noise_B_vs_B2": 1,
+    "threshold": 1
+   },
+   "dataset_cross_file": {
+    "contrasts": {
+     "B-A": {
+      "beyond_noise": false,
+      "diff": 1,
+      "only_A": [],
+      "only_B": [
+       "GHSA-v5gf-r78h-55q6"
+      ]
+     },
+     "D-A": {
+      "beyond_noise": false,
+      "diff": 1,
+      "only_A": [],
+      "only_D": [
+       "GHSA-v5gf-r78h-55q6"
+      ]
+     },
+     "D-B": {
+      "beyond_noise": false,
+      "diff": 0,
+      "only_B": [],
+      "only_D": []
+     }
+    },
+    "detected": {
+     "A": 11,
+     "B": 12,
+     "B2": 12,
+     "D": 12
+    },
+    "discordant_B_vs_B2": 0,
+    "noise_B_vs_B2": 0,
+    "threshold": 1
+   },
+   "dataset_not_cross_file": {
+    "contrasts": {
+     "B-A": {
+      "beyond_noise": false,
+      "diff": 1,
+      "only_A": [],
+      "only_B": [
+       "GHSA-w832-v3c6-m6rg"
+      ]
+     },
+     "D-A": {
+      "beyond_noise": false,
+      "diff": 0,
+      "only_A": [],
+      "only_D": []
+     },
+     "D-B": {
+      "beyond_noise": false,
+      "diff": -1,
+      "only_B": [
+       "GHSA-w832-v3c6-m6rg"
+      ],
+      "only_D": []
+     }
+    },
+    "detected": {
+     "A": 4,
+     "B": 5,
+     "B2": 4,
+     "D": 4
+    },
+    "discordant_B_vs_B2": 1,
+    "noise_B_vs_B2": 1,
+    "threshold": 1
+   },
+   "dataset_x2_flow": {
+    "contrasts": {
+     "B-A": {
+      "beyond_noise": false,
+      "diff": 1,
+      "only_A": [],
+      "only_B": [
+       "GHSA-v5gf-r78h-55q6"
+      ]
+     },
+     "D-A": {
+      "beyond_noise": false,
+      "diff": 1,
+      "only_A": [],
+      "only_D": [
+       "GHSA-v5gf-r78h-55q6"
+      ]
+     },
+     "D-B": {
+      "beyond_noise": false,
+      "diff": 0,
+      "only_B": [],
+      "only_D": []
+     }
+    },
+    "detected": {
+     "A": 6,
+     "B": 7,
+     "B2": 7,
+     "D": 7
+    },
+    "discordant_B_vs_B2": 0,
+    "noise_B_vs_B2": 0,
+    "threshold": 1
+   }
+  }
+ },
+ "headline_min_confidence": "med",
+ "line_tolerance": 3,
+ "set": "cve5",
+ "truths": 43
+}
