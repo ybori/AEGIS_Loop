@@ -1,8 +1,10 @@
 """AL-121: 実 Gitleaks 8.30.1・実 Trivy 0.76.2 で確かめる（固定イメージ。取得しない）。
 
-Docker か固定イメージが無ければ skip する（環境依存のため safety マーカーは付けない。判定の論理は
-tests/contract/test_al121_scanner_gaps.py と tests/integration/test_al121_withheld_control_files.py
-が Docker なし・safety で保証する）。
+safety の試験（AL-115）。固定イメージと空の DB だけを使い、ネットワークに出ない。
+Docker か固定イメージが無いときの skip は、safety の SKIP として関門で不合格になる
+（検査不能を合格にしない）。
+判定の論理は tests/contract/test_al121_scanner_gaps.py と
+tests/integration/test_al121_withheld_control_files.py が Docker なしでも保証する。
 
 - G6-F2: 検査コンテナ（uid 65534）がマウントを読めないとき、実 Gitleaks は rc 0・``[]`` を返す
   （以前のアダプターは success・指摘 0）。アダプターは読んだバイト数の記録から error にする。
@@ -16,6 +18,8 @@ tests/contract/test_al121_scanner_gaps.py と tests/integration/test_al121_withh
 from __future__ import annotations
 
 from pathlib import Path
+
+import pytest
 
 from aegis_adapters import gitleaks_skips
 from aegis_adapters.gitleaks import (
@@ -34,6 +38,8 @@ from tests.integration.test_gitleaks_trivy_gaps_docker import (
     needs_gitleaks,
     needs_trivy,
 )
+
+pytestmark = pytest.mark.safety
 
 
 @needs_gitleaks
