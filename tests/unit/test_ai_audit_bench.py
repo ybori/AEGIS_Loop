@@ -37,6 +37,7 @@ A = _load()
 BO = A.bo
 AUDIT_PROMPT_VERSION = A.AUDIT_PROMPT_VERSION
 payload_digest = sys.modules["aegis_adapters.audit_review"].payload_digest
+ANY_DIGEST = "e" * 64  # 拒否の試験用（送る前に拒否されるため値は照合されない）
 
 APP = (
     "import os\n"
@@ -85,7 +86,10 @@ def test_refuses_mock_provider_before_anything(
     cfg.write_text('[model]\nprovider = "mock"\n', encoding="utf-8")
     out = tmp_path / "o.json"
     args = ["--set", "cve2", "--fallback-slicer", "--out", str(out), "--model-config", str(cfg)]
-    rc = A.main([*args, "--max-slices", "5", "--budget-micros", "100", "--yes"], environ={})
+    rc = A.main(
+        [*args, "--max-slices", "5", "--budget-micros", "100", "--approve-digest", ANY_DIGEST],
+        environ={},
+    )
     assert rc == 2
     err = capsys.readouterr().err
     assert "requires a real model" in err and "no numbers are reported" in err
@@ -98,7 +102,8 @@ def test_refuses_missing_key_and_unpriced_external(
     _forbid_fetch(monkeypatch)
     cfg = tmp_path / "m.toml"
     base = ["--set", "cve2", "--fallback-slicer", "--out", str(tmp_path / "o.json")]
-    tail = ["--model-config", str(cfg), "--max-slices", "5", "--budget-micros", "100", "--yes"]
+    tail = ["--model-config", str(cfg), "--max-slices", "5", "--budget-micros", "100"]
+    tail += ["--approve-digest", ANY_DIGEST]
     cfg.write_text(
         '[model]\nprovider = "anthropic"\nbase_url = "https://api.anthropic.com"\n'
         'model = "m"\napi_key_env = "ANTHROPIC_API_KEY"\n'
@@ -356,17 +361,30 @@ def test_model_mode_requires_yes_then_runs_through_fake_server(
             "1",
             "--acknowledge-evaluation-only",
         ]
-        assert A.main(args, environ={}) == 3  # 承認（--yes）が無ければ送らない
+        assert A.main(args, environ={}) == 3  # 承認（--approve-digest）が無ければ送らない
         printed = capsys.readouterr().out
         assert "EVALUATION ONLY" in printed
         assert "destination: provider=openai_compatible" in printed
-        assert "estimated cost" in printed and "--yes" in printed
+        assert "estimated cost" in printed and "--approve-digest" in printed
         assert "slices to send: 1 of 1" in printed and "path aliases: 1" in printed
         assert "budget: 1 micros" in printed
         shown = re.search(r"payload digest: ([0-9a-f]{64})", printed)
         assert shown is not None
+        approval = re.search(r"approval digest: ([0-9a-f]{64})", printed)
+        assert approval is not None
         assert server.requests == [] and not out.exists()
-        assert A.main([*args, "--yes"], environ={}) == 0
+        # AL-119（G4-F12）: 表示した承認のダイジェストと違う値（本文だけのダイジェストを含む）では
+        # 送らない
+        for wrong in ("0" * 64, shown.group(1)):
+            assert A.main([*args, "--approve-digest", wrong], environ={}) == 2
+            assert "does not match" in capsys.readouterr().err
+            assert server.requests == [] and not out.exists()
+        # 予算を変えると承認のダイジェストも変わる（表示した上限に結び付く）
+        more = [*args[:-3], "--budget-micros", "2", "--acknowledge-evaluation-only"]
+        assert A.main([*more, "--approve-digest", approval.group(1)], environ={}) == 2
+        assert server.requests == [] and not out.exists()
+        capsys.readouterr()
+        assert A.main([*args, "--approve-digest", approval.group(1)], environ={}) == 0
     assert len(server.requests) == 1
     rep = json.loads(out.read_text(encoding="utf-8"))
     assert rep["audit"]["source"] == "product_model_call"
@@ -404,14 +422,39 @@ def test_model_mode_requires_evaluation_only_acknowledgement(
     out = tmp_path / "o.json"
     args = ["--set", "cve2", "--fallback-slicer", "--out", str(out)]
     tail = ["--model-config", str(_model_cfg(tmp_path)), "--max-slices", "5"]
-    # --yes だけでは送らない（取得・検査の前に拒否）
-    assert A.main([*args, *tail, "--budget-micros", "100", "--yes"], environ={}) == 2
+    # 承認のダイジェストだけでは送らない（取得・検査の前に拒否）
+    approve = ["--approve-digest", ANY_DIGEST]
+    assert A.main([*args, *tail, "--budget-micros", "100", *approve], environ={}) == 2
     err = capsys.readouterr().err
     assert "evaluation-only" in err and "--acknowledge-evaluation-only" in err
     assert not out.exists()
     # 省略形（--ack 等）は受け付けない
     with pytest.raises(SystemExit):
-        A.main([*args, *tail, "--budget-micros", "100", "--yes", "--ack"], environ={})
+        A.main([*args, *tail, "--budget-micros", "100", *approve, "--ack"], environ={})
+
+
+@pytest.mark.parametrize(
+    "approval",
+    [
+        ["--yes"],  # AL-119（G4-F12）: 表示した本文に結び付かない承認は廃止
+        ["--approve-digest", "E" * 64],
+        ["--approve-digest", "e" * 63],
+        ["--approve-digest", "e" * 64 + "\n"],
+    ],
+)
+def test_model_mode_rejects_approval_not_bound_to_a_digest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, approval: list[str]
+) -> None:
+    _forbid_fetch(monkeypatch)
+    out = tmp_path / "o.json"
+    args = ["--set", "cve2", "--fallback-slicer", "--out", str(out)]
+    tail = ["--model-config", str(_model_cfg(tmp_path)), "--max-slices", "5"]
+    with pytest.raises(SystemExit):
+        A.main(
+            [*args, *tail, "--budget-micros", "100", "--acknowledge-evaluation-only", *approval],
+            environ={},
+        )
+    assert not out.exists()
 
 
 def test_refuses_targets_that_are_not_pinned_benchmark_targets(
