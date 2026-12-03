@@ -35,7 +35,7 @@ from aegis_adapters.model import (
 from aegis_adapters.model_factory import send_digest
 from aegis_adapters.model_remote import ModelCallFailed, ModelDestination
 from aegis_core.patching import PatchRejected, validate_patch
-from aegis_core.redaction import contains_secret
+from aegis_core.redaction import diff_contains_secret
 from aegis_core.states import AuditOutcome, FindingStatus, ModelRunStatus, RepairStatus
 from aegis_core.verification import Verdict, VerificationInput, verify
 
@@ -825,12 +825,14 @@ DIFF_CONTAINS_SECRET = "diff_contains_secret"  # noqa: S105  (拒否の理由の
 def _reject_secret_diff(diff_text: str) -> None:
     """秘密らしい値を含む差分を拒否する（AL-118 / AL-101 G4-F3、FR06「秘密値を保存せず」）。
 
-    判定はマスクと同じ規則（redact_text が何かを伏せるか）。長さで切り詰めずに全体を調べる。
+    判定はマスクと同じ規則（redact_text が何かを伏せるか）に、保守的な行の判定を加えたもの
+    （``diff_contains_secret``。再々レビュー N1: 差分の行に秘密らしい名前と値（リテラル）が同じ行・
+    次の行にあれば、値が秘密かどうかを問わず拒否する）。長さで切り詰めずに全体を調べる。
     秘密を消す修正（``-API_KEY = "…"``）も拒否される。その秘密は漏れたものとして無効にし、
     差分の外で取り除く（理由は固定の文字列で返し、差分の中身は返さない・記録しない）。
     """
 
-    if contains_secret(diff_text):
+    if diff_contains_secret(diff_text):
         raise PatchRejected(
             DIFF_CONTAINS_SECRET,
             "patch contains secret-like content; rotate the secret and remove it outside AEGIS",
@@ -847,8 +849,9 @@ def store_patch_artifact(
 
     from sqlalchemy import select
 
-    # 多重防御（AL-118）: 秘密らしい値を含む本文は書き出さない（approve_patch が先に拒否する）
-    if contains_secret(diff_text):
+    # 多重防御（AL-118）: 秘密らしい値を含む本文は書き出さない（approve_patch が先に拒否する。
+    # 同じ保守的な判定を使う）
+    if diff_contains_secret(diff_text):
         raise RepairError(DIFF_CONTAINS_SECRET, "patch contains secret-like content; not stored")
     data = diff_text.encode("utf-8")
     sha = hashlib.sha256(data).hexdigest()

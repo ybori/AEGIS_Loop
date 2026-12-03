@@ -156,5 +156,108 @@ ff235d2 での結果は、新しい試験ファイルだけを ff235d2 の作業
 - Docker を使わない試験の全体（`uv run pytest tests -q -p no:cacheprovider -rs --ignore-glob='*_docker.py'`）: 5658 passed・8 xfailed・SKIP 0
   （この実行の後に、時間の試験の断片を 2 種足した。その 2 件は上の `-k` の実行に含まれ合格）
 
+## 再々レビュー（2026-12-03）の指摘への対応
+
+- 再々レビュー: ADR-034 条件 4 の独立した再々レビュー（R3 の修正 8d15287 について。N1 high・N2 medium・N3〜N8 low・info）。
+  修正の起点は 8d15287（`claude/al-118-rereview-fixes`、PR #69 の下書き）。DONE にはしない。
+- 依存の追加: なし（標準ライブラリの `unicodedata`・`warnings`・`contextlib` を使う。Python 3.13、uvicorn 0.55.0、pytest 9.2.0。どれも既存）。
+- 調査の命令は再々レビューの報告の「再現の命令」と同じ（`p0rrr/AL-118/` の `leaks.py`・`diffgate.py`・`dos.py`・`uvicorn_dos.py`・`gil.py`・
+  `logprefix.py`・`logpaths.py`・`trunc.py`。作業用のディレクトリ）。差分の判定の数は、同じ 147 形式を `diff_contains_secret` で数える補助
+  `al118c/gate147.py`（作業用のディレクトリ）。修正前の値は、8d15287 の作業木を `PYTHONPATH` で読み込んで同じ命令で測った。
+
+### 変えたこと
+
+| 指摘 | 深刻度 | 変更 |
+|---|---|---|
+| N1 | high | `redaction.py`: 差分の承認の保守的な判定 `diff_contains_secret`（`:1509`、行の判定 `_diff_lines_suspect` `:1478`）。`repairs.py:835`・`:854` で使う。`redact_text` に、名前と値の組・Terraform・heredoc・XML の本文・既定値・セッター・コマンドの引数（`docker login -p`・`mongo -p`・`htpasswd -b`・`set -x`）などの規則（`_structural_spans`・`_pair_spans` `:969`・`_call_spans` `:990`・`_fallback_spans` `:1007`・`_hcl_spans` `:1025`・`_pydantic_spans` `:1048`・`_heredoc_spans` `:529`・`_htpasswd_spans` `:832`） |
+| N2 | medium | `_ATTR`（`:725`）・`_USER_FLAG`（`:694`）を線形に。時間の試験で見つけた既存の 2 乗 `_SPLIT_TOKEN`（`:167`）と `--user:` の値の終わりの探索（`_command_spans` `:800`）も線形に。`match` だけで使う規則（`_CONCAT` ほか）も連なりの途中から照合しない。`logging_redaction.py`: 8 KB（`_MAX_LOG_ARG` `:65`）を超える文字列の引数・本文を整形の前に切り詰めて伏せる（`_capped` `:148`、`redaction.redact_truncated` `:1224`） |
+| N3 | low | `_LINE_PREFIX`（`:438`）: 行頭の規則（`.netrc`・`ENV`・properties・ブロック）はログの接頭辞（`…:` の並び）の後も行頭とみなす |
+| N4 | low | `logging_redaction.py`: `Handler.handleError` を `_handle_error`（`:121`）に、`warnings.showwarning` を `_show_warning`（`:169`）に差し替え |
+| N5 | low | `_redact_known`（`:1235`）: `truncate_text`（`:1211`）の印が末尾にある文字列も切り詰めとして扱い、切れ目で手がかりが落ちた値を伏せる（`_cut_tail_spans` `:1076`・`_mask_pem` `:77`・`_markup_spans` `:927`） |
+| N6 | low | `_UNQUOTED_EXEMPT`（`:314`）を狭めた（呼び出し・添字の中身はコードの語だけ、`$` の参照は大文字だけか小文字だけ、記号だけの値は 2 文字まで） |
+| N7 | low | `_normalize_name`（`:240`）: NFKD と結合文字の除去。`_SEP_FOLD`（`:254`）: Unicode の区切りを置き換えた写しにも規則を当てる（`_mask_named` `:1128`） |
+| N8 | info | `redact_path`（`:1525`）: 区切りごとのマスクの後、全体に名前に付いた値・決まった書き方の規則を当てる |
+
+既存の規則は緩めていない（`_UNQUOTED_EXEMPT` は狭めただけ。正規表現の書き換えは、所有的な量指定子・否定の後読みの追加で、一致する範囲は同じ）。
+
+### 再々レビューの 147 形式（漏れた数）
+
+| | 8d15287（修正前） | 修正後 |
+|---|---|---|
+| `redact_text` の出力に値が残る | 63 / 147 | 21 / 147 |
+| 差分（`-` を付けた行）の判定をすり抜ける（修正前は `contains_secret`、修正後は `diff_contains_secret`） | 53 / 147 | 10 / 147 |
+| 同（`+` を付けた行・空白を付けた前後の行） | 55 / 147 | 10 / 147 |
+| `diffgate.py` の 6 つの完全な差分（`validate_patch` は受け付ける）のうち承認しないもの | 1 / 6 | 6 / 6 |
+| R3 の 76 形式（`al118b/forms.py`）の `redact_text` の漏れ・差分のすり抜け | 2 / 76・2 / 76 | 2 / 76・2 / 76（識別子として残す既知の制限。変わらない） |
+
+残る 21 形式と、差分の判定が拒否しない 10 形式は [既知の制限](../issues/AL-118.md#既知の制限)。試験で現在の振る舞いとして固定した
+（`test_leaked_probe_forms_masked_or_pinned_known_limitation`・`test_diff_rule_limits_known_limitation`）。
+
+### 時間（N2）
+
+CPU 時間（`time.process_time`）。4 CPU の共用の機械で、他の作業が同時に動いている状態。
+
+| 測定 | 8d15287（修正前） | 修正後 |
+|---|---|---|
+| `dos.py 200000 30`（組み立てた最悪の形 47 種、`contains_secret`） | 30 秒の打ち切り 5 種（`attr_run_eq`・`attr_dots_eq`・`user_flag_dot`・`user_flag_comma`・`user_flag_eq`）、`user_flag_long` 24.9 秒、`attr_many_tags` 2.0 秒 | 20 万文字で最大 0.273 秒（`exempt_parens`）。993,300 文字の `yaml_nested_blocks` は 0.461 秒 |
+| `dos.py 19990 60 "" redact_text` | 最大 2.07 秒（`attr_run_eq`。再々レビューの報告の値） | 最大 0.031 秒 |
+| `"gho_"` の後に空白（時間の試験で見つけた `_SPLIT_TOKEN`） | `contains_secret` 2 万文字 2.79 秒・4 万文字 11.35 秒、`redact_text` 19,990 文字 2.80 秒 | `contains_secret` 2 万文字 0.007 秒・20 万文字 0.078 秒 |
+| `uvicorn_dos.py`（実際の `create_app` と uvicorn 0.55.0、約 16 KB の要求行、認証なし） | `attr` 1.296 秒・`attr_dots` 0.858 秒・`user_flag` 0.515 秒（その間の小さな要求も同じだけ待つ） | 3 種とも 0.003 秒以下、小さな要求 0.002 秒以下 |
+| `gil.py`（上限の大きさの差分の判定の間の他のスレッドの止まり） | 12.90 秒（止まり 12.88 秒） | 0.02 秒（止まり 0.02 秒） |
+| `tests/unit/test_redaction_timing.py`（全規則を列挙。正規表現 82 個・手続き 33 個の 20 万文字の入力、組み立てた最悪の形 62 種） | `_ATTR` 197.4 秒・`_USER_FLAG` 112.3 秒・`contains_secret`（`<x aaa…=>`）204.0 秒（代表を `-k` で実行） | 275 件すべて 2 秒未満。ファイル全体で 75 秒 |
+
+修正後の正規表現の走査は、長さを 2,000 → 8,000 文字にしたときの時間の比で 2 乗のものが無いことも確かめた（`al118c/regex_ratio.py`。
+修正前のコードの時点で 8 個が比 6 倍超: `_SPLIT_TOKEN`・`_SPLIT_TOKEN_TAIL`・`_EXT_COLON`・`_EXT_EQ`・`_D_PROSE`・`_D_BLOCK_KW`・`_D_PAIR_LINE`・
+`_D_ENVNAME`。このうち `_SPLIT_TOKEN`・`_SPLIT_TOKEN_TAIL` は走査に使う規則で、実際に 2 乗だった。他は決まった位置の `match`・`fullmatch` だけで
+使うが、試験の走査でも線形になるように直した）。
+
+### ログ（N3・N4）と切り詰め（N5）
+
+| 調査 | 8d15287（修正前） | 修正後 |
+|---|---|---|
+| `logprefix.py`（7 つのメッセージ × 基本・uvicorn の書式・traceback） | 6 つのメッセージで 3 つとも漏れ（`netrc_multiline` だけ漏れなし） | すべて漏れなし |
+| `logpaths.py` の 1（`warnings.warn`）・2（`handleError`） | 漏れ・漏れ（`Arguments: ('/x?token=ghp_…',)`） | 漏れなし・漏れなし（`Arguments: [REDACTED:log_args]`） |
+| `trunc.py`（切れ目の位置を変えて、値の全体が残る行。`zz` の埋め草と値がつながった行を除く） | 40 行 | 0 行 |
+
+`logpaths.py` の 6（整形の後のレコードの `msg`・`args` は素のまま）・7（`Formatter.format` を直接呼ぶコードの `extra`）・9（`traceback.print_exc()`）は
+修正前と同じ（logging の外の経路。既知の制限）。
+
+### 回帰試験（新規。すべて `pytest.mark.safety`）
+
+| ファイル | 件数 | 8d15287（修正前）での結果 |
+|---|---|---|
+| `tests/unit/test_redaction_rerereview.py` | 429 | 下と合わせて 468 件中 282 failed・186 passed |
+| `tests/integration/test_redaction_rerereview_paths.py` | 39 | （上に含む） |
+| `tests/unit/test_redaction_timing.py` | 275 | 代表を実行: `_ATTR`・`_USER_FLAG`・`test_quadratic_regressions_reported_by_the_review` が failed（上の表）、`test_every_procedure_has_fragments` も failed |
+
+8d15287 での結果は、新しい試験ファイルを 8d15287 の作業木に写し、`PYTHONPATH` で修正前のコードを読み込んで実行した。修正前に合格する
+186 件は、誤った拒否・誤マスクの防止（名前だけを含む普通のコードの差分・普通の文・コードの参照が変わらない）、伏せた出力の安定性、
+既知の制限の固定（現在の振る舞いの確認）、修正前でも伏せられていた形の確認。
+
+### 既存の試験の変更
+
+なし（既存の試験ファイルは 1 つも変えていない。期待値の変更・削除・skip・xfail の追加なし）。修正の途中で既存の試験と食い違ったものと、その扱い:
+
+- `tests/unit/test_redaction_forms.py::test_redact_path_keeps_plain_paths[blobs/<40 桁の 16 進>.bin]`: N8 で全体に `redact_text` を当てると
+  高エントロピーの規則がパス全体を伏せて落ちた。全体には名前に付いた値と決まった書き方の規則だけを当てるようにした（試験は変えていない）。
+- `tests/integration/test_redaction_rereview_paths.py::test_long_access_log_line_is_masked_once_and_quickly`: N2 の上限を整形済みの行に当てると、
+  約 16 KB の要求行の後ろの状態コード `404` が落ちて失敗した。上限を文字列の引数ごとにした（試験は変えていない。`redact_text` の呼び出しは
+  1 行に 1 回のまま。8 KB を超えた引数は `redact_truncated` で伏せてから整形する）。
+- 承認を求めていた差分が拒否されるようになった既存の試験は無かった（下の全体の実行で確認）。
+
+### 確認した結果（2026-12-03、このブランチ）
+
+- `uv run ruff check .`: All checks passed（終了コード 0）/ `uv run ruff format --check .`: 697 files already formatted（0）/
+  `uv run mypy`: Success: no issues found in 130 source files（0）
+- `scripts/check-python.sh -q -rs -p no:cacheprovider tests/*/test_*redact*.py tests/unit/test_patch*.py tests/integration/*repair*.py
+  tests/integration/test_publish_api.py tests/integration/test_log_redaction_paths.py tests/integration/test_t06_end_to_end.py
+  tests/unit/test_container_timeout_kill.py tests/integration/test_codex_container_docker.py`: 2229 passed、`safety tests: no skips`（終了コード 0）
+- Docker を使わない試験の全体（`uv run pytest tests -q -p no:cacheprovider -rs --ignore-glob='*_docker.py'`）: 6404 passed・SKIP 0（終了コード 0、12 分 6 秒）。
+  その前の実行（6403 passed・1 failed）で、既存の試験 `tests/unit/test_regex_anchor_scan.py::test_no_match_or_search_with_dollar_anchored_pattern`
+  が新しい規則 `_CALL_GETTER` の `$`（`match` で使う。末尾の改行の直前にも一致する）を見つけた。`\Z` に直し（`_D_SEPWORD` の `$` も同じく）、
+  上の関門の実行と全体の実行をやり直した
+- Docker の試験は `test_codex_container_docker.py` だけを上の関門の中で実行した（SKIP 0）。Docker の試験の全体は、同じ機械で別の作業が
+  動いているため実行していない
+
 ## 既知の制限
 [AL-118 の既知の制限](../issues/AL-118.md#既知の制限) を参照。

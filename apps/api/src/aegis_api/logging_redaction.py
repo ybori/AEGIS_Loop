@@ -28,23 +28,41 @@ AL-118 の再レビュー（2026-12-03）:
 - format() を上書きしたハンドラは Handler.format を通らない。本文は getMessage() でマスク済みだが、
   traceback（Formatter.formatException・formatStack）は素のままだった。この 2 つも、
   Handler.format の外から呼ばれたときはマスクする（中では行全体を 1 回だけマスクする）。
+
+AL-118 の再々レビュー（2026-12-03）:
+- N2: 整形の前に、8 KB（_MAX_LOG_ARG）を超える文字列の引数（引数が無ければ本文）を切り詰める
+  （語の途中で切らず、印 ``…[truncated]`` を付ける）。切り詰めた引数は、切れ目で手がかりが
+  切り落とされた値も伏せるよう、その場で ``redact_truncated`` で伏せる（マスクは省かない）。
+  整形済みの行は従来どおり ``redact_text`` で 1 回マスクする。行の全体ではなく引数を切るのは、
+  アクセスログの要求行の後ろ（状態コード）を残すため（既存の試験
+  ``test_long_access_log_line_is_masked_once_and_quickly`` が求める）。認証なしの長い要求行で
+  マスクの時間がイベントループを止めないようにする（規則そのものも線形にした）。
+- N4: ``logging.Handler.handleError``（ハンドラの書き込み・整形の失敗）は、素の ``record.msg``・
+  ``record.args`` を stderr に書いていた。固定の文と、マスクした traceback・本文だけを書くものに
+  差し替える（引数は書かない）。``warnings.warn`` の出力（``warnings.showwarning``）は、整形した文を
+  切り詰めてマスクしてから書く（``captureWarnings`` は使わない: logging のハンドラが無いと
+  ``py.warnings`` の NullHandler で警告が消えるため）。
 """
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import sys
 import threading
 import traceback
+import warnings
+from collections.abc import Mapping
 from types import TracebackType
 from typing import Any
 
-from aegis_core.redaction import redact_text
+from aegis_core.redaction import redact_text, redact_truncated
 
 _INSTALLED = False
 _UNFORMATTABLE = "[REDACTED:log_format_error]"
 _CACHE = "_aegis_masked_message"
 _formatting = threading.local()  # このスレッドで Handler.format が整形中のレコード（id の集合）
+_MAX_LOG_ARG = 8192  # 整形の前に切り詰める文字列の引数・本文の長さ（N2）
 
 
 def _in_format(record: logging.LogRecord) -> bool:
@@ -100,9 +118,79 @@ def _unraisablehook(args: Any) -> None:
     _write_stderr(_masked_traceback(args.exc_type, args.exc_value, args.exc_traceback, where))
 
 
+def _handle_error(self: logging.Handler, record: logging.LogRecord) -> None:
+    """``logging.Handler.handleError`` の代わり（N4）。
+
+    既定の実装は素の ``record.msg``・``record.args`` を stderr に書く。固定の文と、マスクした
+    traceback・本文（書式を当てる前の ``msg``）だけを書き、引数は書かない。
+    """
+
+    if not logging.raiseExceptions:
+        return
+    exc_type, exc, tb = sys.exc_info()
+    try:
+        msg = redact_text(str(record.msg))
+    except Exception:
+        msg = _UNFORMATTABLE
+    _write_stderr(
+        "--- Logging error ---\n"
+        + _masked_traceback(exc_type, exc, tb)
+        + f"Message: {msg!r}\nArguments: [REDACTED:log_args]\n"
+    )
+
+
+def _cap(value: object) -> object:
+    if isinstance(value, str) and len(value) > _MAX_LOG_ARG:
+        return redact_truncated(value, _MAX_LOG_ARG)
+    return value
+
+
+def _capped(msg: object, args: Any) -> tuple[object, Any]:
+    """8 KB を超える文字列の引数（引数が無ければ本文）を、切り詰めて伏せたものに置き換える（N2）。
+
+    変えるものが無ければ同じオブジェクトを返す。
+    """
+
+    if isinstance(args, tuple):
+        new = tuple(_cap(a) for a in args)
+        if any(n is not a for n, a in zip(new, args, strict=True)):
+            return msg, new
+        return msg, args
+    if isinstance(args, Mapping):
+        new_map = {k: _cap(v) for k, v in args.items()}
+        if any(new_map[k] is not v for k, v in args.items()):
+            return msg, new_map
+        return msg, args
+    if not args:
+        return _cap(msg), args
+    return msg, args
+
+
+def _show_warning(
+    message: Warning | str,
+    category: type[Warning],
+    filename: str,
+    lineno: int,
+    file: Any = None,
+    line: str | None = None,
+) -> None:
+    """``warnings.showwarning`` の代わり（N4）。整形した文（ソースの行を含む）をマスクして書く。"""
+
+    try:
+        text = warnings.formatwarning(message, category, filename, lineno, line)
+        text = redact_truncated(text, _MAX_LOG_ARG)
+    except Exception:
+        text = _UNFORMATTABLE + "\n"
+    stream = file if file is not None else sys.stderr
+    if stream is None:
+        return
+    with contextlib.suppress(OSError):  # 既定の実装と同じく、書けなければ黙って捨てる
+        stream.write(text)
+
+
 def install_log_redaction() -> None:
-    """LogRecord ファクトリ・Handler.format・Formatter の traceback 整形・例外フックを差し替え、
-    全ログ出力をマスクする。
+    """LogRecord ファクトリ・Handler.format・Handler.handleError・Formatter の traceback 整形・
+    例外フック・warnings.showwarning を差し替え、全ログ出力をマスクする。
 
     冪等（2 回目以降は何もしない）。
     """
@@ -144,7 +232,18 @@ def install_log_redaction() -> None:
         nested = id(record) in ids
         ids.add(id(record))
         try:
-            return redact_text(base_format(self, record))
+            # 長い引数・本文は整形の前に切り詰めて伏せる（N2。マスクは省かない）
+            msg, args = record.msg, record.args
+            capped_msg, capped_args = _capped(msg, args)
+            swapped = capped_msg is not msg or capped_args is not args
+            if swapped:
+                record.msg, record.args = capped_msg, capped_args
+            try:
+                line = base_format(self, record)
+            finally:
+                if swapped:
+                    record.msg, record.args = msg, args
+            return redact_text(line)
         except Exception:  # 整形・マスクに失敗しても素の文字列は出さない
             return _UNFORMATTABLE
         finally:
@@ -188,7 +287,9 @@ def install_log_redaction() -> None:
 
     logging.Formatter.formatException = safe_exception  # type: ignore[method-assign]
     logging.Formatter.formatStack = safe_stack  # type: ignore[method-assign]
+    logging.Handler.handleError = _handle_error  # type: ignore[method-assign]
     sys.excepthook = _excepthook
     threading.excepthook = _thread_excepthook
     sys.unraisablehook = _unraisablehook
+    warnings.showwarning = _show_warning  # warnings.warn の出力も同じマスクを通す
     _INSTALLED = True
