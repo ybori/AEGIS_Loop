@@ -1,6 +1,9 @@
 # AL-045 再現テストによる修正の判定（verification oracle）の記録
 
-- 実施日: 2026-12-01 / 設計: ADR-020 §決定 3（提案・レビュー待ち）
+- 実施日: 2026-12-01 / 設計: ADR-020 §決定 3（2026-12-01 時点は提案。2026-12-03 に ADR-034 の AI レビューで修正つきで採用）
+- **更新（2026-12-03、AL-123）**: 判定は AL-072（2026-12-02）で変わった。**外部の指摘（対象が元の検査に無い）で、同じプロセスの再現テストが
+  元で失敗・候補で合格しても、今は verified にならず unknown（`repro_only_in_process`）**。下の判定表の該当の欄と手順 3 に注を付け、
+  末尾の「2026-12-03 の時点との違い」にまとめた。件数・時間の数値は 2026-12-01 時点の実測のまま。
 - 実装: `packages/core/src/aegis_core/verification.py`（判定）、`packages/core/src/aegis_core/patching.py`（禁止パス）、
   `apps/api/src/aegis_api/test_runner.py`（再現テストの隔離実行・結果の読み方・件数比較・マニフェスト）、
   `apps/api/src/aegis_api/verify_worker.py`（元・候補での実行、判定への受け渡し、監査）
@@ -9,6 +12,7 @@
 1. 再現テスト = 元スナップショットの `security_tests/` 配下の `test*.py`（人がコミットしたもの）。AEGIS も AI も書き込まない。
 2. 差分の禁止パスに `security_tests/` を追加（大文字小文字の違いも拒否）。承認時に `forbidden_path` で拒否する。
 3. 実行は固定テストと同じランナー・同じ受け入れ条件（境界の実測 VERIFIED と `accept_container_test_boundary`、依存は ADR-014）。
+   （**廃止**: 今は `accept_static_container_boundary` と `accept_target_test_execution` の両方が要る。ADR-028）
    同じ隔離オプション（ネットワークなし・読み取り専用・権限なし・nobody）と合言葉付きの固定実行スクリプトを使い、
    開始ディレクトリだけを固定値 `security_tests` に変える（`tests` / `security_tests` 以外は例外。対象のデータから組み立てない）。
 4. 1 回分の読み方: 合言葉付きの結果が無い・実行 0 件・スキップ・expectedFailure・想定外の成功のいずれか → unknown、
@@ -18,7 +22,7 @@
 
 | 元の再現 | 候補の再現 | 追加される理由 | 対象が元の検査に無い場合の結果 | 対象が元の検査にある場合の結果（対象は候補で解消） |
 |---|---|---|---|---|
-| failed | passed | なし（直った根拠） | pass（`target_not_in_baseline` を付けない） | pass |
+| failed | passed | なし（直った根拠） | pass（`target_not_in_baseline` を付けない）。**AL-072 の後は unknown（`repro_only_in_process`）** | pass |
 | passed | passed | `repro_does_not_reproduce` | unknown | unknown |
 | passed | failed | `repro_does_not_reproduce`, `repro_still_fails` | fail | fail |
 | failed | failed | `repro_still_fails` | fail | fail |
@@ -79,3 +83,15 @@
 - 元の再現テストが読み込みエラーで失敗する書き方（1 件として数えられる）では、候補の件数と一致せず unknown になる。
 - 対象はリポジトリ直下の `security_tests/` だけ（unittest の探索規則に従い、サブディレクトリは `__init__.py` のあるものだけ）。他の場所のテストは対象外。
 - 取り込んだ外部の指摘（ADR-020 §2）との結合は、指摘の指紋が元の検査に出ないことで「外部の指摘相当」とした（SARIF 取り込みは別 Issue）。
+
+## 2026-12-03 の時点との違い（AL-123 で追記。コードは `51e684d` で確かめた）
+1. **外部の指摘の判定（AL-072、ADR-026 Q2、ADR-020 の 2026-12-02 の改定）**: 対象が元の検査に無く、直った根拠が同じプロセスの再現テスト
+   （元で失敗・候補で合格）だけなら、理由 `repro_only_in_process` を付けて unknown にする（`packages/core/src/aegis_core/verification.py` の `verify`）。
+   同じプロセスのテストは実行スクリプトに合わせて偽装できるため（AL-071 の実験 E1）。上の判定表の 1 行目の「対象が元の検査に無い場合」の欄は、
+   今は unknown。他の行と「対象が元の検査にある場合」の欄は変わらない。試験: `tests/unit/test_repro_only_in_process.py`。
+2. **ホスト判定の再現テスト（AL-073、P1・REVIEW）**: 判定をコンテナの外で行う形式の再現テストが元で不一致・候補で全件一致なら、外部の指摘でも
+   直った根拠にでき、verified になりうる（同じファイルの `host_fixed`）。この経路は今、設定なしで有効（AI レビュー G6-F5）。既定で無効にする変更は
+   **AL-122**（未統合。ADR-020 の決定の条件 2）。
+3. **受け入れ設定**: `accept_container_test_boundary` は廃止し、`accept_static_container_boundary` と `accept_target_test_execution` に分けた（ADR-028、AL-075）。
+4. **テストの実行**: `python -I -B`（AL-057）。
+5. Issue の受入基準 1 は、2026-12-01 時点の動作を確かめたもの。今の動作は上の 1 のとおりで、AL-045.md に注を付けた。
