@@ -354,7 +354,7 @@ class Schedule(Base):
 
 
 class AuditEvent(Base):
-    """追記専用（UPDATE/DELETE は DB トリガーで拒否。0001 マイグレーション）。"""
+    """追記専用（UPDATE/DELETE・既存行の置き換えは DB トリガーで拒否。0001 / 0007）。"""
 
     __tablename__ = "audit_events"
     __table_args__ = (

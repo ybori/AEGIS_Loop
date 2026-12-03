@@ -29,6 +29,11 @@
 - audit_events は UPDATE/DELETE をトリガーで拒否（アプリ経由は追記のみ。DB ファイルを直接操作できる者への耐性はない）。
 - runs は終端状態（completed/partial/failed/canceled/blocked）からの UPDATE をトリガーで拒否。遷移規則本体は AL-008。
 - 接続ごとに `foreign_keys=ON`（有効化を確認できなければ接続失敗）、`journal_mode=WAL`、`synchronous=FULL`、`trusted_schema=OFF`。
+- 追記（AL-116、0007）: 上の 2 つは BEFORE UPDATE/DELETE だけで、`INSERT OR REPLACE`・`UPDATE OR REPLACE`（衝突行を消して書く）で
+  迂回できた。0007 で、既存行と衝突する INSERT（audit_events・runs）と、runs の id・idempotency_key を他の行と衝突させる UPDATE を
+  書く前に拒否し、終端 run の DELETE も拒否する。製品の接続は加えて `recursive_triggers=ON`（確認できなければ接続失敗）。
+  トリガーの終端状態の一覧は `RUN_TERMINAL` との一致を試験で確かめる。DB ファイルを直接操作できる者（`DROP TRIGGER`・
+  `writable_schema`・ファイルの書き換え）への耐性がないことは変わらない（バックアップの取得・復元時のスキーマ照合で検出する範囲だけ）。
 
 ## 未決事項
 - 保存期限による削除と終端 run・監査ログの扱い（追記専用との両立）は AL-027 で決める。現状のトリガーでは監査ログは削除できない。
