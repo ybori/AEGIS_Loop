@@ -42,7 +42,15 @@ jobs:
               *@sha256:????????????????????????????????????????????????????????????????) ;;
               *) echo "not a digest reference: $ref" >&2; exit 1 ;;
             esac
-            docker pull "$ref"
+            # 取得の一時的なネットワーク障害（TLS のタイムアウトなど）に備え、4 回まで再試行する。
+            # 取得できなければ失敗する（取得できないまま試験へ進めない）
+            ok=0
+            for attempt in 1 2 3 4; do
+              if docker pull "$ref"; then ok=1; break; fi
+              echo "docker pull failed (attempt $attempt): $ref" >&2
+              sleep $((attempt * 10))
+            done
+            test "$ok" = 1
           done < "$RUNNER_TEMP/pinned-images.txt"
       - name: Tests (safety tests must not be skipped)
         run: scripts/check-python.sh
