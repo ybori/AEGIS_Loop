@@ -13,16 +13,23 @@
   ``coverage_gaps`` に数えて partial にする（AL-092。検査不能を合格にしない）。
   pip の requirements の ``-r``・``-c``（``--requirement``・``--constraint``）の先のファイルも、
   Trivy は読まないので欠け（``include_not_followed``）に数える（AL-099 / AL-094 F4）。
+- 依存を定義しているが Trivy が単独では読まないファイル（pyproject.toml・setup.py・setup.cfg・
+  Pipfile・requirements.in・package.json・Cargo.toml・Gemfile・composer.json）で、同じディレクトリに
+  同じ生態系のロックファイルが無いものは ``no_lockfile`` の欠けに数える（AL-121 / G6-F3）。
+- 運用の構成（scanners_for_profile）では、脆弱性 DB の本体（``db/trivy.db``）が下限より小さい・
+  無いときも partial にする（AL-121 / G6-F9。中身の無い DB で「0 件」を合格にしない）。
 """
 
 from __future__ import annotations
 
+import configparser
 import hashlib
 import json
 import os
 import posixpath
 import re
 import subprocess
+import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -180,6 +187,34 @@ def read_db_freshness(cache_dir: Path, now: datetime) -> DbFreshness:
             f"脆弱性DBが古い（NextUpdate {next_update} を超過）。未検出でも安全とは判断できない",
         )
     return DbFreshness(updated_at, next_update, False, "")
+
+
+# AL-121（G6-F9）: 脆弱性 DB の本体の大きさの下限（運用の構成で使う）。metadata.json が新しく
+# ても、本体が空・ほぼ空なら照合しても 0 件になり、「脆弱性なし」と区別できない。空の bbolt
+# ファイルは 16,384 バイト（tests/trivy_fake_db.py）。下限は空・切り詰められた DB を退けるため
+# だけの控えめな値で、実際の DB の大きさは実測していない（この環境では取得できない。
+# docs/evidence/AL-121-scanner-gaps.md）。
+TRIVY_DB_MIN_BYTES = 1024 * 1024
+
+
+def db_content_problem(cache_dir: Path, min_bytes: int) -> str:
+    """DB の本体（db/trivy.db）が下限に満たない理由。
+
+    問題が無い・判定しない（min_bytes <= 0）なら ""。
+    """
+
+    if min_bytes <= 0:
+        return ""
+    try:
+        size = (cache_dir / "db" / "trivy.db").stat().st_size
+    except OSError:
+        return "脆弱性DBの本体（trivy.db）が見つからない。未検出でも安全とは判断できない"
+    if size < min_bytes:
+        return (
+            f"脆弱性DBの本体が小さすぎる（{size} バイト < {min_bytes}）。"
+            "中身の無いDBの可能性があり、未検出でも安全とは判断できない"
+        )
+    return ""
 
 
 # --- 実行ランナー（差し替え可能） ---------------------------------------------------
@@ -474,6 +509,180 @@ def _include_gaps(
     return len(missing)
 
 
+# --- AL-121（G6-F3）: ロックファイルの無い依存の定義 -------------------------------------
+#
+# Trivy 0.76.2 は下の名前のファイルを単独では読まない（固定イメージ・中身の無い DB で実測: どれも
+# Results の Target にならなかった。docs/evidence/AL-121-scanner-gaps.md）。同じディレクトリに同じ
+# 生態系のロックファイル（_dependency_files が数えるもの。中身の無いもの・node_modules と vendor の
+# 中のものは数えない）が無ければ、その依存は照合されていない。中身を読んで依存を定義しているかを
+# 判定し（実行しない・構文解析だけ）、解析できないものは定義しているとみなす
+# （検査不能を合格にしない）。
+
+_PY_LOCK_NAMES = frozenset(
+    {"requirements.txt", "Pipfile.lock", "poetry.lock", "uv.lock", "pylock.toml"}
+)
+_NODE_LOCK_NAMES = frozenset({"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock"})
+_DEPENDENCY_KEYS = frozenset({"dependencies", "dev-dependencies", "build-dependencies"})
+_GEMFILE_DECL = re.compile(rb"^[ \t]*(?:gem|gemspec)\b", re.MULTILINE)
+# Pipfile の依存の表でない表
+_PIPFILE_NON_PACKAGE_TABLES = frozenset({"source", "requires", "pipenv", "scripts"})
+
+
+def _toml(data: bytes) -> dict[str, object] | None:
+    try:
+        return tomllib.loads(data.decode("utf-8"))
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return None
+
+
+def _json_object(data: bytes) -> dict[str, object] | None:
+    try:
+        value = json.loads(data.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def _nonempty(value: object) -> bool:
+    return isinstance(value, (dict, list)) and len(value) > 0
+
+
+def _pyproject_declares(data: bytes) -> bool:
+    doc = _toml(data)
+    if doc is None:
+        return True
+    project = _as_dict(doc.get("project"))
+    if _nonempty(project.get("dependencies")):
+        return True
+    if any(_nonempty(v) for v in _as_dict(project.get("optional-dependencies")).values()):
+        return True
+    if "dependencies" in _as_list(project.get("dynamic")):  # setup.py 等で別に定義する
+        return True
+    if any(_nonempty(v) for v in _as_dict(doc.get("dependency-groups")).values()):
+        return True
+    poetry = _as_dict(_as_dict(doc.get("tool")).get("poetry"))
+    if any(k != "python" for k in _as_dict(poetry.get("dependencies"))):
+        return True
+    if _nonempty(poetry.get("dev-dependencies")):
+        return True
+    groups = _as_dict(poetry.get("group")).values()
+    return any(_nonempty(_as_dict(g).get("dependencies")) for g in groups)
+
+
+def _setup_py_declares(data: bytes) -> bool:
+    # 実行しない。install_requires・extras_require・requires 等の語があれば定義しているとみなす
+    return b"requires" in data
+
+
+def _setup_cfg_declares(data: bytes) -> bool:
+    parser = configparser.ConfigParser(interpolation=None, strict=False)
+    try:
+        parser.read_string(data.decode("utf-8"))
+    except (UnicodeDecodeError, configparser.Error):
+        return True
+    if parser.get("options", "install_requires", fallback="").strip():
+        return True
+    if parser.has_section("options.extras_require"):
+        return any(v.strip() for _, v in parser.items("options.extras_require"))
+    return False
+
+
+def _pipfile_declares(data: bytes) -> bool:
+    doc = _toml(data)
+    if doc is None:
+        return True
+    return any(_nonempty(v) for k, v in doc.items() if k not in _PIPFILE_NON_PACKAGE_TABLES)
+
+
+def _requirements_in_declares(data: bytes) -> bool:
+    text = data.decode("utf-8", "replace")
+    return any(_PIP_COMMENT.sub("", line).strip() for line in text.splitlines())
+
+
+def _package_json_declares(data: bytes) -> bool:
+    doc = _json_object(data)
+    if doc is None:
+        return True
+    keys = ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies")
+    return any(_nonempty(doc.get(k)) for k in keys)
+
+
+def _cargo_declares(data: bytes) -> bool:
+    doc = _toml(data)
+    if doc is None:
+        return True
+
+    def walk(table: dict[str, object]) -> bool:
+        for key, value in table.items():
+            if key in _DEPENDENCY_KEYS and _nonempty(value):
+                return True
+            if isinstance(value, dict) and walk(value):  # [target.*]・[workspace] の中も
+                return True
+        return False
+
+    return walk(doc)
+
+
+def _gemfile_declares(data: bytes) -> bool:
+    return _GEMFILE_DECL.search(data) is not None
+
+
+def _composer_declares(data: bytes) -> bool:
+    doc = _json_object(data)
+    if doc is None:
+        return True
+    for key in ("require", "require-dev"):
+        for name in _as_dict(doc.get(key)):
+            # プラットフォームの要件（php・ext-*・lib-*）はパッケージではない
+            if name != "php" and not name.startswith(("ext-", "lib-")):
+                return True
+    return False
+
+
+# 名前 → (同じディレクトリで依存を照合するロックファイルの名前, 依存を定義しているかの判定)。
+# Python の定義は pylock.<name>.toml も照合に数える
+_MANIFESTS: dict[str, tuple[frozenset[str], Callable[[bytes], bool]]] = {
+    "pyproject.toml": (_PY_LOCK_NAMES, _pyproject_declares),
+    "setup.py": (_PY_LOCK_NAMES, _setup_py_declares),
+    "setup.cfg": (_PY_LOCK_NAMES, _setup_cfg_declares),
+    "Pipfile": (_PY_LOCK_NAMES, _pipfile_declares),
+    "requirements.in": (_PY_LOCK_NAMES, _requirements_in_declares),
+    "package.json": (_NODE_LOCK_NAMES, _package_json_declares),
+    "Cargo.toml": (frozenset({"Cargo.lock"}), _cargo_declares),
+    "Gemfile": (frozenset({"Gemfile.lock"}), _gemfile_declares),
+    "composer.json": (frozenset({"composer.lock"}), _composer_declares),
+}
+
+
+def _manifest_gaps(root: Path, recognized: set[str]) -> int:
+    """依存を定義しているが、同じディレクトリに同じ生態系のロックファイルが無いファイルの数。"""
+
+    locks_by_dir: dict[str, set[str]] = {}
+    for rel in recognized:
+        directory, _, name = rel.rpartition("/")
+        locks_by_dir.setdefault(directory, set()).add(name)
+    count = 0
+    for rel, size in coverage.snapshot_files(root).items():
+        directory, _, name = rel.rpartition("/")
+        spec = _MANIFESTS.get(name)
+        if spec is None or size == 0:
+            continue
+        dirs = directory.split("/")
+        if (name == "package.json" and "node_modules" in dirs) or (
+            name == "composer.json" and "vendor" in dirs
+        ):
+            continue  # 入った後のパッケージの定義（ロックファイルと同じ扱い）
+        lock_names, declares = spec
+        locks = locks_by_dir.get(directory, set())
+        if locks & lock_names:
+            continue
+        if lock_names is _PY_LOCK_NAMES and any(_PYLOCK_NAMED.fullmatch(n) for n in locks):
+            continue
+        if declares((root / rel).read_bytes()):
+            count += 1
+    return count
+
+
 def _dependency_gaps(report: dict[str, object], root: Path) -> dict[str, int]:
     """依存定義ファイルのうち Trivy が読まなかったものを理由ごとに数える（パスは返さない）。"""
 
@@ -488,6 +697,9 @@ def _dependency_gaps(report: dict[str, object], root: Path) -> dict[str, int]:
     included = _include_gaps(root, recognized, unsupported, reported)
     if included:
         counts[coverage.REASON_INCLUDE_NOT_FOLLOWED] = included
+    no_lock = _manifest_gaps(root, recognized)
+    if no_lock:
+        counts[coverage.REASON_NO_LOCKFILE] = no_lock
     return counts
 
 
@@ -508,12 +720,14 @@ class TrivyScanner:
     """Trivy 依存・設定アダプター（AL-013）。
 
     db_cache_dir には、管理工程（fetch_db）が取得した DB スナップショットのパスを渡す。
-    runner と now（時刻）は差し替え可能。
+    runner と now（時刻）は差し替え可能。min_db_bytes（AL-121）が正なら、DB の本体がそれより
+    小さい・無いときに partial にする（運用の構成は TRIVY_DB_MIN_BYTES を渡す）。
     """
 
     db_cache_dir: Path
     runner: TrivyRunner = field(default_factory=DockerTrivyRunner)
     now: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
+    min_db_bytes: int = 0
 
     name = "trivy"
 
@@ -552,6 +766,10 @@ class TrivyScanner:
         notes: tuple[str, ...] = ()
         if freshness.stale:
             notes += (freshness.reason,)
+        # AL-121（G6-F9）: 本体が空・ほぼ空の DB で照合した「0 件」も合格にしない
+        db_problem = db_content_problem(self.db_cache_dir, self.min_db_bytes)
+        if db_problem:
+            notes += (db_problem,)
         if gap_counts:
             notes += (coverage.gap_note(self.name, gap_counts),)
         status = ScannerRunStatus.PARTIAL if notes else ScannerRunStatus.SUCCESS

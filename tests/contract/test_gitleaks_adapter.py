@@ -23,12 +23,16 @@ from aegis_adapters.gitleaks import (
 )
 from aegis_core.scanning import Category, ScannerKind
 from aegis_core.states import Confidence, ScannerRunStatus, Severity
+from tests.gitleaks_support import all_bytes, stats_stderr
 
 pytestmark = pytest.mark.safety
 
 
 class FakeRunner:
-    """記録した gitleaks JSON を返し、渡された docker 引数を記録する差し替えランナ。"""
+    """記録した gitleaks JSON を返し、渡された docker 引数を記録する差し替えランナ。
+
+    標準エラーには、マウントしたファイルを全て読んだという Gitleaks の記録を返す（AL-121）。
+    """
 
     def __init__(self, stdout: str, returncode: int = 0) -> None:
         self.stdout = stdout
@@ -42,7 +46,10 @@ class FakeRunner:
         self.calls.append(list(args))
         self.mounts.append(input_mount)
         return subprocess.CompletedProcess(
-            args=["docker"], returncode=self.returncode, stdout=self.stdout, stderr=""
+            args=["docker"],
+            returncode=self.returncode,
+            stdout=self.stdout,
+            stderr=stats_stderr(all_bytes(input_mount)),
         )
 
 
@@ -170,10 +177,20 @@ def test_assert_full_redact_rejects_partial() -> None:
 
 
 def test_empty_findings_is_success(tmp_path: Path) -> None:
-    for payload in ("[]", "", "   ", "null"):
+    for payload in ("[]", "[]\n"):
         result = GitleaksScanner(runner=FakeRunner(payload)).scan(_request(tmp_path))
         assert result.status is ScannerRunStatus.SUCCESS
         assert result.observations == ()
+
+
+def test_empty_blank_or_null_output_is_error(tmp_path: Path) -> None:
+    """AL-121（G6-F2）: 空・空白・null は「指摘なし」ではない（検査した証拠が無い）。"""
+
+    for payload in ("", "   ", "   \n", "null"):
+        result = GitleaksScanner(runner=FakeRunner(payload)).scan(_request(tmp_path))
+        assert result.status is ScannerRunStatus.ERROR, payload
+        assert result.error_code == "parse_error"
+        assert not result.is_usable()
 
 
 def test_nonzero_exit_is_error(tmp_path: Path) -> None:

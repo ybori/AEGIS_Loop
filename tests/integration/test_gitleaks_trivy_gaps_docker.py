@@ -135,8 +135,13 @@ def test_real_gitleaks_scans_formerly_allowlisted_paths(tmp_path: Path) -> None:
     assert (r.coverage_gaps, r.notes) == ((), ())
     assert _found(r) == set(files)
     # 旧設定では plain.py 以外は指摘されなかった（AL-085 §4 の実測の再現）
+    raw = LegacyRunner().run(list(gitleaks._GITLEAKS_ARGS), input_mount=str(root))
+    legacy_files = {gitleaks._relative_path(str(leak["File"])) for leak in json.loads(raw.stdout)}
+    assert legacy_files == {"app/plain.py"}
+    # AL-121（G6-F2）: 旧設定の許可リストで読まれなかった分は、読んだバイト数の記録が下限に
+    # 届かないので、今のアダプターは旧設定の結果を合格にしない（以前は success・指摘 1 件）
     legacy = GitleaksScanner(runner=LegacyRunner()).scan(_req(root))
-    assert _found(legacy) == {"app/plain.py"}
+    assert (legacy.status, legacy.error_code) == (ScannerRunStatus.ERROR, "incomplete_read")
 
 
 class LegacyRunner:
