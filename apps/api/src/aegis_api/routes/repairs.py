@@ -27,10 +27,11 @@ from aegis_adapters.model import BudgetExceeded
 from aegis_adapters.model_factory import build_model_adapter, send_digest, send_preview
 from aegis_adapters.model_remote import CLI_PROVIDERS, PRICE_UNKNOWN, ModelConfig
 from aegis_core.safety import Operation, Reason, SafetyContext, evaluate
-from aegis_core.states import RepairStatus, VerificationResult
+from aegis_core.states import AuditOutcome, RepairStatus, VerificationResult
 from aegis_core.verification import ResultBasis, SideResult, TestOutcome, VerificationInput
 from aegis_core.verification_texts import VerificationTexts
 
+from ..db.audit import record_audit
 from ..db.models import AuditEvent, Finding, Policy, Project, Repair, Verification
 from ..deps import DB, CurrentSession, Now
 from ..errors import ApiError
@@ -157,6 +158,9 @@ def _policy_snapshot(db: DB, project_id: uuid.UUID):  # type: ignore[no-untyped-
     return pol, to_snapshot(pol)
 
 
+# 登録したルートが使えない（すり替え・間接参照・許可ルートから外した）ときの理由（ワーカーと同じ）
+TARGET_PATH_CHANGED = "target_path_changed"
+
 # ポリシーそのものの有効性（期限・取消・欠落）と対象の登録・所有確認に関わる理由。
 _STANDING_REASONS = frozenset(
     {
@@ -172,13 +176,26 @@ _STANDING_REASONS = frozenset(
 
 
 def _require_policy(
-    db: DB, project_id: uuid.UUID, now: Now, operation: Operation, *, full: bool
+    db: DB,
+    project_id: uuid.UUID,
+    now: Now,
+    operation: Operation,
+    *,
+    full: bool,
+    allowed_roots: tuple[Path, ...] | None,
 ) -> Policy:
     """修正の各段階で、その時点のポリシーを既定拒否で再判定する。
 
     レッドチーム: 送信・承認・検証・公開がポリシーの期限切れ後も通った（判定していなかった）。
     full=True は操作の許可・AI・予算まで判定（AI 送信系）。False は期限・取消・登録のみ
     （承認・手入力検証・公開。これらの操作の許可の要否は既存仕様のまま）。
+    どの段階でも、登録したルートが今も現在の ``allowed_roots`` の中にあり、すり替え・間接参照が
+    無いこと（``registered_root_intact``）を確かめる。外れていれば ``target_path_changed`` で
+    拒否する
+    （AL-114 再レビュー R1-N3: 許可ルートから外したプロジェクトの指摘を AI へ送らせない）。
+    allowed_roots=None は、呼び出し側が同じ確認を自分で行う経路だけ（公開: ``_actual_head`` が
+    ``registered_root_intact`` を確かめ、外れていれば実 HEAD を空として ``invalid_sha`` で
+    拒否・監査する）。
     """
 
     project = db.get(Project, project_id)
@@ -195,9 +212,15 @@ def _require_policy(
             now=now,
         ),
     )
-    reasons = [r for r in decision.reasons if full or r in _STANDING_REASONS]
-    if reasons or pol is None:
-        codes = [r.value for r in reasons] or ["policy_missing"]
+    codes = [r.value for r in decision.reasons if full or r in _STANDING_REASONS]
+    if (
+        allowed_roots is not None
+        and project is not None
+        and not registered_root_intact(project.root_ref, allowed_roots)
+    ):
+        codes.append(TARGET_PATH_CHANGED)
+    if codes or pol is None:
+        codes = codes or ["policy_missing"]
         raise ApiError(403, "not_allowed", "not permitted by policy: " + ", ".join(codes))
     return pol
 
@@ -217,9 +240,32 @@ def request_repair(
     _, snap = _policy_snapshot(db, finding.project_id)
     if snap is None or not snap.ai_enabled:
         raise ApiError(403, "ai_disabled", "AI is not enabled by policy")
-    # 下書きは費用を伴わないため期限・取消・登録のみ判定（送信時に操作・予算まで判定）
-    _require_policy(db, finding.project_id, now, Operation.REQUEST_AI_REPAIR, full=False)
     settings = request.app.state.settings
+    # 下書きは費用を伴わないため期限・取消・登録のみ判定（送信時に操作・予算まで判定）
+    try:
+        _require_policy(
+            db,
+            finding.project_id,
+            now,
+            Operation.REQUEST_AI_REPAIR,
+            full=False,
+            allowed_roots=settings.allowed_roots,
+        )
+    except ApiError as e:
+        # R1-N3: 下書きの拒否も監査に残す（送信の拒否と同じく、拒否はすべて記録する）
+        db.rollback()
+        record_audit(
+            db,
+            actor=session.actor,
+            action="repair.draft",
+            entity_type="finding",
+            entity_id=str(finding.id),
+            outcome=AuditOutcome.DENIED,
+            at=now,
+            metadata={"reason": e.message.split(": ", 1)[-1]},
+        )
+        db.commit()
+        raise
     # AL-119（G4-F8・F9）: 隔離が未検証の AI エージェント CLI へは下書きも作らない
     refusal = settings.agent_cli_refusal
     if refusal is not None:
@@ -278,7 +324,14 @@ def send_repair(
     config = settings.model
     destination = config.destination()
     try:
-        _require_policy(db, finding.project_id, now, Operation.REQUEST_AI_REPAIR, full=True)
+        _require_policy(
+            db,
+            finding.project_id,
+            now,
+            Operation.REQUEST_AI_REPAIR,
+            full=True,
+            allowed_roots=settings.allowed_roots,
+        )
     except ApiError as e:
         # AL-119（G4-F16）: 下書きのあとに許可が取り消された等の拒否も監査に残す
         db.rollback()
@@ -362,7 +415,14 @@ def approve_repair(
     pol, _snap = _policy_snapshot(db, finding.project_id)
     if pol is None:
         raise ApiError(403, "no_policy", "no policy")
-    _require_policy(db, finding.project_id, now, Operation.APPLY_REPAIR, full=False)
+    _require_policy(
+        db,
+        finding.project_id,
+        now,
+        Operation.APPLY_REPAIR,
+        full=False,
+        allowed_roots=request.app.state.settings.allowed_roots,
+    )
     try:
         approve_patch(
             db,
@@ -435,7 +495,14 @@ def verify_repair(
     finding = db.get(Finding, repair.finding_id)
     if finding is None:
         raise ApiError(404, "not_found", "finding not found")
-    pol = _require_policy(db, finding.project_id, now, Operation.VERIFY_REPAIR, full=False)
+    pol = _require_policy(
+        db,
+        finding.project_id,
+        now,
+        Operation.VERIFY_REPAIR,
+        full=False,
+        allowed_roots=request.app.state.settings.allowed_roots,
+    )
     if repair.status == RepairStatus.APPROVED.value:
         try:  # AL-120: ポリシーが変わった・期限が過ぎた承認では確認しない
             require_patch_approval(
@@ -601,7 +668,14 @@ def publish_repair(
     project = db.get(Project, finding.project_id) if finding else None
     if finding is None or project is None:
         raise ApiError(404, "not_found", "finding not found")
-    pol = _require_policy(db, project.id, now, Operation.PUBLISH_BRANCH, full=False)
+    pol = _require_policy(
+        db,
+        project.id,
+        now,
+        Operation.PUBLISH_BRANCH,
+        full=False,
+        allowed_roots=None,  # ルートの確認は _actual_head（下の record_publish に渡す）が行う
+    )
     try:
         record_publish(
             db,

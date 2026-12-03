@@ -167,7 +167,9 @@ COMPONENTS: tuple[Component, ...] = (
         id="git_reader",
         purpose=(
             "gitsafe の git（ホスト）。登録リポジトリから rev-parse / cat-file / ls-tree だけで"
-            "承認コミットを読み、スナップショットを作る（protocol.allow=never・フック無効）"
+            "承認コミットを読み、スナップショットを作る（protocol.allow=never・フック無効）。"
+            "登録の検査で設定ファイルの一覧（config --list --file）を読む。転送方式はすべて never、"
+            "遅延取得は無効（AL-114 再レビュー R1-N2）"
         ),
         placement=Placement.HOST_PROCESS,
         network=NetworkReach.LOCAL_ONLY,
