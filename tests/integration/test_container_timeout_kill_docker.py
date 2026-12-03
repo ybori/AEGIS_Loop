@@ -4,7 +4,7 @@
 動き続ける。各試験は時間切れより長く眠るコンテナを製品の経路で起動し、呼び出しが戻った直後に
 そのコンテナ（試験ごとの一意なマウント元・参加先の netns で見分ける）が残っていないことを確かめる。
 
-Docker と固定イメージが無ければ skip。環境依存のため safety マーカーは付けない（既存の実コンテナ
+Docker と固定イメージが無ければ skip。safety 付き（AL-115、SKIP 不可）。（既存の実コンテナ
 試験と同じ扱い。argv と停止の呼び出しは tests/unit/test_container_timeout_kill.py が
 Docker 非依存・safety で確かめる）。
 """
@@ -26,6 +26,9 @@ from aegis_api import boundary_check
 from aegis_api.active_netns import TESTER_IMAGE, NetnsTesterError, run_active_probes_in_netns
 from aegis_api.test_runner import TEST_IMAGE, ContainerUnittestRunner
 from aegis_core.verification import TestOutcome as Outcome
+
+# AL-115: 実 Docker の安全試験。SKIP はリリース不可（CI が固定イメージを取得）
+pytestmark = pytest.mark.safety
 
 DOCKER = shutil.which("docker")
 PROBE_IMAGE = boundary_check.PROBE_IMAGE

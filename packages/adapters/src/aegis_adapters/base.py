@@ -17,11 +17,17 @@ from aegis_core.scanning import Observation, ScannerResult
 
 @dataclass(frozen=True)
 class ScanRequest:
-    """承認済みの不変スナップショット（読み取り専用）への参照と、固定プロファイル名。"""
+    """承認済みの不変スナップショット（読み取り専用）への参照と、固定プロファイル名。
+
+    withheld_control_files（AL-121）: 検査器の制御ファイルの名前のため、スナップショットの書き出しで
+    書き出さなかったファイル（相対パス。中身はどの検査器にも渡っていない）。秘密情報の検査器は
+    これを検査範囲の欠けに数える（検査不能を合格にしない）。
+    """
 
     snapshot_dir: Path
     profile: str
     project_id: str
+    withheld_control_files: tuple[str, ...] = ()
 
 
 @runtime_checkable

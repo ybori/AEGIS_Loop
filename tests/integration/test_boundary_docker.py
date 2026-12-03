@@ -1,6 +1,6 @@
 """AL-009 / T03: 実 Docker での静的境界検証。
 
-Docker が無ければ skip。環境依存のため safety マーカーは付けない（境界ロジック自体は
+Docker が無ければ skip。safety 付き（AL-115、SKIP 不可）。（境界ロジック自体は
 test_boundary_check.py / test_isolation.py が Docker 非依存・safety で保証する）。
 """
 
@@ -26,6 +26,9 @@ from aegis_api.boundary_check import (
 )
 from aegis_core.isolation import ProbeName
 from aegis_core.safety import BoundaryStatus
+
+# AL-115: 実 Docker の安全試験。SKIP はリリース不可（CI が固定イメージを取得）
+pytestmark = pytest.mark.safety
 
 DOCKER = shutil.which("docker")
 

@@ -189,6 +189,15 @@ _SCANNER_GAP_LABELS = {
         "Python のコードだが検査器が Python と見なさない名前のファイル"
         "（.pyw・.py3・.PY・拡張子の無いシバンの実行ファイル等）"
     ),
+    # AL-121（G6-F1・G7-F7・G6-F3）
+    "withheld_control_file": (
+        "検査器の設定・除外ファイルの名前のため、検査に渡さなかったファイル"
+        "（.gitleaksignore・.semgrepignore・trivy.yaml 等。どの階層でも。中身の秘密情報は未確認）"
+    ),
+    "no_lockfile": (
+        "依存を定義しているが、検査器が読むロックファイルが同じ場所に無いファイル"
+        "（pyproject.toml・setup.py・Pipfile・package.json 等。依存の脆弱性は未確認）"
+    ),
 }
 
 
