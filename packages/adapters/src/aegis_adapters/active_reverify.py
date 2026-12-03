@@ -26,6 +26,9 @@ AL-122（AL-101 G3-F8・G7-F2）:
   （`new_control_values`、入口ごとに 2 つ、両側で同じ値）。状態コードの種類だけでなく、本文の
   ダイジェスト（値を置き換えたもの）・値を返したか・Location なども比べる。送った値は判定の
   `control_values` に残す。呼び出し側は対照の spec を渡せない（渡せば送らずに ValueError）。
+- 3 回目の再レビュー（N-A）: 修正後の対象の入口への確認の応答の要約（検査器が対照と同じ形で作る）も
+  判定に渡す。判定が応答に出る表示に頼るクラスでは、確認の応答が対照と完全に同じでなければ PASS に
+  しない（`verify_active_fix` の `_target_unobservable`）。
 """
 
 from __future__ import annotations
@@ -41,6 +44,7 @@ from aegis_core.verification import (
     MIN_CONTROLS_PER_ENTRY,
     ActiveFixInput,
     ControlObservation,
+    TargetObservation,
     Verdict,
     verify_active_fix,
 )
@@ -190,6 +194,33 @@ def _target_statuses(result: ActiveRunResult, key: tuple[str, str, str]) -> tupl
     )
 
 
+def _target_responses(
+    result: ActiveRunResult, key: tuple[str, str, str]
+) -> tuple[TargetObservation, ...]:
+    """対象の入口への確認の応答の要約（送った順）。届かない・要約が無い送信は比べられない形にする。"""
+
+    out: list[TargetObservation] = []
+    for s in result.sends:
+        if (s.spec.path, s.spec.param, s.spec.cls) != key:
+            continue
+        r = s.response
+        if not s.reached or r is None:
+            out.append(TargetObservation(status=s.status if s.reached else None))
+            continue
+        out.append(
+            TargetObservation(
+                status=s.status,
+                content_type=r.content_type,
+                body_digest=r.body_digest,
+                body_empty=r.body_empty,
+                body_reflected=r.body_reflected,
+                location_digest=r.location_digest,
+                location_reflected=r.location_reflected,
+            )
+        )
+    return tuple(out)
+
+
 def reverify_active_fix(
     *,
     target_key: tuple[str, str, str],
@@ -251,6 +282,7 @@ def reverify_active_fix(
             candidate_controls=_controls(candidate),
             baseline_target_statuses=_target_statuses(baseline, target_key),
             candidate_target_statuses=_target_statuses(candidate, target_key),
+            candidate_target_responses=_target_responses(candidate, target_key),
             redirect_entries=frozenset(
                 (s.path, s.param) for s in specs if s.cls == "open-redirect"
             ),

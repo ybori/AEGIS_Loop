@@ -57,6 +57,10 @@ SUMMARY = {
 }
 
 
+# 攻撃のクラスの送信が届いたときの確認の応答の要約（AL-122 3 回目の再レビュー N-A。無いと拒否する）
+RESPONSE = {**SUMMARY, "body_reflected": False}
+
+
 def _line(**send: object) -> str:
     d = {"path": "/x", "param": "q", "cls": "reflected-xss", "method": "GET", **send}
     return f"{M}{json.dumps({'findings': [], 'sends': [d]})}\n"
@@ -128,13 +132,14 @@ def test_specs_with_invalid_values_are_not_sent(spec: ProbeSpec) -> None:
 @pytest.mark.parametrize(
     "send",
     [
-        {"reached": True},  # 状態コードが無い
-        {"reached": True, "status": None},
-        {"reached": True, "status": True},
-        {"reached": True, "status": "200"},
-        {"reached": True, "status": 200.0},
-        {"reached": True, "status": 99},
-        {"reached": True, "status": 600},
+        # 確認の応答の要約は正しい形のまま、状態コードだけが違う（3 回目の再レビューで要約を足した）
+        {"reached": True, "response": RESPONSE},  # 状態コードが無い
+        {"reached": True, "status": None, "response": RESPONSE},
+        {"reached": True, "status": True, "response": RESPONSE},
+        {"reached": True, "status": "200", "response": RESPONSE},
+        {"reached": True, "status": 200.0, "response": RESPONSE},
+        {"reached": True, "status": 99, "response": RESPONSE},
+        {"reached": True, "status": 600, "response": RESPONSE},
         {"reached": False, "status": 200},  # 届いていないのに状態コードがある
     ],
 )
@@ -146,7 +151,9 @@ def test_parse_result_rejects_malformed_status(send: dict[str, object]) -> None:
 @pytest.mark.parametrize(
     ("send", "status"),
     [
-        ({"reached": True, "status": 500}, 500),
+        # 届いた攻撃の送信には確認の応答の要約が要る（3 回目の再レビュー N-A。無い記録は
+        # test_al122_target_summary.py で拒否を確かめる）
+        ({"reached": True, "status": 500, "response": RESPONSE}, 500),
         ({"reached": False, "status": None}, None),
         ({"reached": False}, None),
         (
@@ -177,8 +184,9 @@ def test_parse_result_keeps_valid_status(send: dict[str, object], status: int | 
         {"reached": True, "status": 200, "cls": CONTROL_CLASS, "control": SUMMARY},
         {"reached": True, "status": 200, "cls": CONTROL_CLASS, "value": "1", "control": SUMMARY},
         # 攻撃のクラスに値・要約
-        {"reached": True, "status": 200, "value": VALUE},
-        {"reached": True, "status": 200, "control": SUMMARY},
+        # （確認の応答の要約は正しい形で付けたうえで。3 回目の再レビュー N-A）
+        {"reached": True, "status": 200, "value": VALUE, "response": RESPONSE},
+        {"reached": True, "status": 200, "control": SUMMARY, "response": RESPONSE},
         # 届かなかった対照に要約
         {"reached": False, "cls": CONTROL_CLASS, "value": VALUE, "control": SUMMARY},
         # 要約の形が違う
@@ -225,13 +233,17 @@ def test_script_accepts_control_but_not_unknown_classes() -> None:
 
 # 状態コードを正しく付けたうえで、許可していない送信を結果に書く代役。AL-069 の拒否は
 # 状態コードの検査とは別に効く（状態コードの形の検査で先に落ちる場合だけを見ていない）。
+# 3 回目の再レビュー（N-A）で、確認の応答の要約も正しい形で付けた
+# （要約の検査で先に落ちないように）。
 _LIAR_WITH_STATUS = """
 import re, sys, json
 n = int(sys.stdin.buffer.readline())
 script = sys.stdin.buffer.read(n).decode("utf-8")
 marker = re.search(r"AEGIS_ACTIVE_RESULT_[0-9a-f]{16} ", script).group(0)
 send = {"path": "/p0", "param": "q", "cls": "reflected-xss", "method": "GET",
-        "reached": True, "status": 200}
+        "reached": True, "status": 200,
+        "response": {"content_type": "text/html", "body_digest": "0" * 32, "body_empty": False,
+                     "body_reflected": False, "location_digest": "", "location_reflected": False}}
 print(marker + json.dumps({"findings": [], "sends": [send]}), flush=True)
 """
 

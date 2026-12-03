@@ -74,9 +74,10 @@ class VerificationReason(StrEnum):
     # AL-122 再レビュー（N1）: 対象の入口の対照の応答に、入口が動いている手がかりが無い
     # （空の本文・404・410・5xx で、対照の値も返さない。消えた入口と区別できない）
     CONTROL_NOT_INFORMATIVE = "control_not_informative"
-    # AL-122 再々レビュー（M1）: 判定がエラーの表示に頼るクラス（sql-injection）で、
-    # 修正後の確認の応答が対照と同じ通常の 2xx でない。エラーを隠しただけで注入が残る
-    # 修正後と区別できない（検査できない）
+    # AL-122 再々レビュー（M1）・3 回目の再レビュー（N-A・N-B）: 判定が応答に出る表示に頼り、
+    # 悪用がその表示より前に成立するクラス（ERROR_OBSERVED_CLASSES）で、修正後の確認の応答が
+    # 対照と完全に同じ（2xx、要約まで一致）でない。悪用の表示を隠しただけの修正後と区別できない
+    # （検査できない）
     CANDIDATE_TARGET_UNOBSERVABLE = "candidate_target_unobservable"
     # AL-072 / ADR-026 Q2: 対象が元の検査に無く、同じプロセスで動く再現テストの失敗→合格だけが
     # 「直った」の根拠。テストの報告は偽装できるため判断不能（unknown）とする
@@ -210,6 +211,25 @@ class ControlObservation:
 
 
 @dataclass(frozen=True)
+class TargetObservation:
+    """修正後の、対象の入口への確認（攻撃の spec）1 本の応答の要約。
+
+    AL-122 3 回目の再レビュー（N-A）。status は応答の状態コード（届かなければ None）。他は
+    ControlObservation と同じ形の要約（`aegis_adapters.active_tester.ControlResponse`）で、
+    本文・Location は送った固定のペイロードを固定の印に置き換えたうえでダイジェストにする。
+    body_digest が空なら要約が無い（比べられない）。
+    """
+
+    status: int | None
+    content_type: str = ""
+    body_digest: str = ""
+    body_empty: bool = True
+    body_reflected: bool = False
+    location_digest: str = ""
+    location_reflected: bool = False
+
+
+@dataclass(frozen=True)
 class ActiveFixInput:
     """能動検査（動的）での修正の再検証入力（AL-037 / ADR-020, ADR-024）。
 
@@ -238,6 +258,10 @@ class ActiveFixInput:
     candidate_controls: tuple[ControlObservation, ...] = ()
     baseline_target_statuses: tuple[int | None, ...] = ()
     candidate_target_statuses: tuple[int | None, ...] = ()
+    # AL-122 3 回目の再レビュー（N-A）: 修正後の、対象の入口への確認の応答の要約（送った順、
+    # candidate_target_statuses と同じ数）。ERROR_OBSERVED_CLASSES では、これが対照と完全に同じで
+    # なければ PASS にしない。既定の空は「要約が無い」で、そのクラスでは PASS にならない。
+    candidate_target_responses: tuple[TargetObservation, ...] = ()
     # open-redirect を確かめる入口。正しい修正でも無害な値への Location が変わりうる（例: 値 → "/"）
     # ので、対照の Location の違いだけは許す（状態コード・本文などは同じでなければならない）。
     redirect_entries: frozenset[tuple[str, str]] = frozenset()
@@ -280,12 +304,24 @@ INPUT_REJECTION_4XX = frozenset({400, 422})
 # 確認だけを断れる。
 NON_INPUT_4XX = frozenset({408, 423, 425, 429})
 
-# AL-122 再々レビュー（M1）: 判定（オラクル）が「エラーの表示」に頼るクラス。
-# sql-injection の判定は「5xx かつ SQL のエラー文字列」だけで、注入されたまま SQL のエラーを
-# 捕まえて隠した修正後でも所見が消える。他のクラスは、判定が見るもの（反射・Location・
-# ファイルの中身・実行の結果・おとりへの被弾）が悪用の成立そのもので、固定のペイロードは
-# エラーを起こさないので、エラーを捕まえるだけの修正では所見は消えない。
-ERROR_OBSERVED_CLASSES = frozenset({"sql-injection"})
+# AL-122 再々レビュー（M1）・3 回目の再レビュー（N-B）: 判定（オラクル）が応答に出る表示（エラー・
+# 実行の結果・評価の結果・展開した実体）に頼り、しかも悪用（注入・コマンドの実行・テンプレートの
+# 評価・外部実体の解決）がその表示を作るより**前に**サーバ側で成立するクラス。悪用が成立した後に
+# アプリのエラー処理・入力の検査（4xx・200 のエラー本文・空の本文）で表示を隠すだけの修正後でも、
+# 所見は消える。
+# - sql-injection: 判定は「5xx かつ SQL のエラー文字列」だけ。
+#   SQL のエラーを捕まえて隠せば消える（M1・N-A）。
+# - command-injection: 固定のペイロード `x; echo …` の先頭 `x` で前のコマンドが失敗しうる。
+#   その stderr を見て 400 を返すだけでも、注入したコマンドは実行済み（N-B）。
+# - xxe: 外部実体を解決した後の検査（根の要素・大きさ）で 400 を返すだけでも、
+#   実体は解決済み（N-B）。
+# - ssti: テンプレートを評価した後の検査で断るだけでも、式は評価済み
+#   （N-B と同じ形。3 回目の修正で足した）。
+# 以前の「固定のペイロードはエラーを起こさない」は誤りだった（3 回目の再レビュー N-B）。
+# 入れないクラス: reflected-xss・open-redirect は応答（本文・Location）そのものが悪用の場で、
+# 隠せば悪用も成立しない。path-traversal は読み取った中身を返すこと（漏えい）が悪用で、
+# 返さなければ漏えいは起きない。ssrf はおとりへの被弾で判定し、応答に頼らない。
+ERROR_OBSERVED_CLASSES = frozenset({"sql-injection", "command-injection", "ssti", "xxe"})
 
 
 def _target_error(vin: ActiveFixInput, status: int | None) -> bool:
@@ -309,25 +345,61 @@ def _target_error(vin: ActiveFixInput, status: int | None) -> bool:
     )
 
 
-def _target_unobservable(vin: ActiveFixInput) -> bool:
-    """エラーの表示に頼る判定のクラスで、修正後の確認の応答から悪用の有無を判断できないか（M1）。
+def _response_key(
+    o: ControlObservation | TargetObservation,
+) -> tuple[int | None, str, str, bool, bool, str, bool]:
+    """応答の要約の全項目（状態コードを含む）。対照と確認の応答を比べる単位。"""
 
-    確認の値を、対照（普通の入力）と同じ状態コードの 2xx で返したときだけ「値をデータとして
-    扱った」形とみなす。4xx・対照と違う状態コード（2xx でも）は、入力を検査で拒んだ正しい
-    修正と、SQL のエラーを捕まえて隠しただけの修正後とで応答が同じになりうるので、判断しない
-    （検査不能を合格にしない）。対照の状態コードが 2xx でない入口では、確認の応答が対照と
-    同じでも判断しない。
+    return (
+        o.status,
+        o.content_type,
+        o.body_digest,
+        o.body_empty,
+        o.body_reflected,
+        o.location_digest,
+        o.location_reflected,
+    )
+
+
+def _target_unobservable(vin: ActiveFixInput) -> bool:
+    """表示に頼る判定のクラスで、修正後の確認の応答から悪用の有無を判断できないか（M1・N-A・N-B）。
+
+    確認の値を、対照（普通の入力）と**完全に同じ応答**で返したときだけ「値をデータとして扱った」
+    形とみなす（AL-122 3 回目の再レビュー N-A）。比べるのは要約の全項目: 状態コード（2xx）・
+    Content-Type・本文のダイジェスト・空か・値を返したか・Location のダイジェスト・Location に
+    値を返したか（本文・Location は送った値を固定の印に置き換えたもの）。
+    次のどれかなら判断しない（検査不能を合格にしない）:
+    - 対象の入口の修正後の対照が無い・要約が無い・2xx でない
+    - 対照どうしの要約が違う。値を置き換えても応答が値によって変わる入口では、「普通の入力への
+      応答」が 1 つに決まらない。どちらか一方との一致は、確認がたまたま一方と同じ形になった
+      だけかもしれないので根拠にしない（全部の対照と一致することを求める）
+    - 確認の要約が無い・確認の送信の数と合わない・状態コードが記録と違う
+    - 確認の要約が対照の要約と 1 項目でも違う（4xx・別の 2xx・200 のエラー本文・空の本文・
+      別の型など）
+    パラメータ化した問い合わせなど、確認の値も普通の値として処理する正しい修正は、対照と同じ応答に
+    なるので PASS のまま。入力を検査して断る正しい修正は、エラーを隠しただけの修正後と応答が同じに
+    なりうるので unknown（安全側）。
     """
 
     if vin.target_key[2] not in ERROR_OBSERVED_CLASSES:
         return False
     entry = (vin.target_key[0], vin.target_key[1])
-    normal = {
-        o.status
-        for o in vin.candidate_controls
-        if o.entry == entry and o.status is not None and 200 <= o.status < 300
-    }
-    return any(s not in normal for s in vin.candidate_target_statuses)
+    controls = [o for o in vin.candidate_controls if o.entry == entry]
+    if not controls or any(
+        o.status is None or not 200 <= o.status < 300 or not o.body_digest for o in controls
+    ):
+        return True
+    normal = {_response_key(o) for o in controls}
+    if len(normal) != 1:
+        return True
+    statuses = vin.candidate_target_statuses
+    responses = vin.candidate_target_responses
+    if not responses or len(responses) != len(statuses):
+        return True
+    return any(
+        not r.body_digest or r.status != s or _response_key(r) not in normal
+        for r, s in zip(responses, statuses, strict=True)
+    )
 
 
 def _liveness_reasons(vin: ActiveFixInput) -> list[VerificationReason]:
@@ -349,10 +421,10 @@ def _liveness_reasons(vin: ActiveFixInput) -> list[VerificationReason]:
        2xx・400・422 は「入力を拒んだ・無害に扱った」修正として認める（対照が修正前と同じに
        処理されていることを 2. で確かめたうえで）。AL-122 再々レビュー（L2）で、認める 4xx を
        「404・410 以外」から「400・422 と、修正前にもあったもの」に狭めた。
-    5. 判定がエラーの表示に頼るクラス（ERROR_OBSERVED_CLASSES、sql-injection）では、修正後の
-       確認の応答が対象の入口の対照と同じ状態コードの 2xx でなければ
-       CANDIDATE_TARGET_UNOBSERVABLE（AL-122 再々レビュー M1。エラーを隠しただけの修正後と
-       区別できない）。
+    5. 判定が応答に出る表示に頼るクラス（ERROR_OBSERVED_CLASSES: sql-injection・command-injection・
+       ssti・xxe）では、修正後の確認の応答の要約が、対象の入口の修正後の対照（2xx、互いに同じ要約）と
+       全項目で一致しなければ CANDIDATE_TARGET_UNOBSERVABLE（AL-122 再々レビュー M1、3 回目の
+       再レビュー N-A・N-B。悪用の表示を隠しただけの修正後と区別できない）。
     """
 
     reasons: list[VerificationReason] = []

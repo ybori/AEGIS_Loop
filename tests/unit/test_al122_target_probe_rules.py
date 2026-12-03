@@ -21,7 +21,12 @@ from dataclasses import replace
 import pytest
 
 from aegis_core.states import VerificationResult
-from aegis_core.verification import ActiveFixInput, ControlObservation, verify_active_fix
+from aegis_core.verification import (
+    ActiveFixInput,
+    ControlObservation,
+    TargetObservation,
+    verify_active_fix,
+)
 
 pytestmark = pytest.mark.safety
 
@@ -113,8 +118,25 @@ def test_sqli_target_4xx_equal_to_4xx_control_is_still_unobservable() -> None:
 def test_sqli_target_handled_like_the_control_passes() -> None:
     # 確認の値を、対照と同じ 2xx の通常の応答で返した（パラメータ化した問い合わせで、
     # 値をデータとして扱った形）。
-    v = verify_active_fix(_in(SQLI, base_target=(500,), cand_target=(200,)))
+    # AL-122 3 回目の再レビュー（N-A）: 状態コードだけでなく、確認の応答の要約も対照と
+    # 同じであることを入力に足した（要約が無い・違う場合は unknown。
+    # `test_al122_target_summary_rules.py`）。
+    same = TargetObservation(
+        status=200,
+        content_type="text/html",
+        body_digest=PAGE,
+        body_empty=False,
+        body_reflected=False,
+    )
+    vin = replace(
+        _in(SQLI, base_target=(500,), cand_target=(200,)), candidate_target_responses=(same,)
+    )
+    v = verify_active_fix(vin)
     assert v.result is VerificationResult.PASS, v.reasons
+    # 同じ状態コードでも、確認の応答の要約が無ければ判断しない（N-A）
+    v = verify_active_fix(_in(SQLI, base_target=(500,), cand_target=(200,)))
+    assert v.result is VerificationResult.UNKNOWN, v.reasons
+    assert UNOBSERVABLE in {r.value for r in v.reasons}
 
 
 def test_sqli_every_target_send_must_be_observable() -> None:

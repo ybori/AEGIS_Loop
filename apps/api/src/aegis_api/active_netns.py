@@ -9,6 +9,8 @@
 結果には確認済み所見に加え、送信ごとの到達の有無（AL-056）を含める。到達の記録が欠けた・形が
 おかしい結果は読み飛ばさず NetnsTesterError にする（到達できなかった送信を落とすと、検査できなかった
 側を「所見なし」に見せてしまうため）。
+AL-122: 送信ごとの状態コードと、届いた送信の応答の要約（対照は `control`、攻撃のクラスは
+`response`。3 回目の再レビュー N-A）も含める。欠ける・形が違う記録は同じく NetnsTesterError にする。
 
 AL-069（送信ごとの停止判定）: コンテナは束ごとに 1 つのまま、各送信の直前にホストの判定を待つ。
 - 起動部（`python -c` の固定の 1 行）が標準入力から長さ付きで検査器のソースを読み、実行する
@@ -109,18 +111,11 @@ def _read_spec(d: dict[str, object]) -> ProbeSpec | None:
     return spec if spec_ok(spec) else None
 
 
-def _read_control(
-    spec: ProbeSpec, reached: bool, raw: object
-) -> tuple[bool, ControlResponse | None]:
-    """対照の応答の要約を読む（AL-122 再レビュー N1）。(形が正しいか, 要約)。
+def _read_summary(raw: object) -> ControlResponse | None:
+    """応答の要約（ControlResponse の形の辞書）を読む。形が違えば None。"""
 
-    届いた対照の要求には要約が要り、それ以外（攻撃のクラス・届かなかった送信）には無いこと。
-    """
-
-    if spec.cls != CONTROL_CLASS or not reached:
-        return raw is None, None
     if not isinstance(raw, dict) or set(raw) != _CONTROL_KEYS:
-        return False, None
+        return None
     ctype, body, loc = raw["content_type"], raw["body_digest"], raw["location_digest"]
     flags = (raw["body_empty"], raw["body_reflected"], raw["location_reflected"])
     if (
@@ -132,8 +127,8 @@ def _read_control(
         or (loc != "" and _DIGEST_RE.fullmatch(loc) is None)
         or not all(isinstance(f, bool) for f in flags)
     ):
-        return False, None
-    return True, ControlResponse(
+        return None
+    return ControlResponse(
         content_type=ctype,
         body_digest=body,
         body_empty=flags[0],
@@ -141,6 +136,26 @@ def _read_control(
         location_digest=loc,
         location_reflected=flags[2],
     )
+
+
+def _read_summaries(
+    spec: ProbeSpec, reached: bool, raw_control: object, raw_response: object
+) -> tuple[bool, ControlResponse | None, ControlResponse | None]:
+    """送信の記録の応答の要約を読む。(形が正しいか, 対照の要約, 確認の要約)。
+
+    - 届かなかった送信: どちらの要約も無いこと。
+    - 届いた対照の要求（AL-122 再レビュー N1）: 対照の要約があり、確認の要約は無いこと。
+    - 届いた攻撃のクラスの送信（AL-122 3 回目の再レビュー N-A）: 確認の要約があり、対照の要約は
+      無いこと。要約が欠ける・形が違う記録は拒否する（判定が確認の応答を比べられなくなるため）。
+    """
+
+    if not reached:
+        return raw_control is None and raw_response is None, None, None
+    if spec.cls == CONTROL_CLASS:
+        control = _read_summary(raw_control)
+        return control is not None and raw_response is None, control, None
+    response = _read_summary(raw_response)
+    return response is not None and raw_control is None, None, response
 
 
 def _status_ok(reached: bool, status: object) -> bool:
@@ -176,7 +191,8 @@ def _script(base_url: str, specs: Sequence[ProbeSpec], marker: str, gate_marker:
         "_OUT = {\n"
         '    "findings": [_f.__dict__ for _f in _RES.findings],\n'
         '    "sends": [dict(_s.spec.__dict__, reached=_s.reached, status=_s.status,'
-        " control=(_s.control.__dict__ if _s.control is not None else None))"
+        " control=(_s.control.__dict__ if _s.control is not None else None),"
+        " response=(_s.response.__dict__ if _s.response is not None else None))"
         " for _s in _RES.sends],\n"
         "}\n"
         f"print({marker!r} + _json.dumps(_OUT), flush=True)\n"
@@ -220,11 +236,19 @@ def _parse_result(stdout: str, marker: str) -> ActiveRunResult | None:
                 or not _status_ok(d["reached"], d.get("status"))
             ):
                 raise NetnsTesterError("malformed send record in tester result")
-            ok, control = _read_control(spec, d["reached"], d.get("control"))
+            ok, control, response = _read_summaries(
+                spec, d["reached"], d.get("control"), d.get("response")
+            )
             if not ok:
-                raise NetnsTesterError("malformed control summary in tester result")
+                raise NetnsTesterError("malformed response summary in tester result")
             sends.append(
-                ProbeSend(spec=spec, reached=d["reached"], status=d.get("status"), control=control)
+                ProbeSend(
+                    spec=spec,
+                    reached=d["reached"],
+                    status=d.get("status"),
+                    control=control,
+                    response=response,
+                )
             )
         return ActiveRunResult(findings=findings, sends=tuple(sends))
     return None

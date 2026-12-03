@@ -273,10 +273,15 @@ def test_patched_twin_of_each_class_still_passes(g: dict[str, str]) -> None:
     # ssrf はおとりの無いラボでは送らない（修正前でも再現しない）ので除く（従来どおり unknown）。
     key = (g["path"], g["param"], g["class"])
     v = _reverify(_Patched, specs=[ProbeSpec(*key)], key=key)
-    if g["class"] == "sql-injection":
-        # AL-122 再々レビュー（M1）で pass から unknown に厳しくした。双子（`int()` の検査で
-        # `400 bad id`）は、SQL のエラーを捕まえて `400 bad id` を返すだけの直っていない修正後と、
-        # 対照・確認の応答が完全に同じで区別できない（`test_al122_oracle_gaps.py`）。
+    if g["class"] in {"sql-injection", "xxe"}:
+        # AL-122 再々レビュー（M1）で sql-injection を pass から unknown に厳しくした。
+        # 双子（`int()` の検査で `400 bad id`）は、SQL のエラーを捕まえて `400 bad id` を返すだけの
+        # 直っていない修正後と、対照・確認の応答が完全に同じで区別できない
+        # （`test_al122_oracle_gaps.py`）。
+        # 3 回目の再レビュー（N-B）で xxe も pass から unknown に厳しくした。双子は外部実体を
+        # 解決せずに文書の残り（`<?xml …?><r></r>`）を返し、確認の応答が対照（値をそのまま返す）と
+        # 違う。外部実体を解決した後に検査で隠すだけの修正後と、応答だけでは区別できない
+        # （`test_al122_target_summary.py`）。
         # 正しい修正でも安全側に unknown。
         assert v.result is VerificationResult.UNKNOWN, v.reasons
         assert {r.value for r in v.reasons} == {"candidate_target_unobservable"}

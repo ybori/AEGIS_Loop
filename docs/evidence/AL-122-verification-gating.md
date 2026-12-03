@@ -207,3 +207,92 @@ unknown（確定的な不合格の理由があれば従来どおり fail）。
 - low（M1 の残り）: SQL のエラーを捕まえて対照と同じ 200 の通常の応答を返す修正後は PASS（上の表）。新しいペイロードは ADR-032 の変更。
 - 安全側: sql-injection を 4xx で拒んで直した正しい修正（合成アプリの双子を含む）は unknown。ADR-020 の追記の ADR 案で利用者の判断を待つ。
 - この修正そのものの独立した再レビュー（ADR-034 条件 4）は未実施。
+
+## 3 回目の再レビュー（2026-12-03）の指摘への対応
+- 根拠: 独立の 3 回目の再レビュー（ADR-034 条件 4。再々レビューの M1・L1・L2・L3・I4 の修正の確認）の N-A（medium、潜在）・N-B・N-C（low）・
+  I-1（info）。判定は FAIL（N-A が未解決）だった。L2・L3 は閉じ、L1・I4 は対応済みとされた。
+- ベース: `1b1b5c5` / ブランチ: `claude/al-122-rereview-fixes`
+- 使ったもの: 合成アプリ（`tests/fixtures/vulnlab`、127.0.0.1）、試験とプローブの中で起動するループバックのスタブ、実 Docker はローカルに
+  ある固定イメージだけ。送ったのはリポジトリの固定のペイロード（`active_tester._payload`）だけで、ペイロードとカタログ（ADR-032）は
+  変えていない。command-injection の代役はシェルの解釈を Python で模すだけ（シェルは起動しない）。外部の宛先は使っていない。
+  依存の追加・版の変更は無い。
+- 設計: ADR-020 の追記「3 回目の再レビュー（2026-12-03）での追加」（決定 10.〜12. と ADR 案）。Issue: [AL-122](../issues/AL-122.md) の同名の節。
+
+### 変えたこと
+| 指摘 | 修正前（`1b1b5c5`） | 修正後 |
+|---|---|---|
+| N-A | sql-injection の確認は状態コードだけを対照と比べる（同じ 2xx なら判断する） | 検査器が確認の応答の要約を記録し（netns の結果も形を検査）、対照（2xx、2 つの対照どうしも同じ要約）と全項目で一致しなければ `candidate_target_unobservable` |
+| N-B | 規則は sql-injection だけ（「他のクラスの固定のペイロードはエラーを起こさない」） | sql-injection・command-injection・ssti・xxe。誤った理由の記述は訂正（注を足し、元の文は残す） |
+| N-C | 回数の制限の 200・400 は PASS | 上の 4 クラスでは unknown。reflected-xss・path-traversal・open-redirect は既知の制限 |
+| I-1 | 受入基準「双子（7 クラス）は PASS」に注が無い | sql-injection・xxe の双子が unknown になった旨の注と、判断（ADR 案）へのリンク |
+
+### 修正前後の比較（実測、2026-12-03）
+3 回目の再レビューのプローブ（`probe_r3.py`。リポジトリの外の一時のスクリプト。変更していない）を `1b1b5c5` と修正後で実行した。
+修正前の側は合成アプリ（`VulnLab`。command-injection の行だけ、同じ模擬のアプリ）。変わった行と、確かめるべき参照の行を載せる
+（他の行は両方で同じ）。
+
+| 修正後の代役 | 修正前（1b1b5c5） | 修正後 |
+|---|---|---|
+| sql-injection: SQL のエラーを捕まえて `200 invalid id`（代役の中で `OperationalError` が起きる） | **pass** | unknown（`candidate_target_unobservable`） |
+| 同じく 200 の JSON のエラー | **pass** | unknown（同上） |
+| 同じく本文が空の 200 | **pass** | unknown（同上） |
+| 同じく 400・204・422（前回の M1） | unknown | unknown |
+| 同じく 302 /error・404 | unknown | unknown（`candidate_target_error`・`candidate_target_unobservable`） |
+| 同じく `rows = []`（対照と本文まで同じ `200 user: []`） | pass | **pass**（残るリスク。正しい修正と区別できない） |
+| 参考: パラメータ化した正しい修正（確認に `200 user: []`） | pass | pass |
+| 参考: 合成アプリの sql-injection の双子 | unknown | unknown |
+| command-injection: 注入した `echo` の実行後に、stderr があれば 400 | **pass** | unknown（`candidate_target_unobservable`） |
+| command-injection: 検査を足していない同じアプリ（基準） | fail（`repro_still_fails`） | fail（`repro_still_fails` に `candidate_target_unobservable` も付く。確定的な不合格が優先） |
+| xxe: 外部実体を解決した後、大きさが 64 文字を超えれば 400 | **pass** | unknown（同上） |
+| xxe: 外部実体を解決した後、根の要素が `<user>` でなければ 400 | **pass** | unknown（同上） |
+| 合成アプリの双子: path-traversal・ssti・command-injection | pass | pass |
+| 合成アプリの双子: xxe | pass | **unknown**（`candidate_target_unobservable`。安全側、ADR 案） |
+| sql-injection: 修正していないアプリ ＋ 入口ごとに 2 本までの制限で `200 too many requests` | **pass** | unknown（同上） |
+| reflected-xss: 同じ制限で 200・400 | pass | **pass**（既知の制限、N-C の残り） |
+| reflected-xss: 同じ制限で 429 | unknown | unknown |
+| netns の台本と同じプロセスの検査器の送信の記録・所見（3 つの代役） | 一致 | 一致（台本は変えていない部分の比較。要約の一致は下の試験で確かめた） |
+
+退けた案の実測（xxe に状態コードだけの規則を掛けた場合。一時のスクリプトで判定の関数を差し替えて実行）:
+
+| xxe の修正後の代役 | 採った規則（要約の完全一致） | 状態コードだけ（退けた案） |
+|---|---|---|
+| 合成アプリの双子 | unknown | pass |
+| 外部実体を解決した後、根の要素の検査で 400 | unknown | unknown |
+| 外部実体を解決した後、根の要素の検査で 200 の `invalid document` | unknown | **pass** |
+| 外部実体を解決した後、大きさの検査で 200 の `invalid document` | unknown | **pass** |
+
+### 新しい試験が修正前に落ちること（`1b1b5c5` のまま、新しい試験だけを足して実行）
+- `tests/integration/test_al122_target_summary.py`（54 件）: **42 failed・12 passed**。通った 12 件は、修正前から正しく振る舞う場面
+  （パラメータ化した正しい修正の PASS 2 件、前回の M1 の代役 5 件の unknown、command-injection の代役の基準の fail、command-injection・
+  ssti の双子の PASS、sql-injection の制限の 400 の unknown、攻撃の送信に対照の要約が付いた記録の拒否）。
+- `tests/unit/test_al122_target_summary_rules.py`（64 件）: 新しい型 `TargetObservation` が無いので収集で失敗する（1 error）。
+
+### 既存の試験の変更（厳しくする方向、または同じ主張のまま新しい根拠を入力に足しただけ）
+- `tests/integration/test_al122_n1_liveness.py`: 合成アプリの xxe の双子の期待を PASS から unknown（`candidate_target_unobservable` だけ）に
+  改めた（N-B）。sql-injection は unknown のまま、他の 5 クラスは PASS のまま。
+- `tests/unit/test_al122_target_probe_rules.py`: `test_sqli_target_handled_like_the_control_passes` の入力に対照と同じ確認の応答の要約を
+  足した（期待は PASS のまま）。要約が無ければ unknown の確かめを足した。
+- `tests/integration/test_al122_netns_status.py`: 届いた攻撃の送信の記録に正しい形の確認の応答の要約を足した（状態コード・値・対照の
+  要約・許可の拒否が、要約の欠けで先に落ちずに本来の理由で確かめられるように）。修正前に受け入れていた要約の無い記録は、いまは拒否する
+  （新しい試験）。
+弱めた・飛ばした・消した試験は無い。
+
+### 結果（2026-12-03、この環境）
+- `uv run ruff check .`: All checks passed（終了コード 0）/ `uv run ruff format --check .`: 702 files already formatted（0）/
+  `uv run mypy`: Success: no issues found in 130 source files（0）
+- `scripts/check-python.sh -q -rs tests/*/test_al122*.py tests/unit/test_verify_active_fix.py tests/integration/test_active_reverify.py
+  tests/integration/test_app_lab_docker.py`（実 Docker の `test_al122_reverify_docker.py`・`test_app_lab_docker.py` を含む）:
+  - 修正前（`1b1b5c5`、新しい試験なし）: **323 passed**・safety の SKIP 0（319.0 秒）
+  - 修正後: **441 passed**・safety の SKIP 0（337.2 秒。うち 118 件が今回の新しい 2 ファイル）。実 Docker のラボでも、双子（対象は XSS）は
+    PASS、全要求に空の 200 は unknown のまま。
+- `scripts/check-python.sh -q -rs tests -k "active or verif or liveness or reverify or campaign or al091 or explanation or netns or components
+  or image_pinning" --ignore-glob="*docker*"`: **846 passed**・safety の SKIP 0（334.1 秒）。
+- 全試験（`scripts/check-python.sh` の全体）は実行していない（ADR-034 条件 3 はコーディネータの全体の実行に依存する）。
+
+### 残るリスク（3 回目の再レビュー後）
+- low（M1・N-A の残り）: 悪用の表示を隠したうえで対照と本文まで同じ応答を返す修正後（`rows = []` の形）は PASS（上の表）。
+  新しいペイロードは ADR-032 の変更。
+- low（N-C の残り）: reflected-xss・path-traversal・open-redirect で、回数の制限が 200・400 を返す修正後は PASS（上の表）。
+- 安全側: xxe の正しい修正（合成アプリの双子を含む）は unknown。ADR-020 の追記の ADR 案で利用者の判断を待つ。command-injection・ssti でも、
+  入力を検査して断る正しい修正・確認の値だけをエスケープする正しい修正・2 つの対照の応答が違う入口は unknown。
+- この修正そのものの独立した再レビュー（ADR-034 条件 4）は未実施。
