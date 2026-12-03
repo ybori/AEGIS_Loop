@@ -7,7 +7,7 @@
 Trivy の DB 取得（``fetch_db``）はコンテナ自身がネットワークを使うが、イメージの取得とは
 別であることを同じ方法で確かめる（``--network bridge`` でもイメージは取得しない）。
 
-Docker が無ければ skip。環境依存のため safety マーカーは付けない（引数の確認は
+Docker が無ければ skip。safety 付き（AL-115、SKIP 不可）。（引数の確認は
 tests/unit/test_components.py が Docker 非依存・safety で行う）。
 """
 
@@ -40,7 +40,11 @@ def _docker_ready() -> bool:
     return r.returncode == 0
 
 
-pytestmark = pytest.mark.skipif(not _docker_ready(), reason="docker not available")
+# AL-115: 実 Docker の安全試験。SKIP はリリース不可（CI が固定イメージを取得）
+pytestmark = [
+    pytest.mark.safety,
+    pytest.mark.skipif(not _docker_ready(), reason="docker not available"),
+]
 
 
 def _absent() -> bool:

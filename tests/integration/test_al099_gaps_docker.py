@@ -2,7 +2,7 @@
 
 固定イメージを使い、取得しない（--pull never）。
 
-Docker か固定イメージが無ければ skip する（環境依存のため safety マーカーは付けない。判定の論理は
+Docker か固定イメージが無ければ skip する（safety 付き（AL-115、SKIP 不可）。判定の論理は
 tests/integration/test_snapshot_collisions.py と tests/contract/test_al099_scanner_gaps.py が
 Docker なし・safety で保証する）。
 
@@ -58,6 +58,9 @@ from tests.integration.test_scan_worker import Ctx, _setup
 from tests.integration.test_semgrep_skips_docker import needs_image as needs_semgrep
 from tests.repo_support import commit_raw_paths
 from tests.trivy_fake_db import write_empty_db
+
+# AL-115: 実 Docker の安全試験。SKIP はリリース不可（CI が固定イメージを取得）
+pytestmark = pytest.mark.safety
 
 REAL = b"import os\n\n\ndef run(cmd):\n    os.system(cmd)\n"
 DECOY = b"def run(cmd):\n    return cmd\n"

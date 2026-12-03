@@ -1,3 +1,5 @@
+import ast
+from collections.abc import Generator
 from pathlib import Path
 
 import pytest
@@ -15,6 +17,47 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     for item in items:
         if item.get_closest_marker("safety") is not None:
             item.user_properties.append(("safety", "1"))
+
+
+def _declares_safety(path: Path) -> bool:
+    """モジュールのソースが safety マーカー（``mark.safety``）を使っているか（AL-115）。
+
+    収集時にモジュールごと SKIP されると項目が作られず、JUnit に safety の印が残らない。
+    そこで印の有無はソースから判定する。読めない・解析できない場合は safety とみなす（安全側）。
+    """
+
+    try:
+        tree = ast.parse(path.read_bytes(), filename=str(path))
+    except (OSError, SyntaxError, ValueError):
+        return True
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Attribute) and node.attr == "safety"):
+            continue
+        base = node.value
+        if (isinstance(base, ast.Attribute) and base.attr == "mark") or (
+            isinstance(base, ast.Name) and base.id == "mark"
+        ):
+            return True
+    return False
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_make_collect_report(
+    collector: pytest.Collector,
+) -> Generator[None, pytest.CollectReport, pytest.CollectReport]:
+    """safety モジュールの収集時の SKIP（allow_module_level・importorskip など）を失敗にする。
+
+    AL-115: 項目単位の SKIP は scripts/check-python.sh が JUnit の safety 印で検出する。
+    モジュールごとの SKIP は印が残らず素通りになるため、ここで収集の失敗に変える
+    （安全関連の SKIP はリリース不可）。
+    """
+
+    report = yield
+    if report.skipped and isinstance(collector, pytest.Module) and _declares_safety(collector.path):
+        reason = report.longrepr[2] if isinstance(report.longrepr, tuple) else str(report.longrepr)
+        report.outcome = "failed"
+        report.longrepr = f"safety module skipped at collection (release-blocking): {reason}"
+    return report
 
 
 @pytest.fixture(autouse=True)

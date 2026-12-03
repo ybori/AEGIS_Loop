@@ -1,6 +1,6 @@
 """AL-048: 実 Docker（固定 Semgrep イメージの python3、隔離テンプレート）でのコードの地図の抽出。
 
-Docker・イメージが無ければ skip。環境依存のため safety マーカーは付けない（出力の検証・打ち切りの
+Docker・イメージが無ければ skip。safety 付き（AL-115、SKIP 不可）。（出力の検証・打ち切りの
 扱いは tests/security/test_codemap_untrusted.py が Docker なしで保証する）。
 コンテナ内（Python 3.12）の出力が、ホスト（Python 3.13）で同じ解析器を動かした結果と一致することと、
 フィクスチャの経路が切り出せることを確かめる。
@@ -35,7 +35,11 @@ def _image_present() -> bool:
     )
 
 
-pytestmark = pytest.mark.skipif(not _image_present(), reason="docker or pinned image unavailable")
+# AL-115: 実 Docker の安全試験。SKIP はリリース不可（CI が固定イメージを取得）
+pytestmark = [
+    pytest.mark.safety,
+    pytest.mark.skipif(not _image_present(), reason="docker or pinned image unavailable"),
+]
 
 
 def test_codemap_in_container_matches_host(tmp_path: Path) -> None:

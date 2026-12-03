@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # pytest を実行し、safety マーカー付き試験の SKIP/XFAIL を失敗として扱う（03-testing: 安全関連の SKIP はリリース不可）。
+# safety モジュールの収集時の SKIP（モジュールごと）は tests/conftest.py が収集の失敗に変える（AL-115）。
+# この関門の試験は tests/unit/test_check_python_gate.py。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 report="$(mktemp)"

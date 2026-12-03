@@ -1,6 +1,6 @@
 """AL-092: 実 Gitleaks 8.30.1・実 Trivy 0.76.2（固定イメージ、取得しない）で欠けの記録を確かめる。
 
-Docker か固定イメージが無ければ skip する（環境依存のため safety マーカーは付けない。判定の論理は
+Docker か固定イメージが無ければ skip する（safety 付き（AL-115、SKIP 不可）。判定の論理は
 tests/contract/test_gitleaks_trivy_gaps.py が Docker なし・safety で保証する）。
 
 - Gitleaks: 既定の許可リストを外した固定設定で、以前は黙って飛ばされた場所の秘密値が指摘されること。
@@ -39,6 +39,9 @@ from tests.contract.test_gitleaks_trivy_gaps import (
     TOKEN_LINE,
 )
 from tests.trivy_fake_db import empty_bolt, write_empty_db
+
+# AL-115: 実 Docker の安全試験。SKIP はリリース不可（CI が固定イメージを取得）
+pytestmark = pytest.mark.safety
 
 DOCKER = shutil.which("docker")
 LEGACY_CONFIG = "[extend]\nuseDefault = true\n"  # AL-092 より前の固定設定

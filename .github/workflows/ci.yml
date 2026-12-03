@@ -15,7 +15,8 @@ env:
 jobs:
   python:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # AL-115: 実 Docker の安全試験（固定イメージの取得を含む）を必ず実行するため 15 分から延長
+    timeout-minutes: 40
     steps:
       # actions は SHA 固定（タグは可変のため）。SHA の対応版はコメント参照
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -28,6 +29,21 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
+      # AL-115: 実 Docker の安全試験（safety）が使う固定イメージをダイジェストで事前に取得する。
+      # 参照は製品の定数から読む（scripts/pinned_images.py）。取得できなければここで失敗する。
+      # 試験は --pull never で動くため、取得していないイメージの試験は SKIP になり関門で失敗する。
+      - name: Pre-pull pinned images by digest
+        shell: bash
+        run: |
+          uv run python -I scripts/pinned_images.py > "$RUNNER_TEMP/pinned-images.txt"
+          test -s "$RUNNER_TEMP/pinned-images.txt"
+          while read -r ref; do
+            case "$ref" in
+              *@sha256:????????????????????????????????????????????????????????????????) ;;
+              *) echo "not a digest reference: $ref" >&2; exit 1 ;;
+            esac
+            docker pull "$ref"
+          done < "$RUNNER_TEMP/pinned-images.txt"
       - name: Tests (safety tests must not be skipped)
         run: scripts/check-python.sh
 

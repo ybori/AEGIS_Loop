@@ -1,6 +1,6 @@
 """AL-045: 再現テスト（security_tests/）を実コンテナで実行し、判定まで通す。
 
-docker または固定イメージが無ければ skip する。環境依存のため safety マーカーは付けない
+docker または固定イメージが無ければ skip する。safety 付き（AL-115、SKIP 不可）。
 （判定・読み方・件数比較は tests/unit/test_repro_*.py の safety テストで検証する）。
 合成プロジェクトのみ。
 """
@@ -25,6 +25,9 @@ from aegis_api.test_runner import test_manifest_digest as manifest_digest
 from aegis_core.states import VerificationResult
 from aegis_core.verification import SideResult, VerificationInput, verify
 from aegis_core.verification import TestOutcome as Outcome
+
+# AL-115: 実 Docker の安全試験。SKIP はリリース不可（CI が固定イメージを取得）
+pytestmark = pytest.mark.safety
 
 
 def _image_ready() -> bool:
