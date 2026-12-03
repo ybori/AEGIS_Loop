@@ -67,8 +67,13 @@ class VerificationReason(StrEnum):
     # 能動検査の再検証（AL-122 / AL-054 H-1 の残り）: 修正後が修正前と同じ到達の振る舞いを示せない。
     # どれも判断不能（応答が来ても、検査器が対象のコードを通ったと言えない）
     CONTROL_NOT_COMPARABLE = "control_not_comparable"  # 無害な対照の要求が両側で揃っていない
-    CANDIDATE_CONTROL_MISMATCH = "candidate_control_mismatch"  # 対照の応答の種類が修正前と違う
-    CANDIDATE_TARGET_ERROR = "candidate_target_error"  # 対象の入口への確認が 5xx・新たな 404
+    CANDIDATE_CONTROL_MISMATCH = "candidate_control_mismatch"  # 対照の応答が修正前と違う
+    CANDIDATE_TARGET_ERROR = (
+        "candidate_target_error"  # 対象の入口への確認が 5xx・新たな 404・410 等
+    )
+    # AL-122 再レビュー（N1）: 対象の入口の対照の応答に、入口が動いている手がかりが無い
+    # （空の本文・404・410・5xx で、対照の値も返さない。消えた入口と区別できない）
+    CONTROL_NOT_INFORMATIVE = "control_not_informative"
     # AL-072 / ADR-026 Q2: 対象が元の検査に無く、同じプロセスで動く再現テストの失敗→合格だけが
     # 「直った」の根拠。テストの報告は偽装できるため判断不能（unknown）とする
     REPRO_ONLY_IN_PROCESS = "repro_only_in_process"
@@ -175,6 +180,31 @@ def _host_repro_reasons(vin: VerificationInput) -> tuple[list[VerificationReason
     return reasons, fixed
 
 
+# 入口ごとに要る、互いに異なる対照の値の数（AL-122 再レビュー N1）
+MIN_CONTROLS_PER_ENTRY = 2
+
+
+@dataclass(frozen=True)
+class ControlObservation:
+    """無害な対照の要求 1 本の応答の要約（AL-122 再レビュー N1）。
+
+    value は再検証ごとに乱数で作った無害な値（両側で同じ値を送る）。status は応答の状態コード
+    （届かなければ None）。他は応答の要約（`aegis_adapters.active_tester.ControlResponse`）:
+    本文・Location は対照の値を固定の印に置き換えたうえでダイジェストにする。body_digest が空なら
+    要約が無い（比べられない）。
+    """
+
+    entry: tuple[str, str]
+    value: str
+    status: int | None
+    content_type: str = ""
+    body_digest: str = ""
+    body_empty: bool = True
+    body_reflected: bool = False
+    location_digest: str = ""
+    location_reflected: bool = False
+
+
 @dataclass(frozen=True)
 class ActiveFixInput:
     """能動検査（動的）での修正の再検証入力（AL-037 / ADR-020, ADR-024）。
@@ -196,52 +226,112 @@ class ActiveFixInput:
     baseline_probes_reached: int = 0
     candidate_probes_sent: int = 0
     candidate_probes_reached: int = 0
-    # AL-122（AL-054 H-1 の残り）: 各側の、無害な対照の要求（入口 (path, param) ごとに 1 本）の
-    # 応答の状態コード（届かなければ None）と、対象の入口への確認（target_key の spec）の応答の
-    # 状態コード。既定の空は「対照を送っていない」で、PASS にはならない。
-    baseline_control_statuses: tuple[tuple[tuple[str, str], int | None], ...] = ()
-    candidate_control_statuses: tuple[tuple[tuple[str, str], int | None], ...] = ()
+    # AL-122（AL-054 H-1 の残り）・再レビュー（N1）: 各側の、無害な対照の要求（入口 (path, param)
+    # ごとに MIN_CONTROLS_PER_ENTRY 本以上、値は両側で同じ）の応答の要約と、対象の入口への確認
+    # （target_key の spec）の応答の状態コード。既定の空は「対照を送っていない」で、PASS には
+    # ならない。
+    baseline_controls: tuple[ControlObservation, ...] = ()
+    candidate_controls: tuple[ControlObservation, ...] = ()
     baseline_target_statuses: tuple[int | None, ...] = ()
     candidate_target_statuses: tuple[int | None, ...] = ()
+    # open-redirect を確かめる入口。正しい修正でも無害な値への Location が変わりうる（例: 値 → "/"）
+    # ので、対照の Location の違いだけは許す（状態コード・本文などは同じでなければならない）。
+    redirect_entries: frozenset[tuple[str, str]] = frozenset()
 
 
-def _status_class(status: int) -> int:
-    return status // 100
+def _same_control_response(b: ControlObservation, c: ControlObservation, redirect: bool) -> bool:
+    """同じ値の対照への応答が、修正前と修正後で同じか（状態コードは完全一致）。"""
+
+    if (
+        b.status != c.status
+        or b.content_type != c.content_type
+        or b.body_digest != c.body_digest
+        or b.body_empty != c.body_empty
+        or b.body_reflected != c.body_reflected
+    ):
+        return False
+    if redirect:
+        # open-redirect の入口: Location の有無だけを比べる（本文は上で一致を求めた）
+        return bool(b.location_digest) == bool(c.location_digest)
+    return b.location_digest == c.location_digest and b.location_reflected == c.location_reflected
+
+
+def _control_informative(o: ControlObservation, redirect: bool) -> bool:
+    """対照の応答に、入口が動いている手がかりがあるか。
+
+    対照の値を本文（open-redirect の入口でなければ Location も）に返していれば手がかりあり。
+    返さず、本文が空・404・410・5xx なら、入口が消えた・壊れた応答と区別できない。
+    """
+
+    if o.body_reflected or (o.location_reflected and not redirect):
+        return True
+    return not (o.body_empty or o.status in (404, 410) or (o.status or 0) >= 500)
+
+
+def _target_error(vin: ActiveFixInput, status: int | None) -> bool:
+    """修正後の対象の入口への確認の応答が、対象のコードを通ったと言えない形か。"""
+
+    base = vin.baseline_target_statuses
+    if status is None or status >= 500:
+        return True
+    if status in (404, 410) and status not in base:
+        return True
+    # 修正前に無かった転送（3xx）。open-redirect の修正は転送先を変えるのが本来なので除く
+    return (
+        300 <= status < 400
+        and vin.target_key[2] != "open-redirect"
+        and not any(s is not None and 300 <= s < 400 for s in base)
+    )
 
 
 def _liveness_reasons(vin: ActiveFixInput) -> list[VerificationReason]:
-    """修正後が修正前と同じ到達の振る舞いを示したか（AL-122 / AL-054 H-1 の残り）。
+    """修正後が修正前と同じ到達の振る舞いを示したか（AL-122 / AL-054 H-1 の残り、再レビュー N1）。
 
     PASS の追加条件（満たさなければ判断不能）:
-    1. 無害な対照の要求（固定の値）を、両側で同じ入口の集合に送り、全て応答があった。入口の集合は
-       対象の入口（target_key の path・param）を含む。満たさなければ CONTROL_NOT_COMPARABLE。
-    2. 入口ごとに、修正後の対照の応答の種類（状態コードの百の位: 2xx・3xx・4xx・5xx）が修正前と
-       同じ。入口が消えた（200→404）・全要求が 5xx（200→500）などは CANDIDATE_CONTROL_MISMATCH。
-    3. 修正後の、対象の入口への確認の応答が全てあり、5xx でなく、修正前に無かった 404 でもない。
-       満たさなければ CANDIDATE_TARGET_ERROR（検査器の要求が対象のコードを通ったと言えない）。
-       4xx（404 を除く）・2xx・3xx は「入力を拒んだ・無害に扱った」修正として認める。
+    1. 無害な対照の要求を、両側で同じ（入口・値）の組に送り、全て応答と要約があった。入口ごとに
+       互いに異なる値が MIN_CONTROLS_PER_ENTRY 個以上、重複なし、入口の集合は対象の入口を含む。
+       満たさなければ CONTROL_NOT_COMPARABLE。
+    2. （入口・値）ごとに、修正後の応答が修正前と同じ: 状態コードが完全に一致し、Content-Type・
+       本文のダイジェスト（対照の値を置き換えたもの）・空か・値を返したか・Location
+       （open-redirect の入口は有無だけ）が同じ。空の 200・204・受け皿の 200・別の転送先・
+       410・定数の応答などは CANDIDATE_CONTROL_MISMATCH。
+    3. 対象の入口の対照の応答に、入口が動いている手がかりがある（`_control_informative`）。
+       無ければ CONTROL_NOT_INFORMATIVE（404 のページの反射などで、消えた入口と区別できない）。
+    4. 修正後の、対象の入口への確認の応答が全てあり、5xx でなく、修正前に無かった 404・410・
+       転送（open-redirect を除く）でもない。満たさなければ CANDIDATE_TARGET_ERROR。
+       4xx（404・410 を除く）・2xx は「入力を拒んだ・無害に扱った」修正として認める
+       （対照が修正前と同じに処理されていることを 2. で確かめたうえで）。
     """
 
     reasons: list[VerificationReason] = []
-    base = dict(vin.baseline_control_statuses)
-    cand = dict(vin.candidate_control_statuses)
     entry = (vin.target_key[0], vin.target_key[1])
+    base = {(o.entry, o.value): o for o in vin.baseline_controls}
+    cand = {(o.entry, o.value): o for o in vin.candidate_controls}
+    per_entry: dict[tuple[str, str], int] = {}
+    for e, _v in base:
+        per_entry[e] = per_entry.get(e, 0) + 1
+    observations = (*vin.baseline_controls, *vin.candidate_controls)
     if (
-        len(base) != len(vin.baseline_control_statuses)
-        or len(cand) != len(vin.candidate_control_statuses)
+        len(base) != len(vin.baseline_controls)
+        or len(cand) != len(vin.candidate_controls)
         or not base
         or set(base) != set(cand)
-        or entry not in base
-        or any(v is None for v in (*base.values(), *cand.values()))
+        or entry not in per_entry
+        or any(n < MIN_CONTROLS_PER_ENTRY for n in per_entry.values())
+        or any(o.status is None or not o.body_digest for o in observations)
     ):
         reasons.append(VerificationReason.CONTROL_NOT_COMPARABLE)
-    elif any(_status_class(b or 0) != _status_class(cand[k] or 0) for k, b in base.items()):
-        reasons.append(VerificationReason.CANDIDATE_CONTROL_MISMATCH)
+    else:
+        if any(
+            not _same_control_response(b, cand[k], b.entry in vin.redirect_entries)
+            for k, b in base.items()
+        ):
+            reasons.append(VerificationReason.CANDIDATE_CONTROL_MISMATCH)
+        redirect = entry in vin.redirect_entries
+        if not all(_control_informative(o, redirect) for o in observations if o.entry == entry):
+            reasons.append(VerificationReason.CONTROL_NOT_INFORMATIVE)
     target = vin.candidate_target_statuses
-    if not target or any(
-        s is None or s >= 500 or (s == 404 and 404 not in vin.baseline_target_statuses)
-        for s in target
-    ):
+    if not target or any(_target_error(vin, s) for s in target):
         reasons.append(VerificationReason.CANDIDATE_TARGET_ERROR)
     return reasons
 
@@ -257,11 +347,13 @@ def verify_active_fix(vin: ActiveFixInput) -> Verdict:
     どちらかの側でプローブを 1 本も送っていない・応答を受け取れなかった送信があるなら UNKNOWN
     （検査不能を合格にしない）。確定的な不合格理由（まだ悪用可・新たな悪用・未承認）は従来どおり優先。
 
-    AL-122: 応答があっただけでは足りない。修正後が修正前と同じ到達の振る舞い（無害な対照の要求に
-    同じ種類の応答、対象の入口への確認が 5xx・新たな 404 でない）を示さなければ UNKNOWN
-    （`_liveness_reasons`）。全要求に 5xx・404 を返す修正後は PASS にならない。
+    AL-122: 応答があっただけでは足りない。修正後が修正前と同じ到達の振る舞い（実行ごとの乱数の
+    無害な対照の要求に同じ応答、対象の入口への確認が 5xx・新たな 404 などでない）を示さなければ
+    UNKNOWN（`_liveness_reasons`）。全要求に 5xx・404・空の 200 を返す修正後、入口を消して受け皿が
+    答える修正後は PASS にならない。送った対照の値は判定の `control_values` に残す。
     """
 
+    controls = tuple(sorted({o.value for o in (*vin.baseline_controls, *vin.candidate_controls)}))
     reasons: list[VerificationReason] = []
     if not vin.patch_approved:
         reasons.append(VerificationReason.PATCH_NOT_APPROVED)
@@ -301,11 +393,16 @@ def verify_active_fix(vin: ActiveFixInput) -> Verdict:
             VerificationReason.CONTROL_NOT_COMPARABLE,
             VerificationReason.CANDIDATE_CONTROL_MISMATCH,
             VerificationReason.CANDIDATE_TARGET_ERROR,
+            VerificationReason.CONTROL_NOT_INFORMATIVE,
         }
         definite = [r for r in reasons if r not in indeterminate]
         result = VerificationResult.FAIL if definite else VerificationResult.UNKNOWN
-        return Verdict(result=result, reasons=tuple(dict.fromkeys(reasons)))
-    return Verdict(result=VerificationResult.PASS, reasons=(VerificationReason.OK,))
+        return Verdict(
+            result=result, reasons=tuple(dict.fromkeys(reasons)), control_values=controls
+        )
+    return Verdict(
+        result=VerificationResult.PASS, reasons=(VerificationReason.OK,), control_values=controls
+    )
 
 
 @dataclass(frozen=True)
@@ -314,6 +411,8 @@ class Verdict:
     reasons: tuple[VerificationReason, ...]
     # 判定に使ったテストの結果の根拠（AL-072 / ADR-026 推奨 3）。能動検査の再検証はテストを使わない
     basis: ResultBasis = ResultBasis.NONE
+    # 能動検査の再検証で送った無害な対照の値（実行ごとの乱数、記録用。AL-122 再レビュー N1）
+    control_values: tuple[str, ...] = ()
 
 
 def verify(vin: VerificationInput) -> Verdict:

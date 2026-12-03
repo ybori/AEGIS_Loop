@@ -26,6 +26,7 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
+import re
 import secrets
 import subprocess
 import threading
@@ -37,11 +38,15 @@ from pathlib import Path
 from aegis_adapters import active_tester
 from aegis_adapters.active_tester import (
     ACTIVE_CLASSES,
+    CONTENT_TYPE_PATTERN,
     CONTROL_CLASS,
+    DIGEST_PATTERN,
     ActiveFinding,
     ActiveRunResult,
+    ControlResponse,
     ProbeSend,
     ProbeSpec,
+    spec_ok,
 )
 from aegis_adapters.containers import container_name, stop_container
 
@@ -70,6 +75,74 @@ _BOOT = (
 _SENDABLE = frozenset((*ACTIVE_CLASSES, CONTROL_CLASS))
 
 
+_DIGEST_RE = re.compile(DIGEST_PATTERN)
+_CTYPE_RE = re.compile(CONTENT_TYPE_PATTERN)
+_CONTROL_KEYS = frozenset(
+    (
+        "content_type",
+        "body_digest",
+        "body_empty",
+        "body_reflected",
+        "location_digest",
+        "location_reflected",
+    )
+)
+
+
+def _read_spec(d: dict[str, object]) -> ProbeSpec | None:
+    """記録の spec を読む。形が違う（クラス・文字列・対照の値の使い方）なら None。"""
+
+    value = d.get("value", "")
+    if (
+        d.get("cls") not in _SENDABLE
+        or not all(isinstance(d.get(k), str) for k in ("path", "param", "method"))
+        or not isinstance(value, str)
+    ):
+        return None
+    spec = ProbeSpec(
+        path=str(d["path"]),
+        param=str(d["param"]),
+        cls=str(d["cls"]),
+        method=str(d["method"]),
+        value=value,
+    )
+    return spec if spec_ok(spec) else None
+
+
+def _read_control(
+    spec: ProbeSpec, reached: bool, raw: object
+) -> tuple[bool, ControlResponse | None]:
+    """対照の応答の要約を読む（AL-122 再レビュー N1）。(形が正しいか, 要約)。
+
+    届いた対照の要求には要約が要り、それ以外（攻撃のクラス・届かなかった送信）には無いこと。
+    """
+
+    if spec.cls != CONTROL_CLASS or not reached:
+        return raw is None, None
+    if not isinstance(raw, dict) or set(raw) != _CONTROL_KEYS:
+        return False, None
+    ctype, body, loc = raw["content_type"], raw["body_digest"], raw["location_digest"]
+    flags = (raw["body_empty"], raw["body_reflected"], raw["location_reflected"])
+    if (
+        not isinstance(ctype, str)
+        or _CTYPE_RE.fullmatch(ctype) is None
+        or not isinstance(body, str)
+        or _DIGEST_RE.fullmatch(body) is None
+        or not isinstance(loc, str)
+        or (loc != "" and _DIGEST_RE.fullmatch(loc) is None)
+        or not all(isinstance(f, bool) for f in flags)
+    ):
+        return False, None
+    return True, ControlResponse(
+        content_type=ctype,
+        body_digest=body,
+        body_empty=flags[0],
+        body_reflected=flags[1],
+        location_digest=loc,
+        location_reflected=flags[2],
+    )
+
+
 def _status_ok(reached: bool, status: object) -> bool:
     """届いた送信は 100〜599 の状態コード、届かなかった送信は None（AL-122）。"""
 
@@ -82,6 +155,8 @@ def _script(base_url: str, specs: Sequence[ProbeSpec], marker: str, gate_marker:
     for s in specs:
         if s.cls not in _SENDABLE:
             raise NetnsTesterError(f"unsupported class: {s.cls}")
+        if not spec_ok(s):
+            raise NetnsTesterError("invalid probe value (only control specs carry a control value)")
     payload = json.dumps([asdict(s) for s in specs], ensure_ascii=True)
     src = Path(active_tester.__file__).read_text(encoding="utf-8")
     # ssrf があるときは、同じ netns 内（＝対象から 127.0.0.1 で届く）に おとり を立てて判定する。
@@ -100,7 +175,8 @@ def _script(base_url: str, specs: Sequence[ProbeSpec], marker: str, gate_marker:
         f"    _RES = run_active_probes({base_url!r}, _SPECS, may_send=_may_send)\n"
         "_OUT = {\n"
         '    "findings": [_f.__dict__ for _f in _RES.findings],\n'
-        '    "sends": [dict(_s.spec.__dict__, reached=_s.reached, status=_s.status)'
+        '    "sends": [dict(_s.spec.__dict__, reached=_s.reached, status=_s.status,'
+        " control=(_s.control.__dict__ if _s.control is not None else None))"
         " for _s in _RES.sends],\n"
         "}\n"
         f"print({marker!r} + _json.dumps(_OUT), flush=True)\n"
@@ -137,16 +213,19 @@ def _parse_result(stdout: str, marker: str) -> ActiveRunResult | None:
         sends: list[ProbeSend] = []
         for d in raw_sends:
             # 送信の記録は 1 件も読み飛ばさない（到達できなかった送信を落とすと PASS に寄る）。
+            spec = _read_spec(d) if isinstance(d, dict) else None
             if (
-                not isinstance(d, dict)
-                or d.get("cls") not in _SENDABLE
+                spec is None
                 or not isinstance(d.get("reached"), bool)
-                or not all(isinstance(d.get(k), str) for k in ("path", "param", "method"))
                 or not _status_ok(d["reached"], d.get("status"))
             ):
                 raise NetnsTesterError("malformed send record in tester result")
-            spec = ProbeSpec(path=d["path"], param=d["param"], cls=d["cls"], method=d["method"])
-            sends.append(ProbeSend(spec=spec, reached=d["reached"], status=d.get("status")))
+            ok, control = _read_control(spec, d["reached"], d.get("control"))
+            if not ok:
+                raise NetnsTesterError("malformed control summary in tester result")
+            sends.append(
+                ProbeSend(spec=spec, reached=d["reached"], status=d.get("status"), control=control)
+            )
         return ActiveRunResult(findings=findings, sends=tuple(sends))
     return None
 
@@ -158,13 +237,10 @@ def _parse_gate(raw: str) -> ProbeSpec:
         d = json.loads(raw)
     except ValueError as e:
         raise NetnsTesterError("unreadable send request from tester") from e
-    if (
-        not isinstance(d, dict)
-        or d.get("cls") not in _SENDABLE
-        or not all(isinstance(d.get(k), str) for k in ("path", "param", "method"))
-    ):
+    spec = _read_spec(d) if isinstance(d, dict) else None
+    if spec is None:
         raise NetnsTesterError("malformed send request from tester")
-    return ProbeSpec(path=d["path"], param=d["param"], cls=d["cls"], method=d["method"])
+    return spec
 
 
 def run_active_probes_in_netns(

@@ -12,7 +12,10 @@ open-redirect, path-traversal, command-injection（反射）, ssti, xxe, ssrf。
 
 from __future__ import annotations
 
+import hashlib
 import http.server
+import re
+import secrets
 import threading
 import urllib.error
 import urllib.parse
@@ -33,12 +36,21 @@ ACTIVE_CLASSES = (
     "ssrf",
 )
 
-# AL-122（AL-054 H-1 の残り）: 無害な対照の要求。攻撃のペイロードではなく固定の無害な値（"1"）を
-# 送り、応答の状態コードだけを記録する（所見は出さない）。修正の再検証で、修正後の入口が修正前と
-# 同じ種類の応答を返すこと（入口が消えた・全要求が 5xx などでないこと）を確かめるために使う。
-# 攻撃のクラスではないので ACTIVE_CLASSES には含めない（AI の計画・カタログからは選べない）。
+# AL-122（AL-054 H-1 の残り）: 無害な対照の要求。攻撃のペイロードではなく無害な値を送り、
+# 応答の状態コードと応答の要約（ControlResponse）を記録する（所見は出さない）。修正の再検証で、
+# 修正後の入口が修正前と同じ応答を返すこと（入口が消えた・受け皿が答えた・全要求が同じ応答など
+# でないこと）を確かめる。攻撃のクラスではないので ACTIVE_CLASSES には含めない（AI の計画・
+# カタログからは選べない）。
+# AL-122 再レビュー（R5 の N1・N2）: 値は公開の固定値（旧 "1"）ではなく、再検証ごとに `secrets` で
+# 作る 12 桁の数字の列（new_control_values）。形だけを固定し、形に合わない値は送らない
+# （ProbeSpec.value）。
 CONTROL_CLASS = "control"
-CONTROL_VALUE = "1"
+CONTROL_VALUE_PATTERN = r"[1-9][0-9]{11}"
+_CONTROL_VALUE_RE = re.compile(CONTROL_VALUE_PATTERN)
+# 応答の要約の形（ホストが netns の検査器の結果を読むときにも使う）
+DIGEST_PATTERN = r"[0-9a-f]{32}"
+CONTENT_TYPE_PATTERN = r"[a-z0-9!#$&^_.+/-]{0,64}"
+_CONTROL_PLACEHOLDER = "\x00AEGIS-CONTROL\x00"
 
 # SSTI の判定に使う、偶然一致しにくい算術（評価されれば積が本文に出る）。
 _SSTI_A = 191
@@ -62,12 +74,83 @@ _TIMEOUT = 5
 
 @dataclass(frozen=True)
 class ProbeSpec:
-    """検査する箇所。path とパラメータ、狙うクラス。固定ツール側が組み立てる。"""
+    """検査する箇所。path とパラメータ、狙うクラス。固定ツール側が組み立てる。
+
+    value は無害な対照の要求（CONTROL_CLASS）の値だけに使う（AL-122 再レビュー）。形は
+    CONTROL_VALUE_PATTERN（数字の列）に限り、攻撃のクラスでは空でなければならない（spec_ok）。
+    """
 
     path: str
     param: str
     cls: str
     method: str = "GET"
+    value: str = ""
+
+
+def is_control_value(value: object) -> bool:
+    """対照の値の形（12 桁の数字の列、先頭は 0 でない）か。"""
+
+    return isinstance(value, str) and _CONTROL_VALUE_RE.fullmatch(value) is not None
+
+
+def spec_ok(spec: ProbeSpec) -> bool:
+    """value の使い方が正しいか: 対照の要求は対照の値の形、それ以外は空。"""
+
+    if spec.cls == CONTROL_CLASS:
+        return is_control_value(spec.value)
+    return spec.value == ""
+
+
+def new_control_values(n: int = 2) -> tuple[str, ...]:
+    """再検証ごとの対照の値（互いに異なる n 個）を `secrets` で作る（AL-122 再レビュー N1・N2）。"""
+
+    if n < 1:
+        raise ValueError("at least one control value is required")
+    out: dict[str, None] = {}
+    while len(out) < n:
+        out[str(10**11 + secrets.randbelow(9 * 10**11))] = None
+    return tuple(out)
+
+
+@dataclass(frozen=True)
+class ControlResponse:
+    """無害な対照の要求への応答の要約（AL-122 再レビュー N1）。本文・Location そのものは持たない。
+
+    - content_type: Content-Type の主の型（小文字、引数なし、決まった文字だけ、64 文字まで）
+    - body_digest: 本文の対照の値を固定の印に置き換えたものの sha256（先頭 32 桁）
+    - body_empty: 本文が空（空白だけを含む）
+    - body_reflected: 本文に対照の値が現れた
+    - location_digest: Location の対照の値を置き換えたものの sha256（32 桁）。Location が無ければ空
+    - location_reflected: Location に対照の値が現れた
+    """
+
+    content_type: str
+    body_digest: str
+    body_empty: bool
+    body_reflected: bool
+    location_digest: str
+    location_reflected: bool
+
+
+def _digest(text: str, value: str) -> str:
+    norm = text.replace(value, _CONTROL_PLACEHOLDER)
+    return hashlib.sha256(norm.encode("utf-8", "replace")).hexdigest()[:32]
+
+
+def summarize_control(headers: dict[str, str], body: str, value: str) -> ControlResponse:
+    """対照の要求への応答を要約する（再検証で修正前・修正後を比べる材料）。状態コードは別に記録する。"""
+
+    ctype = headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    ctype = re.sub(r"[^a-z0-9!#$&^_.+/-]", "", ctype)[:64]
+    location = headers.get("location", "")
+    return ControlResponse(
+        content_type=ctype,
+        body_digest=_digest(body, value),
+        body_empty=body.strip() == "",
+        body_reflected=value in body,
+        location_digest=_digest(location, value) if location else "",
+        location_reflected=value in location,
+    )
 
 
 @dataclass(frozen=True)
@@ -242,11 +325,13 @@ class ProbeSend:
     区別するために使う。
     AL-122: status は受け取った応答の状態コード（届かなければ None）。修正の再検証で、修正後の
     応答の種類が修正前と比べられるか（全要求が 5xx・入口が 404 になった等でないか）に使う。
+    control は対照の要求（CONTROL_CLASS）が届いたときの応答の要約（それ以外は None）。
     """
 
     spec: ProbeSpec
     reached: bool
     status: int | None = None
+    control: ControlResponse | None = None
 
 
 @dataclass(frozen=True)
@@ -284,14 +369,17 @@ def run_active_probes(
     ssrf は確証できないため送らない（sends にも載せない。確認できないものを指摘にしない）。
     接続できない・応答が無い送信は reached=False として記録し、所見なしとは区別する。
 
-    AL-122: cls が CONTROL_CLASS の spec は、固定の無害な値（CONTROL_VALUE）を送り、状態コードだけを
-    記録する（所見は出さない）。
+    AL-122: cls が CONTROL_CLASS の spec は、spec.value（対照の値の形に限る）を送り、状態コードと
+    応答の要約（ControlResponse）を記録する（所見は出さない）。value の使い方が正しくない spec が
+    1 つでもあれば、何も送らずに ValueError。
 
     AL-069: may_send があれば、各送信の直前（送る spec が決まった後、要求を出す前）に呼ぶ。
     偽なら、その spec も残りも送らずに、それまでの結果を返す（送っていない spec は sends にも
     所見にも載せない）。
     """
 
+    if not all(spec_ok(s) for s in specs):
+        raise ValueError("invalid probe value: only control specs carry a benign control value")
     out: list[ActiveFinding] = []
     sends: list[ProbeSend] = []
     for spec in specs:
@@ -303,19 +391,24 @@ def run_active_probes(
             break
         marker = "AEGIS" + uuid.uuid4().hex[:12]
         status: int | None
+        control: ControlResponse | None = None
         if spec.cls == "ssrf" and canary is not None:
             reached, status, ev = _probe_ssrf(base_url, spec, marker, canary)
         else:
-            value = CONTROL_VALUE if spec.cls == CONTROL_CLASS else _payload(spec.cls, marker)
+            value = spec.value if spec.cls == CONTROL_CLASS else _payload(spec.cls, marker)
             try:
                 resp = _fetch(base_url, spec.path, spec.param, value)
             except (urllib.error.URLError, TimeoutError, OSError):
                 sends.append(ProbeSend(spec, reached=False))
                 continue
             reached, status = True, resp.status
-            # 対照の要求は所見を出さない（応答の種類だけを記録する）
-            ev = None if spec.cls == CONTROL_CLASS else _hit(spec.cls, marker, resp)
-        sends.append(ProbeSend(spec, reached=reached, status=status))
+            if spec.cls == CONTROL_CLASS:
+                # 対照の要求は所見を出さない（応答の要約だけを記録する）
+                control = summarize_control(resp.headers, resp.body, value)
+                ev = None
+            else:
+                ev = _hit(spec.cls, marker, resp)
+        sends.append(ProbeSend(spec, reached=reached, status=status, control=control))
         if ev is not None:
             out.append(ActiveFinding(spec.path, spec.param, spec.cls, ev))
     return ActiveRunResult(findings=tuple(out), sends=tuple(sends))
