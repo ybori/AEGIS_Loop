@@ -2,7 +2,8 @@
 
 AGENTS.md の Definition of Done は「P0 に未解決項目があれば後続機能を有効化しない」。現在 P0 は 34 件（当初の 17 件＋2026-12-01〜02 に追加した 17 件）。
 34 件すべて REVIEW（実装・テスト済み、または記録済みで人間レビュー待ち）で、DONE は 0 件。本書は人間レビュアーが 1 件ずつ DONE を判断するための手順。
-**本書はレビューの代わりではない**。issues.csv の status は人間が判断して更新する（エージェントは更新しない）。
+**本書はレビューの代わりではない**。~~issues.csv の status は人間が判断して更新する（エージェントは更新しない）。~~
+**2026-12-03 変更（[ADR-034](../adr/ADR-034-ai-review-for-p0.md)、利用者の決定）**: 人間のレビューの代わりに、独立した AI のレビューで DONE にしてよい。条件は ADR-034（新しい文脈・根拠の file:line・Docker 込みの全試験で safety の SKIP 0・medium 以上は修正と再レビュー・依存順・「AI レビュー」と明記）。実施の記録は [P0 の AI レビュー](P0-ai-review-2026-12-03.md)。
 
 ## 1. 進め方
 1. 新規環境で `uv sync --frozen` → `scripts/check-python.sh` が通ることを確認する（直近の記録: [fresh-env-repro-2026-12-01](../evidence/fresh-env-repro-2026-12-01.md)。2026-12-02 の AL-072〜075 統合後は 2770 passed / 16 skipped、safety SKIP なし: [統合の記録](../evidence/integration-al-072-075.md)。AL-076〜081 統合後の結果は main への PR に記録）。

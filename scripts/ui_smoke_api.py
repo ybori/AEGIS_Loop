@@ -189,7 +189,7 @@ def main(work: Path) -> None:
     (work / "login-secret").write_text(secret, encoding="utf-8")
     app = create_app(settings, static_boundary=BoundaryStatus.VERIFIED)
     # AI の代役に差し替える（開発用の煙試験だけ。製品の経路は変えない）
-    repair_routes.build_model_adapter = lambda config, environ=None: SmokeModel()  # type: ignore[assignment]
+    repair_routes.build_model_adapter = lambda config, environ=None, **_kw: SmokeModel()  # type: ignore[assignment]
     factory = make_session_factory(engine)
 
     with TestClient(app, base_url="http://127.0.0.1:8765", client=("127.0.0.1", 50000)) as c:

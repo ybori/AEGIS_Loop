@@ -13,8 +13,10 @@ config/benchmark/*.json。固定コミットを取得し、書き出したスナ
    mock・キー未設定・外部宛てで単価未設定なら拒否する（数値を出さない）。
    --acknowledge-evaluation-only（評価専用で製品の確認を通らないことの了承）が無ければ、
    取得・検査の前に拒否する。開始前に送信先・送る切り出し数・パスの仮名の数・見積もり費用・予算・
-   送る本文のダイジェストを表示し、--yes を運用者の承認とする（承認はこの本文のダイジェストに
-   結び付き、送信時に違う本文は送らない）。--budget-micros に達したら止める。
+   送る本文のダイジェストと、それらをまとめた承認のダイジェストを表示する。運用者は表示された
+   承認のダイジェストを --approve-digest に渡して承認する（AL-119 / G4-F12: 表示した送信先・
+   上限・本文に結び付く。一致しなければ送らない。送信時に違う本文は送らない）。
+   --budget-micros に達したら止める。
    送る本文の slice_id・パスは仮名（S001・F001.py 等）で、対応表は手元の報告にだけ残す。
 2. 外部査読者の仮説の採点（--hypotheses-file FILE --reviewer-label LABEL）:
    モデルを呼ばず、別に作られた仮説（{slice_id: {"hypotheses": [...]}}）を
@@ -38,7 +40,8 @@ config/benchmark/*.json。固定コミットを取得し、書き出したスナ
 使い方:
     uv run python scripts/ai_audit_bench.py --set cve2 --fallback-slicer \
         --out /tmp/ai.json --model-config model.toml \
-        --max-slices 50 --budget-micros 2000000 --acknowledge-evaluation-only [--yes]
+        --max-slices 50 --budget-micros 2000000 --acknowledge-evaluation-only \
+        [--approve-digest <表示された approval digest>]
     uv run python scripts/ai_audit_bench.py --set cve2 --fallback-slicer \
         --export-review-packets /tmp/packets --out /tmp/plan.json
     uv run python scripts/ai_audit_bench.py --set cve2 --fallback-slicer \
@@ -111,10 +114,11 @@ EVALUATION_ONLY_REQUIRED = (
     "REFUSED: scripts/ai_audit_bench.py is an evaluation-only tool for the fixed benchmark sets. "
     "It sends code to the configured model without the product's registration, ownership, policy "
     "and ai_enabled checks, so it must never be used on user projects. To send the benchmark "
-    "slices to this model, pass --acknowledge-evaluation-only together with --yes."
+    "slices to this model, pass --acknowledge-evaluation-only together with --approve-digest."
 )
 # fullmatch で照合する（AL-083: `$` は末尾の改行の直前にも一致するため使わない）。
 _PINNED_COMMIT = re.compile(r"[0-9a-f]{40}")
+_SHA256 = re.compile(r"[0-9a-f]{64}")
 _TARGET_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 
 
@@ -138,6 +142,14 @@ bo = _load_bo()
 
 
 # --- モデル設定と拒否 ---------------------------------------------------------------------
+
+
+def _approval_digest_arg(value: str) -> str:
+    """--approve-digest は 64 桁の 16 進（小文字）だけ（fullmatch。末尾の改行も拒否）。"""
+
+    if not _SHA256.fullmatch(value):
+        raise argparse.ArgumentTypeError("must be the 64-character lowercase hex approval digest")
+    return value
 
 
 def load_model_config(path: Path | None) -> ModelConfig:
@@ -398,7 +410,7 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
             "EVALUATION ONLY: runs only on the fixed benchmark sets (--set); there is no option "
             "for an arbitrary target path or URL. It bypasses the product's registration, "
             "ownership, policy and ai_enabled checks and is not a product feature. Sending to a "
-            "model requires --acknowledge-evaluation-only and --yes."
+            "model requires --acknowledge-evaluation-only and --approve-digest."
         ),
         allow_abbrev=False,
     )
@@ -421,7 +433,13 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
     ap.add_argument("--max-slices", type=int, default=0)
     ap.add_argument("--budget-micros", type=int, default=0)
     ap.add_argument(
-        "--yes", action="store_true", help="表示した送信先・見積もり・本文のダイジェストを承認する"
+        "--approve-digest",
+        type=_approval_digest_arg,
+        metavar="SHA256",
+        help=(
+            "表示した承認のダイジェスト（送信先・上限・見積もり・本文）。"
+            "一致したときだけ送る（AL-119）"
+        ),
     )
     ap.add_argument(
         "--acknowledge-evaluation-only",
@@ -521,15 +539,27 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
                 f"budget: {args.budget_micros} micros"
             )
             print(f"payload digest: {plan.payload_digest()}")
-            if not args.yes:
-                print("not started: re-run with --yes to approve this destination and cost")
-                return 3
-            if not plan.inputs:
-                print("REFUSED: no readable slices to send", file=sys.stderr)
-                return 2
             approval = AuditApproval.for_plan(
                 dest, plan, max_slices=args.max_slices, budget_micros=args.budget_micros
             )
+            print(f"approval digest: {approval.digest()}")
+            if args.approve_digest is None:
+                print(
+                    "not started: re-run with --approve-digest <approval digest> to approve "
+                    "this destination, cost and payload"
+                )
+                return 3
+            if args.approve_digest != approval.digest():
+                # AL-119（G4-F12）: 人が見た表示に結び付かない承認では送らない
+                print(
+                    "REFUSED: --approve-digest does not match the approval digest shown for this "
+                    "run (the destination, limits or payload differ); nothing was sent",
+                    file=sys.stderr,
+                )
+                return 2
+            if not plan.inputs:
+                print("REFUSED: no readable slices to send", file=sys.stderr)
+                return 2
             try:
                 run = AuditRun(model, approval, reviewer=model.model_name)
             except AuditRefused as e:

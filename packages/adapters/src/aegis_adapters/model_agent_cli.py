@@ -26,6 +26,7 @@ AL-050 / ADR-022（FR10, NFR02, NFR05, NFR06）。
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import shutil
@@ -44,6 +45,7 @@ from typing import IO, TYPE_CHECKING, Final
 
 from aegis_core.redaction import redact_text
 
+from .containers import stop_container
 from .model import ModelInput, ModelProposal, ModelUsage
 from .model_remote import (
     CLI_PROVIDERS,
@@ -59,6 +61,8 @@ from .model_remote import (
 
 if TYPE_CHECKING:
     from .model_remote import ModelConfig
+
+_log = logging.getLogger("aegis.model_agent_cli")
 
 # -- 設定の検証 -------------------------------------------------------------------
 
@@ -76,6 +80,31 @@ _CLI_MODEL: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:\[\]-]{0,99}")
 _IMAGE_REF: Final = re.compile(
     r"(sha256:[0-9a-f]{64}|[a-z0-9][a-z0-9._/:-]{0,200}@sha256:[0-9a-f]{64})"
 )
+
+
+# -- 使ってよいかの判定（AL-119 / AL-101 G4-F8・F9。ADR-022 は差し戻し） -----------------------
+#
+# Codex のコンテナは宛先を制限しない網（bridge）と利用者の認証ファイルを持ち、シェル道具が本当に
+# 動かないかは未検証。Claude Code はホストで隔離なしに動き、道具の無効化を本物の CLI で
+# 確かめていない。
+# プロンプト注入で、承認していない宛先へ送られうる。そのため次の 2 つが揃うまで使わない:
+# 1. 運用者の了承（設定 accept_agent_cli_providers = true）
+# 2. 隔離の検証（外向き通信の許可リストと、本物の CLI での受入試験）。製品には実測の仕組みが
+#    まだ無く、常に未検証として扱う（試験だけが test_only_agent_cli_isolation_verified で開ける）
+AGENT_CLI_NOT_ACCEPTED: Final = "agent_cli_not_accepted"
+AGENT_CLI_ISOLATION_UNVERIFIED: Final = "agent_cli_unverified"
+
+
+def agent_cli_refusal(provider: str, *, accepted: bool, isolation_verified: bool) -> str | None:
+    """AI エージェント CLI を使えない理由（使えるとき・CLI でないときは None）。既定は拒否。"""
+
+    if provider not in CLI_PROVIDERS:
+        return None
+    if accepted is not True:
+        return AGENT_CLI_NOT_ACCEPTED
+    if isolation_verified is not True:
+        return AGENT_CLI_ISOLATION_UNVERIFIED
+    return None
 
 
 def _int_in(v: object, lo: int, hi: int) -> bool:
@@ -267,6 +296,9 @@ def run_cli(
 
     シェルは使わない（引数リスト）。標準エラーは読み捨てる（プロンプトや秘密が混ざりうるため記録しない）。
     時間切れ・出力超過ではプロセスグループごと止める。
+    AL-117（AL-066 の G3-F4）: それ以外の中断（KeyboardInterrupt・SystemExit・スレッドの
+    異常など）で抜けるときも、プロセスグループを止めて ``on_abort``（コンテナの停止）を
+    呼んでから元の例外を送出する。
     """
 
     started = time.monotonic()
@@ -318,26 +350,43 @@ def run_cli(
         threading.Thread(target=_drain, args=(proc.stderr,), daemon=True),
         threading.Thread(target=_write_in, args=(proc.stdin,), daemon=True),
     ]
+    aborted = False
+
+    def _abort(*, kill: bool = True) -> None:
+        nonlocal aborted
+        aborted = True
+        if kill:
+            _kill_group(proc)
+        if on_abort is not None:
+            on_abort()
+
     for t in threads:
         t.start()
+    finished = False
     try:
-        rc = proc.wait(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        _kill_group(proc)
-        if on_abort is not None:
-            on_abort()
-        proc.wait(timeout=10)
-        raise ModelCallFailed("timeout", sent=True) from None
-    for t in threads:
-        t.join(timeout=5)
-    if any(t.is_alive() for t in threads):  # 子孫がパイプを持ち続けている
-        _kill_group(proc)
+        try:
+            rc = proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            _abort()
+            proc.wait(timeout=10)
+            raise ModelCallFailed("timeout", sent=True) from None
         for t in threads:
             t.join(timeout=5)
-    if over.is_set():
-        if on_abort is not None:
-            on_abort()
-        raise ModelCallFailed("output_too_large", sent=True)
+        if any(t.is_alive() for t in threads):  # 子孫がパイプを持ち続けている
+            _kill_group(proc)
+            for t in threads:
+                t.join(timeout=5)
+        if over.is_set():
+            _abort(kill=False)  # 読み取り側で止め済み
+            raise ModelCallFailed("output_too_large", sent=True)
+        finished = True
+    finally:
+        if not finished and not aborted:
+            # 時間切れ・出力超過以外で抜ける（中断など）。止める処理の失敗で元の例外を隠さない
+            with suppress(Exception):
+                _abort()
+            with suppress(Exception):
+                proc.wait(timeout=10)
     if rc != 0:
         raise ModelCallFailed("cli_exit_nonzero", sent=True)
     return CliRunResult(bytes(out), int((time.monotonic() - started) * 1000))
@@ -826,16 +875,10 @@ class CodexCliModel(AgentCliModel):
         runtime = self.config.container_runtime
 
         def _kill_container() -> None:
-            with suppress(OSError, subprocess.SubprocessError):
-                subprocess.run(  # noqa: S603 - 運用者設定の絶対パス・固定引数
-                    [runtime, "kill", name],
-                    env=dict(env),
-                    stdin=subprocess.DEVNULL,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    timeout=15,
-                    check=False,
-                )
+            # AL-117（AL-066 の G3-F4）: kill → rm -f → 残っていないことの確認（共通の停止処理）
+            problem = stop_container(runtime, name, env=env)
+            if problem is not None:
+                _log.warning("codex container %s not confirmed removed: %s", name, problem)
 
         # codex exec にはシステムプロンプトの引数が無いため、固定の指示を標準入力の先頭に置く
         prompt = (

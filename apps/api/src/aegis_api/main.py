@@ -75,6 +75,8 @@ def create_app(
     settings: Settings,
     clock: Clock = utc_now,
     static_boundary: BoundaryStatus | None = None,
+    *,
+    container_runtime: str = "docker",
 ) -> FastAPI:
     _ensure_migrated(settings)
     app = FastAPI(title="AEGIS Loop", docs_url=None, redoc_url=None, openapi_url=None)
@@ -83,6 +85,7 @@ def create_app(
     app.state.clock = clock
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
+    app.state.container_runtime = container_runtime  # 起動時の清掃でコンテナを止める docker
     audit_config_notices(app.state.session_factory, settings, actor="system", now=clock())
     app.state.login_failures = deque[datetime]()
     app.state.explanations = _load_explanations()
@@ -165,9 +168,22 @@ def _load_verification_texts() -> VerificationTexts | None:
 
 
 def _reap_orphans_on_start(app: FastAPI) -> None:
-    from .runs import reap_orphans
+    """起動時の清掃（AL-117 / T24, NFR03。lifecycle.startup_cleanup）。
+
+    印の切れた孤児 run・持ち主のいない作業ディレクトリとそのコンテナを片付ける。
+    生きているワーカーの run と queued の run は倒さない。
+    """
+
+    from .lifecycle import startup_cleanup
 
     clock: Clock = app.state.clock
+    settings: Settings = app.state.settings
     with app.state.session_factory() as db:
-        reap_orphans(db, actor="system", now=clock())
+        startup_cleanup(
+            db,
+            work_dir=settings.work_dir,
+            actor="system",
+            now=clock(),
+            container_runtime=app.state.container_runtime,
+        )
         db.commit()

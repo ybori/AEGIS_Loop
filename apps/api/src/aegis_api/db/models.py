@@ -164,6 +164,23 @@ class Run(Base):
     error_code: Mapped[str | None] = mapped_column(String(64))
 
 
+class RunLease(Base):
+    """run を取り出したワーカーと、その最後の生存の印（AL-117 / T24, NFR03）。
+
+    再起動時の孤児清掃は、この印が期限切れ（または行が無い）の実行中 run だけを倒す。
+    runs の終端不変トリガーに触れないよう別表にする。
+    """
+
+    __tablename__ = "run_leases"
+    __table_args__ = (CheckConstraint("length(worker_id) BETWEEN 8 AND 64", name="worker_len"),)
+
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("runs.id", ondelete="RESTRICT"), primary_key=True
+    )
+    worker_id: Mapped[str] = mapped_column(String(64))
+    heartbeat_at: Mapped[datetime] = mapped_column(UTCDateTime())
+
+
 class ScannerRun(Base):
     __tablename__ = "scanner_runs"
     __table_args__ = (
@@ -287,6 +304,35 @@ class Approval(Base):
     policy_digest: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime())
     expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+
+class SendApproval(Base):
+    """AI への送信の承認（AL-119 / AL-101 G4-F10, NFR06）。0008 で追加。
+
+    人が確認した送信プレビューの承認を、送るときにサーバーに記録して使い切る。
+    1 つの下書き（repair）につき 1 件だけ（repair_id の一意制約）で、
+    失敗のあとの再送には新しい下書きと承認が要る。
+    subject_digest は送信プレビュー（マスク後の内容と、送信先の全体・モデル）のダイジェスト、
+    policy_digest は送るときのポリシー版。expires_at は下書き（プレビュー）の作成からの期限。
+    """
+
+    __tablename__ = "send_approvals"
+    __table_args__ = (
+        UniqueConstraint("repair_id"),
+        CheckConstraint(_sha("subject_digest"), name="subject_sha256"),
+        CheckConstraint(_sha("policy_digest"), name="policy_sha256"),
+        CheckConstraint("expires_at > created_at", name="expiry_order"),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    repair_id: Mapped[uuid.UUID] = _fk("repairs.id")
+    actor: Mapped[str] = mapped_column(String(100))
+    subject_digest: Mapped[str] = mapped_column(String(64))
+    policy_digest: Mapped[str] = mapped_column(String(64))
+    provider: Mapped[str] = mapped_column(String(50))
+    model: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime())
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime())
 
 
 class Verification(Base):

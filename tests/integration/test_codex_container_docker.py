@@ -43,7 +43,8 @@ obs = {
     "uid": os.getuid(),
     "cwd": os.getcwd(),
     "cwd_entries": sorted(os.listdir(".")),
-    "auth": open("/codex-home/auth.json").read(),
+    # 内容そのものは出さない（AL-118: モデルの出力の中の秘密らしい値は伏せられる）
+    "auth_read_ok": open("/codex-home/auth.json").read() == '{"fake": "auth"}',
     "auth_writable": can_write("/codex-home/auth.json"),
     "root_writable": can_write("/aegis-probe"),
     "work_writable": can_write("/work/probe"),
@@ -117,7 +118,7 @@ def test_codex_hardened_container_with_fake_codex(tmp_path: Path) -> None:
     obs = json.loads(p.rationale)
     assert obs["uid"] == container_user()[0] != 0
     assert obs["cwd"] == "/work" and obs["cwd_entries"] == []
-    assert obs["auth"] == '{"fake": "auth"}'
+    assert obs["auth_read_ok"] is True  # 認証ファイルを読める（内容は固定の偽の値と一致）
     assert obs["auth_writable"] is False  # 認証ファイルは読み取り専用
     assert obs["root_writable"] is False  # ルートは読み取り専用
     assert obs["work_writable"] is True  # 作業用 tmpfs だけ書ける
