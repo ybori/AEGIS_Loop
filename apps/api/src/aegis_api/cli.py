@@ -128,6 +128,7 @@ def cmd_worker(data_dir: Path | None, *, once: bool, interval: float, limit: int
                     scanner_factory=factory,
                     work_dir=settings.work_dir,
                     static_boundary=static_boundary,
+                    allowed_roots=settings.allowed_roots,
                     actor="worker",
                     clock=utc_now,
                     limit=limit,

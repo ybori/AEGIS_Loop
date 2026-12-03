@@ -500,6 +500,7 @@ def run_verify_repair(
             static_boundary=state.static_boundary,
             scanners=scanners,
             test_runner=runner,
+            allowed_roots=settings.allowed_roots,
             actor=session.actor,
             now=now,
         )
@@ -522,10 +523,10 @@ def run_verify_repair(
     )
 
 
-def _actual_head(project: Project) -> str | None:
-    """登録済みリポジトリの実 HEAD。すり替え検知・読み取り失敗は None（fail-closed）。"""
+def _actual_head(project: Project, allowed_roots: tuple[Path, ...]) -> str | None:
+    """登録済みリポジトリの実 HEAD。すり替え・許可ルート外・読み取り失敗は None（fail-closed）。"""
 
-    if not registered_root_intact(project.root_ref):
+    if not registered_root_intact(project.root_ref, allowed_roots):
         return None
     try:
         return resolve_commit(Path(project.root_ref), "HEAD")
@@ -544,6 +545,7 @@ class PublishRequestBody(BaseModel):
 def publish_repair(
     repair_id: uuid.UUID,
     body: PublishRequestBody,
+    request: Request,
     session: CurrentSession,
     db: DB,
     now: Now,
@@ -565,7 +567,7 @@ def publish_repair(
             publish_approved=body.publish_approved,
             actor=session.actor,
             now=now,
-            actual_head=_actual_head(project),
+            actual_head=_actual_head(project, request.app.state.settings.allowed_roots),
             policy_digest=pol.digest,
         )
     except RepairError as e:

@@ -8,7 +8,7 @@
   空・不一致なら拒否する。付いていない直接の要求は従来どおり Host だけを検査する
 - 検査できない転送ヘッダー（RFC 7239 の Forwarded）が付いた要求は拒否する（AL-060）
 変更操作（POST/PUT/PATCH/DELETE）:
-- Origin ヘッダーが許可一覧に一致しなければ拒否（欠落も拒否）
+- Origin ヘッダーが許可一覧に一致しなければ拒否（欠落・複数も拒否）
 応答:
 - キャッシュ禁止・MIME 推測禁止・リファラー送信なし・API 用の厳格な CSP
 """
@@ -47,6 +47,16 @@ def _header_values(request: Request, name: str) -> list[str] | None:
     return [p.strip().lower() for h in raw for p in h.split(",")]
 
 
+def _single_allowed_origin(request: Request, allowed_origins: frozenset[str]) -> bool:
+    """Origin がちょうど 1 つ付き、許可一覧に一致するか（AL-116 / G2-F12）。
+
+    同名ヘッダーが複数あると先頭の値だけが読まれていた。ブラウザーは複数付けないため、
+    複数あれば値に依らず拒否する。
+    """
+    origins = request.headers.getlist("origin")
+    return len(origins) == 1 and origins[0] in allowed_origins
+
+
 def install_security_middleware(app: FastAPI, settings: Settings) -> None:
     allowed_hosts = settings.allowed_hosts
     allowed_origins = settings.allowed_origins
@@ -81,8 +91,8 @@ def install_security_middleware(app: FastAPI, settings: Settings) -> None:
             response = error_response(
                 request, 400, "untrusted_forwarding", "forwarding header not accepted"
             )
-        elif request.method in UNSAFE_METHODS and (
-            request.headers.get("origin", "") not in allowed_origins
+        elif request.method in UNSAFE_METHODS and not _single_allowed_origin(
+            request, allowed_origins
         ):
             response = error_response(request, 403, "bad_origin", "origin not allowed")
         else:
