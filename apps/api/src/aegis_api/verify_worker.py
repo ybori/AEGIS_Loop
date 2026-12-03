@@ -54,7 +54,7 @@ from .gitsafe import GitError
 from .host_repro import HostReproRun, has_host_repro_specs, host_repro_digest, unknown_run
 from .policy import latest_policy, to_snapshot
 from .registration import registered_root_intact
-from .repairs import RepairError, load_patch_text, record_verification
+from .repairs import RepairError, load_patch_text, record_verification, require_patch_approval
 from .runs import create_run, transition
 from .snapshot import SnapshotError, export_snapshot
 from .test_runner import (
@@ -309,6 +309,11 @@ def run_repair_verification(
         )
         db.commit()
         raise RepairError("verify_not_allowed", ", ".join(reasons))
+
+    # 1b. 差分の承認がまだ有効か（AL-120: ポリシーが変わった・期限が過ぎた承認では適用しない）
+    require_patch_approval(
+        db, repair, policy_digest=policy.digest, action="repair.verify", actor=actor, now=now
+    )
 
     # 2. 承認済み差分（改ざん検出つき）
     patch_text = load_patch_text(db, artifacts_dir, repair)
