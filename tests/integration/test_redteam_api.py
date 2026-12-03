@@ -767,12 +767,12 @@ def test_registered_root_swapped_to_symlink_is_not_scanned(h: Harness, tmp_path:
     with db:
         root_ref = db.get(Project, uuid.UUID(pid)).root_ref  # type: ignore[union-attr]
     engine.dispose()
-    assert registered_root_intact(root_ref)
+    assert registered_root_intact(root_ref, h.settings.allowed_roots)
     outside = tmp_path / "outside-secret"
     make_repo(outside)
     shutil.rmtree(repo)
     os.symlink(outside, repo)
-    assert not registered_root_intact(root_ref)
+    assert not registered_root_intact(root_ref, h.settings.allowed_roots)
 
 
 def test_scan_worker_refuses_swapped_root(h: Harness, tmp_path: Path) -> None:
@@ -794,6 +794,7 @@ def test_scan_worker_refuses_swapped_root(h: Harness, tmp_path: Path) -> None:
             scanner_factory=lambda _p: [MockScanner()],
             work_dir=h.settings.work_dir,
             static_boundary=BoundaryStatus.VERIFIED,
+            allowed_roots=h.settings.allowed_roots,
             actor="worker",
             clock=lambda: h.clock.now,
             limit=5,

@@ -294,6 +294,7 @@ def test_internal_ai_audit_import_end_to_end(h: Harness) -> None:
             commit_sha=head,
             source_name="ai-audit",
             sarif=doc,
+            allowed_roots=h.settings.allowed_roots,
             actor="ai-audit-worker",
             now=h.clock.now,
         )
@@ -324,6 +325,7 @@ def test_internal_active_test_import_keeps_high(h: Harness) -> None:
             commit_sha=head,
             source_name="active-test",
             sarif=doc,
+            allowed_roots=h.settings.allowed_roots,
             actor="active-worker",
             now=h.clock.now,
         )
@@ -350,6 +352,7 @@ def test_internal_path_only_accepts_exact_internal_names(h: Harness, source: str
                 commit_sha=head,
                 source_name=source,
                 sarif=_sarif(),
+                allowed_roots=h.settings.allowed_roots,
                 actor="worker",
                 now=h.clock.now,
             )
@@ -373,6 +376,7 @@ def test_internal_path_uses_same_gate(h: Harness) -> None:
                 commit_sha=head,
                 source_name="ai-audit",
                 sarif=hypotheses_to_sarif([_hyp("xss", "app/main.py", 1, "high")]),
+                allowed_roots=h.settings.allowed_roots,
                 actor="worker",
                 now=h.clock.now,
             )
@@ -408,6 +412,7 @@ def test_internal_path_uses_same_gate(h: Harness) -> None:
                 commit_sha=head,
                 source_name="ai-audit",
                 sarif=hypotheses_to_sarif([_hyp("xss", "app/main.py", 1, "high")]),
+                allowed_roots=h.settings.allowed_roots,
                 actor="worker",
                 now=h.clock.now,
             )
