@@ -6,6 +6,8 @@
   検出されなくなっても Finding を消さない（02-design §8）。
 - ツール間の同一性は自動統合しない（別ツールの指摘は別 Finding）。
 - 取り込みは観測の安全性を再検証（AL-010/011）してから行う。
+- 相対パスはマスクしてから保存する（AL-118 / AL-101 G4-F2）。指紋（重複の統合）と、取り込み・
+  再検証での突き合わせは、保存前の元のパスでメモリ上で行うため、マスクしても変わらない。
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from aegis_adapters.base import assert_observation_safe
+from aegis_core.redaction import redact_path
 from aegis_core.scanning import Observation, ScannerResult
 from aegis_core.states import FindingStatus
 
@@ -105,7 +108,7 @@ def ingest_result(
                 finding_id=finding.id,
                 scanner_run_id=scanner_run.id,
                 rule_id=obs.rule_id,
-                relative_path=obs.relative_path,
+                relative_path=stored_path(obs.relative_path),
                 line=obs.line,
                 safe_summary=obs.safe_summary,
                 evidence_digest=obs.evidence_digest,
@@ -113,6 +116,22 @@ def ingest_result(
             )
         )
     return scanner_run
+
+
+# observations.relative_path の長さの上限（DB の制約と同じ）
+_MAX_PATH = 4096
+_PATH_TOO_LONG = "[REDACTED:path]"
+
+
+def stored_path(relative_path: str) -> str:
+    """DB に保存する相対パス。秘密らしい部分を区切りごとに伏せる（AL-118 / G4-F2）。
+
+    ファイル名・ディレクトリ名にトークン等があっても、原文を DB（とバックアップ）に残さない。
+    伏せた結果が上限を超えたら固定の文字列にする（原文に戻さない）。
+    """
+
+    masked = redact_path(relative_path)
+    return masked if len(masked) <= _MAX_PATH else _PATH_TOO_LONG
 
 
 def _parse_iso(value: str) -> datetime:

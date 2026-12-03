@@ -66,6 +66,30 @@ class Report:
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
 
+    def to_safe_dict(self) -> dict[str, object]:
+        """API で返す JSON。識別子以外の文字列をすべて再マスクする（AL-118 / G4-F6）。
+
+        Markdown（render_markdown）は全文を再マスクする。JSON も同じく多重防御として伏せるが、
+        run・指摘の ID（サーバーが作る UUID）・コミット SHA・作成日時はマスクの高エントロピー規則に
+        当たって壊れるため、そのまま返す（どれも利用者や対象リポジトリの文字列ではない）。
+        """
+
+        return {k: _mask_report_value(v, k) for k, v in self.to_dict().items()}
+
+
+# JSON のレポートで再マスクしない鍵（サーバーが作る識別子・検証済みの SHA・日時）
+_REPORT_ID_KEYS = frozenset({"run_id", "id", "commit_sha", "generated_at"})
+
+
+def _mask_report_value(value: object, key: str | None) -> object:
+    if isinstance(value, str):
+        return value if key in _REPORT_ID_KEYS else redact_text(value)
+    if isinstance(value, dict):
+        return {k: _mask_report_value(v, str(k)) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_mask_report_value(v, None) for v in value]
+    return value
+
 
 def _not_scanned(scanner_runs: list[ScannerRun]) -> list[str]:
     out: list[str] = []
