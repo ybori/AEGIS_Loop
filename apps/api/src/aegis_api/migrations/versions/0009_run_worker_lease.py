@@ -1,7 +1,7 @@
 """run worker lease（AL-117 / T24, NFR03）: 実行中の run を持つワーカーと、その生存の印。
 
 Revision ID: 0009
-Revises: 0007
+Revises: 0008
 Create Date: 2026-12-03 00:00:00.000000
 
 `run_leases` は run ごとに、run を取り出したワーカーの識別子（`worker_id`）と最後に生存を
@@ -21,8 +21,7 @@ from alembic import op
 import aegis_api.db.types
 
 revision: str = "0009"
-# 統合時に down_revision を "0008"（AL-119）へ付け替える。現時点の土台には 0008 が無い
-down_revision: str | None = "0007"
+down_revision: str | None = "0008"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
