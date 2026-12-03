@@ -979,14 +979,57 @@ def conda_env_declares_nothing(data: bytes) -> bool:
     return not any(word in text for word in ("dependencies", "\\", "!"))
 
 
-_XML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 _XML_PREFIXED_ELEMENT = re.compile(r"</?[A-Za-z_][\w.-]*:")
 _POM_DEPENDENCY_OPEN = re.compile(r"<dependency[\s>/]")
-_POM_DEPENDENCY = re.compile(r"<dependency>(.*?)</dependency\s*>", re.DOTALL)
+_POM_DEPENDENCY_CLOSE = re.compile(r"</dependency\s*>")
+# AL-121 3 回目の再レビュー（R3-N5）: これより大きい pom.xml は解析せずに確かめられない側にする
+# （正しい pom.xml は普通は数十 KB。解析の時間を入力の大きさで抑える）
+_POM_MAX_BYTES = 1024 * 1024
+_POM_OPTIONAL = re.compile(r"<optional>\s*false\s*</optional>", re.IGNORECASE)
 _POM_VERSION = re.compile(r"<version>\s*([0-9][A-Za-z0-9._-]*)\s*</version>")
 _POM_SCOPE = re.compile(r"<scope>\s*([A-Za-z]+)\s*</scope>")
 # 他の POM（親・BOM・プロファイル・子のモジュール）で依存や版が変わりうる要素
 _POM_INDIRECT = ("<parent", "<dependencyManagement", "<profiles", "<modules")
+
+
+def _strip_xml_comments(text: str) -> str | None:
+    """XML のコメントを除く（線形の時間）。閉じていないコメントがあれば None。"""
+
+    out: list[str] = []
+    pos = 0
+    while True:
+        start = text.find("<!--", pos)
+        if start < 0:
+            out.append(text[pos:])
+            return "".join(out)
+        end = text.find("-->", start + 4)
+        if end < 0:
+            return None
+        out.append(text[pos:start])
+        pos = end + 3
+
+
+def _pom_dependency_blocks(text: str) -> list[str] | None:
+    """``<dependency>`` から ``</dependency>`` までの中身（線形の時間）。
+
+    入れ子・閉じていないものがあれば None。
+    """
+
+    blocks: list[str] = []
+    pos = 0
+    while True:
+        start = text.find("<dependency>", pos)
+        if start < 0:
+            return blocks
+        body_start = start + len("<dependency>")
+        close = _POM_DEPENDENCY_CLOSE.search(text, body_start)
+        if close is None:
+            return None
+        body = text[body_start : close.start()]
+        if "<dependency" in body:
+            return None
+        blocks.append(body)
+        pos = close.end()
 
 
 def pom_unverifiable(data: bytes) -> bool:
@@ -998,21 +1041,41 @@ def pom_unverifiable(data: bytes) -> bool:
     始まる 1 つでない依存、scope が compile・runtime 以外の依存。依存の要素の数が合わないときも真。
     """
 
+    if len(data) > _POM_MAX_BYTES:
+        return True
     try:
         text = data.decode("utf-8").removeprefix("﻿")
     except UnicodeDecodeError:
         return True
-    text = _XML_COMMENT.sub("", text)
-    if "<project" not in text or any(
-        mark in text for mark in ("<!--", "<!DOCTYPE", "<!ENTITY", "<![CDATA[", "${", "&")
-    ):
+    # R3-N5: コメントの除去と依存の取り出しは線形の手続き（以前は正規表現で、
+    # CDATA・処理命令の中の `<!--`・`<dependency>` で二乗の時間になった）。
+    # CDATA はコメントの除去より前に見る（CDATA の中の `<!--` をコメントと読み違えない。
+    # コメントの中の CDATA の印も確かめられない側に数える）
+    if "<![CDATA[" in text:
+        return True
+    stripped = _strip_xml_comments(text)
+    if stripped is None:
+        return True
+    text = stripped
+    if "<project" not in text or any(mark in text for mark in ("<!DOCTYPE", "<!ENTITY", "${", "&")):
+        return True
+    # XML 宣言の後の処理命令も確かめられない側
+    if text.lstrip().startswith("<?xml"):
+        text = text[text.index("?>") + 2 :] if "?>" in text else ""
+    if "<?" in text:
         return True
     if _XML_PREFIXED_ELEMENT.search(text) or any(tag in text for tag in _POM_INDIRECT):
         return True
-    blocks = _POM_DEPENDENCY.findall(text)
-    if len(blocks) != len(_POM_DEPENDENCY_OPEN.findall(text)):
+    blocks = _pom_dependency_blocks(text)
+    if blocks is None or len(blocks) != len(_POM_DEPENDENCY_OPEN.findall(text)):
         return True
     for block in blocks:
+        # R3-N2: optional の依存は実 Trivy が出さない（照合しない）。
+        # false と言い切れるとき以外は欠け
+        if "<optional" in block and (
+            block.count("<optional") != 1 or not _POM_OPTIONAL.search(block)
+        ):
+            return True
         if len(_POM_VERSION.findall(block)) != 1 or block.count("<version") != 1:
             return True
         scopes = _POM_SCOPE.findall(block)

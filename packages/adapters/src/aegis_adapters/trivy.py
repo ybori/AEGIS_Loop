@@ -570,7 +570,22 @@ _MANIFESTS: dict[str, tuple[frozenset[str], _NamesFn]] = {
 # AL-121 再々レビュー（N3）: Trivy 0.76.2 が単独では読まない（実測: Results に出ない）他の生態系の
 # 定義。依存の名前は取り出さない（Gradle・MSBuild・Ruby のコードを解釈しない）ので、隣にロック
 # ファイルがあっても照合を確かめられず、常に no_lockfile（数えすぎの側）
-_UNREAD_MANIFEST_NAMES = frozenset({"build.gradle", "build.gradle.kts"})
+_UNREAD_MANIFEST_NAMES = frozenset(
+    {
+        "build.gradle",
+        "build.gradle.kts",
+        # AL-121 3 回目の再レビュー（R3-N3）: Trivy が単独では読まない（実測）他の生態系の定義
+        "pubspec.yaml",
+        "Podfile",
+        "mix.exs",
+        "Package.swift",
+        "conanfile.txt",
+        "conanfile.py",
+        "build.sbt",
+        "Project.toml",
+        "cpanfile",
+    }
+)
 _UNREAD_MANIFEST_SUFFIXES = (".csproj", ".fsproj", ".vbproj", ".gemspec")
 
 
@@ -706,6 +721,17 @@ def _unverified_gaps(recognized: set[str], reported: set[str], root: Path) -> in
 # AL-121 再々レビュー（N1）: conda の環境の定義。Trivy 0.76.2 は読むが、conda の依存を脆弱性と照合
 # しない（実測）。どの階層でも数える
 _CONDA_ENV_NAMES = frozenset({"environment.yml", "environment.yaml"})
+# AL-121 3 回目の再レビュー（R3-N1）: 別名の conda の環境ファイル（`conda.yaml`・
+# `environment-dev.yml`・`environment.yml.example`・`conda-lock.yml` 等）。
+# Trivy は読まない（実測）。大文字小文字を区別しない
+_CONDA_ENV_VARIANT = re.compile(
+    r"(?:environment|conda)(?:[-_.][^/]*)?\.ya?ml(?:\.[a-z0-9]+)?|conda-lock\.ya?ml"
+)
+
+
+def _is_conda_env(name: str) -> bool:
+    lower = name.lower()
+    return lower in _CONDA_ENV_NAMES or bool(_CONDA_ENV_VARIANT.fullmatch(lower))
 
 
 def _conda_gaps(root: Path) -> int:
@@ -715,7 +741,7 @@ def _conda_gaps(root: Path) -> int:
     for rel, size in coverage.snapshot_files(root).items():
         if (
             size
-            and rel.rsplit("/", 1)[-1] in _CONDA_ENV_NAMES
+            and _is_conda_env(rel.rsplit("/", 1)[-1])
             and not trivy_deps.conda_env_declares_nothing((root / rel).read_bytes())
         ):
             count += 1
