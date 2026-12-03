@@ -4,7 +4,7 @@ Python はファイルの 1・2 行目の `coding[:=]` の宣言に従ってソ�
 `raw_unicode_escape`・`unicode_escape`・`utf_7` を宣言すると、コメントの中の `\\u000a`・`\\n`・
 `+AAo-` が Python にとっては改行になる。検証器・適用器・`LineMap`・Semgrep は UTF-8 として
 読むので、行と識別子の定義が食い違う（隠れた文・行番号のずれ・禁止語の回避）。
-ここでは次の 2 つを判定する。
+ここでは次を判定する。
 
 - `declaration_state`: 1・2 行目の文字列から、宣言の形の行・効いている宣言・BOM を求める
   （差分の検証と適用器が、差分の前後で宣言の効き方が変わらないことを比べる）。宣言の形の判定は
@@ -16,6 +16,12 @@ Python はファイルの 1・2 行目の `coding[:=]` の宣言に従ってソ�
   ファイルを実行せず、全体を復号しない。宣言の名前の解決（`codecs.lookup`）は標準ライブラリの
   `encodings` だけを読み込む（名前に `.` を含むものは探さない）ので、対象のリポジトリのコードは
   読み込まれない。
+- 行は Python の字句解析と同じく `\\n`・`\\r\\n`・単独の `\\r` で区切る（AL-120 / G5-F2・G7-F1）。
+  `tokenize.detect_encoding` に `\\n` だけで区切った行を渡すと、`b"\\r# coding: …\\n"` を
+  1 つの空行と見て 2 行目の宣言を見落とす（Python は単独の `\\r` を行の終わりとし、宣言に従う）。
+- `non_utf8_python_source`（書き出しの欠けの判定）は、上に加えて先頭の 2 行のどちらかに
+  utf-8 以外の名前の宣言の形の行があれば、効くかどうかに依らず欠けにする（安全側。1 行目が
+  コードなら Python は 2 行目の宣言を使わないが、字句解析の実装の違いに判定を預けない）。
 """
 
 from __future__ import annotations
@@ -44,6 +50,10 @@ NON_UTF8_ENCODING = "non_utf8_encoding"
 
 _PYTHON_SUFFIXES = (".py", ".pyw", ".pyi")
 _UTF8_CODECS = frozenset({"utf-8", "utf-8-sig"})
+# Python の字句解析の行の終わり（AL-120）。`\r\n` を先に試す
+_EOL = re.compile(rb"\r\n|\r|\n")
+# 先頭の行を読む単位（行の長さに上限は設けない。打ち切ると 2 行目の宣言を見落とす）
+_CHUNK = 1 << 16
 
 
 def is_declaration_line(line: str) -> bool:
@@ -85,18 +95,71 @@ def declaration_state(first: str | None, second: str | None) -> DeclarationState
     return DeclarationState(bom, found, effective)
 
 
-def _declares_utf8(readline: Callable[[], bytes]) -> bool:
+def _head_lines(read: Callable[[int], bytes]) -> list[bytes]:
+    """先頭の `DECLARATION_LINES` 行（改行を含む）を、Python の字句解析と同じ改行で区切って返す。
+
+    行の終わりは `\r\n`・単独の `\r`・`\n`。読み込みの単位の末尾の `\r` は、次の単位を読んでから
+    `\r\n` か単独の `\r` かを決める。
+    """
+
+    lines: list[bytes] = []
+    buf = bytearray()
+    scan = 0  # buf の中で改行を探し始める位置（それより前に改行は無い）
+    eof = False
+    while len(lines) < DECLARATION_LINES:
+        m = _EOL.search(buf, scan)
+        if m is not None and (eof or m.end() < len(buf) or m.group() != b"\r"):
+            lines.append(bytes(buf[: m.end()]))
+            del buf[: m.end()]
+            scan = 0
+            continue
+        if eof:
+            if buf:
+                lines.append(bytes(buf))
+            break
+        scan = m.start() if m is not None else len(buf)
+        chunk = read(_CHUNK)
+        eof = not chunk
+        buf += chunk
+    return lines
+
+
+def _declares_utf8(lines: list[bytes]) -> bool:
+    it = iter(lines)
     try:
-        encoding, _ = tokenize.detect_encoding(readline)
+        encoding, _ = tokenize.detect_encoding(lambda: next(it, b""))
         return codecs.lookup(encoding).name in _UTF8_CODECS
     except (SyntaxError, LookupError):
         return False
 
 
+def _is_utf8_name(name: str) -> bool:
+    try:
+        return codecs.lookup(name).name in _UTF8_CODECS
+    except LookupError:
+        return False
+
+
+def _names_non_utf8(lines: list[bytes]) -> bool:
+    """先頭の行のどれかが、utf-8 以外の名前の宣言の形の行か（効くかどうかに依らない）。
+
+    名前は latin-1 で文字にして調べる（どのバイト列も文字になる。ASCII 以外の文字を含む名前は
+    `codecs.lookup` で見つからず utf-8 でないとみなす）。
+    """
+
+    for n, raw in enumerate(lines, start=1):
+        if n == 1 and raw.startswith(codecs.BOM_UTF8):
+            raw = raw[len(codecs.BOM_UTF8) :]
+        m = _COOKIE.match(raw.decode("latin-1"))
+        if m is not None and not _is_utf8_name(m.group(1)):
+            return True
+    return False
+
+
 def declares_utf8(data: bytes) -> bool:
     """バイト列の効いている宣言が utf-8（別名・BOM を含む）か。宣言が無ければ utf-8。"""
 
-    return _declares_utf8(io.BytesIO(data).readline)
+    return _declares_utf8(_head_lines(io.BytesIO(data).read))
 
 
 def is_python_source(path: str, head: bytes) -> bool:
@@ -112,11 +175,15 @@ def is_python_source(path: str, head: bytes) -> bool:
 
 
 def non_utf8_python_source(path: Path, rel: str) -> bool:
-    """ファイルが Python のソースで、効いている宣言が utf-8 でないか（先頭の行だけを読む）。"""
+    """ファイルが Python のソースで、utf-8 以外の宣言を持ちうるか（先頭の行だけを読む）。
+
+    効いている宣言が utf-8 でないか、先頭の 2 行のどちらかが utf-8 以外の名前の宣言の形の行なら真。
+    """
 
     with path.open("rb") as f:
         first = f.readline()
         if not is_python_source(rel, first):
             return False
         f.seek(0)
-        return not _declares_utf8(f.readline)
+        lines = _head_lines(f.read)
+    return not _declares_utf8(lines) or _names_non_utf8(lines)
