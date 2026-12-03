@@ -215,7 +215,11 @@ COMPONENTS: tuple[Component, ...] = (
             ),
         ),
         default_enabled=False,
-        enabled_by="[model] provider = claude_code_cli",
+        enabled_by=(
+            "[model] provider = claude_code_cli と accept_agent_cli_providers = true。"
+            "さらに隔離の検証が要り、製品には実測が無いため送信は常に拒否"
+            "（AL-119、ADR-022 差し戻し）"
+        ),
     ),
     # --- 同じプロセス内の外向き HTTP ---
     Component(
@@ -500,7 +504,11 @@ COMPONENTS: tuple[Component, ...] = (
             ),
         ),
         default_enabled=False,
-        enabled_by="[model] provider = codex_cli",
+        enabled_by=(
+            "[model] provider = codex_cli と accept_agent_cli_providers = true。"
+            "さらに隔離の検証が要り、製品には実測が無いため送信は常に拒否"
+            "（AL-119、ADR-022 差し戻し）"
+        ),
     ),
 )
 

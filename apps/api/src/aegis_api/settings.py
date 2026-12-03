@@ -13,8 +13,12 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
 
-from aegis_adapters.model_agent_cli import ensure_outside_roots
-from aegis_adapters.model_remote import ModelConfig
+from aegis_adapters.model_agent_cli import (
+    AGENT_CLI_NOT_ACCEPTED,
+    agent_cli_refusal,
+    ensure_outside_roots,
+)
+from aegis_adapters.model_remote import CLI_PROVIDERS, ModelConfig
 
 log = logging.getLogger("aegis.settings")
 
@@ -83,6 +87,14 @@ class Settings:
     accept_host_judged_repro: bool = False
     # AL-043 / ADR-015: AI モデルの接続先（運用者設定のみ）。既定は mock（外部送信なし）
     model: ModelConfig = field(default_factory=ModelConfig)
+    # AL-119（AL-101 G4-F8・F9、ADR-022 は差し戻し）: AI エージェント CLI（claude_code_cli /
+    # codex_cli）を設定できるようにする了承。無ければ CLI の提供方式は起動時に拒否する。
+    # 了承があっても、隔離（外向き通信の許可リスト・本物の CLI での受入試験）が未検証の間は
+    # 下書き・送信を拒否する（agent_cli_refusal）。既定は無効
+    accept_agent_cli_providers: bool = False
+    # AL-119: AI エージェント CLI の隔離を検証済みとみなす（試験専用）。製品には隔離の実測が無いため
+    # config.toml からは設定できない（書かれていれば起動時に拒否。ADR-016 の手入力検証と同じ扱い）
+    test_only_agent_cli_isolation_verified: bool = False
     # ADR-016: 手入力の検証 API（呼び出し側の申告を信じる）は製品から廃止。試験コードだけが
     # 明示的に有効にできる。config.toml からは設定できない（書かれていれば起動時に拒否）。
     test_only_manual_verify: bool = False
@@ -99,12 +111,39 @@ class Settings:
         # AL-050 / ADR-022: AI エージェント CLI の実行ファイル・認証ファイルは
         # 検査対象とデータディレクトリの外に限る
         ensure_outside_roots(self.model, (*self.allowed_roots, self.data_dir))
+        # AL-119（G4-F8・F9）: AI エージェント CLI は了承が無ければ設定として受け付けない
+        if (
+            self.model.provider in CLI_PROVIDERS
+            and self.agent_cli_refusal == AGENT_CLI_NOT_ACCEPTED
+        ):
+            raise ValueError(
+                f"model.provider = {self.model.provider} requires "
+                "accept_agent_cli_providers = true (agent CLI isolation is unverified; "
+                "ADR-022 was not adopted, AL-119)"
+            )
+        # AL-119（G4-F11, NFR05）: 端末外の HTTP 提供元で単価が 0 だと予算が減らず止まらない
+        if self.model.price_missing:
+            raise ValueError(
+                "external model without prices: set model.input_micros_per_1k and "
+                "model.output_micros_per_1k (> 0) from the provider's price list, "
+                "or the AI budget never runs out (NFR05, AL-119)"
+            )
         if self.backup_key_path is not None and inside_any(
             self.backup_key_path, (*self.allowed_roots, self.data_dir)
         ):
             raise ValueError(
                 "backup_key_path must not be inside a target root or the data directory"
             )
+
+    @property
+    def agent_cli_refusal(self) -> str | None:
+        """AI エージェント CLI を使えない理由（CLI でない・使えるときは None。AL-119）。"""
+
+        return agent_cli_refusal(
+            self.model.provider,
+            accepted=self.accept_agent_cli_providers,
+            isolation_verified=self.test_only_agent_cli_isolation_verified,
+        )
 
     @property
     def db_path(self) -> Path:
@@ -137,6 +176,9 @@ DEPENDENCY_INSTALL_KEY = "accept_test_dependency_install"
 CONFIG_NOTICE_LEGACY_ALIAS = "legacy_key_alias"
 CONFIG_NOTICE_TEST_WITHOUT_STATIC = "tests_without_static"
 CONFIG_NOTICE_DEPS_WITHOUT_TEST = "deps_without_tests"
+# AL-119: AI エージェント CLI を了承したが、隔離が未検証のため下書き・送信は拒否される
+CONFIG_NOTICE_AGENT_CLI_UNVERIFIED = "agent_cli_unverified"
+AGENT_CLI_KEY = "accept_agent_cli_providers"
 
 
 def _strict_bool(raw: dict[str, object], key: str) -> bool:
@@ -223,7 +265,19 @@ def load_settings(data_dir: Path | None = None) -> Settings:
         raise ValueError("accept_host_judged_repro must be boolean")
     if "test_only_manual_verify" in raw:
         raise ValueError("test_only_manual_verify cannot be set from config (ADR-016)")
+    if "test_only_agent_cli_isolation_verified" in raw:
+        raise ValueError(
+            "test_only_agent_cli_isolation_verified cannot be set from config (AL-119)"
+        )
+    accept_agent_cli = _strict_bool(raw, AGENT_CLI_KEY)
     model = ModelConfig.from_mapping(raw.get("model"))
+    if accept_agent_cli and model.provider in CLI_PROVIDERS:
+        notices = (*notices, CONFIG_NOTICE_AGENT_CLI_UNVERIFIED)
+        log.warning(
+            "config.toml: %s = true, but the agent CLI isolation (egress allowlist, real-CLI "
+            "acceptance tests) is unverified: AI repair drafts and sends are refused (AL-119)",
+            AGENT_CLI_KEY,
+        )
     key_raw = raw.get("backup_key_path")
     if key_raw is not None and (not isinstance(key_raw, str) or not Path(key_raw).is_absolute()):
         raise ValueError("backup_key_path must be an absolute path string")
@@ -240,6 +294,7 @@ def load_settings(data_dir: Path | None = None) -> Settings:
         unattended_active_testing=unattended,
         accept_host_judged_repro=host_repro,
         model=model,
+        accept_agent_cli_providers=accept_agent_cli,
         backup_key_path=Path(key_raw) if key_raw is not None else None,
         config_notices=notices,
     )
