@@ -164,13 +164,22 @@ def test_404_already_in_baseline_is_not_a_new_404() -> None:
     assert v.result is VerificationResult.PASS
 
 
-@pytest.mark.parametrize("status", [200, 302, 400, 403, 422])
+@pytest.mark.parametrize("status", [200, 302, 400, 422])
 def test_candidate_target_2xx_3xx_4xx_is_accepted(status: int) -> None:
     # 対照が修正前と同じに処理されている（既定値）うえで、確認の要求を拒んだ・無害に扱った修正。
     # T は open-redirect（修正前の確認も 302）なので 302 も認める。他のクラスの新たな 3xx・410 は
     # `test_al122_control_summary_rules.py` で unknown を確かめる。
+    # AL-122 再々レビュー（L2）で 403 を下の試験に移した（pass → unknown の厳しくする方向だけ）。
     v = verify_active_fix(_in(candidate_target_statuses=(status,)))
     assert v.result is VerificationResult.PASS
+
+
+def test_candidate_target_new_403_is_not_accepted() -> None:
+    # AL-122 再々レビュー（L2）: 修正前の確認（302）に無かった 403 は、入力と関係なく返りうる
+    # （権限・設定の変更）ので「入力を拒んだ」修正と認めない。修正前は上の試験で PASS を
+    # 固定していた。
+    # 規則の全体は `test_al122_target_probe_rules.py`。
+    _unknown(verify_active_fix(_in(candidate_target_statuses=(403,))), R.CANDIDATE_TARGET_ERROR)
 
 
 def test_definite_failure_still_dominates() -> None:

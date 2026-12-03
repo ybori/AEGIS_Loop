@@ -215,6 +215,17 @@ def _payload(cls: str, marker: str) -> str:
     raise ValueError(f"unsupported class: {cls}")
 
 
+def _is_html(headers: dict[str, str]) -> bool:
+    """Content-Type が HTML か。メディア型は大文字・小文字を区別しない（RFC 9110 §8.3.1）。
+
+    AL-122 再々レビュー（L3）: 以前は大文字・小文字を区別して比べ、`Text/HTML` と綴るだけで反射を
+    見逃した（ブラウザは HTML として描画する）。小文字にしてから比べる。引数（`; charset=…`）や
+    前後の空白があっても、従来どおりヘッダーの中に `text/html` があれば HTML とみなす（安全側）。
+    """
+
+    return "text/html" in headers.get("content-type", "").lower()
+
+
 def _hit(cls: str, marker: str, resp: _Resp) -> str | None:
     """判定（オラクル）。脆弱なら短い evidence 文、そうでなければ None。"""
 
@@ -222,7 +233,7 @@ def _hit(cls: str, marker: str, resp: _Resp) -> str | None:
     if cls == "reflected-xss":
         # 生の山括弧が残って初めて XSS。エスケープ版（&lt;svg…）は一致しない。
         raw = f"<svg/onload=alert({marker})>"
-        if raw in body and "text/html" in resp.headers.get("content-type", ""):
+        if raw in body and _is_html(resp.headers):
             return "payload reflected unescaped in HTML body"
         return None
     if cls == "sql-injection":

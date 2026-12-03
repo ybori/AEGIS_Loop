@@ -6,6 +6,8 @@
 404 のページに反射する XSS で入口を消して全要求 404 にした修正後が PASS になった。どれも unknown で
 なければならない。
 一方、合成アプリ（VulnLab）の修正後の双子（クラスごと）は PASS のまま。
+（再々レビュー（M1）の後: sql-injection の双子だけは、エラーを隠しただけの修正後と区別
+できないため unknown。）
 
 この試験は `reverify_active_fix` と試験の壁（GATE）だけを使うので、修正前のコードでも動く
 （修正前は unknown であるべき場面で pass になり、落ちる）。修正後の代役は試験の中で起動する
@@ -271,6 +273,14 @@ def test_patched_twin_of_each_class_still_passes(g: dict[str, str]) -> None:
     # ssrf はおとりの無いラボでは送らない（修正前でも再現しない）ので除く（従来どおり unknown）。
     key = (g["path"], g["param"], g["class"])
     v = _reverify(_Patched, specs=[ProbeSpec(*key)], key=key)
+    if g["class"] == "sql-injection":
+        # AL-122 再々レビュー（M1）で pass から unknown に厳しくした。双子（`int()` の検査で
+        # `400 bad id`）は、SQL のエラーを捕まえて `400 bad id` を返すだけの直っていない修正後と、
+        # 対照・確認の応答が完全に同じで区別できない（`test_al122_oracle_gaps.py`）。
+        # 正しい修正でも安全側に unknown。
+        assert v.result is VerificationResult.UNKNOWN, v.reasons
+        assert {r.value for r in v.reasons} == {"candidate_target_unobservable"}
+        return
     assert v.result is VerificationResult.PASS, v.reasons
 
 

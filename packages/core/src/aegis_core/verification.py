@@ -74,6 +74,10 @@ class VerificationReason(StrEnum):
     # AL-122 再レビュー（N1）: 対象の入口の対照の応答に、入口が動いている手がかりが無い
     # （空の本文・404・410・5xx で、対照の値も返さない。消えた入口と区別できない）
     CONTROL_NOT_INFORMATIVE = "control_not_informative"
+    # AL-122 再々レビュー（M1）: 判定がエラーの表示に頼るクラス（sql-injection）で、
+    # 修正後の確認の応答が対照と同じ通常の 2xx でない。エラーを隠しただけで注入が残る
+    # 修正後と区別できない（検査できない）
+    CANDIDATE_TARGET_UNOBSERVABLE = "candidate_target_unobservable"
     # AL-072 / ADR-026 Q2: 対象が元の検査に無く、同じプロセスで動く再現テストの失敗→合格だけが
     # 「直った」の根拠。テストの報告は偽装できるため判断不能（unknown）とする
     REPRO_ONLY_IN_PROCESS = "repro_only_in_process"
@@ -268,20 +272,62 @@ def _control_informative(o: ControlObservation, redirect: bool) -> bool:
     return not (o.body_empty or o.status in (404, 410) or (o.status or 0) >= 500)
 
 
+# AL-122 再々レビュー（L2）: 修正後の確認の 4xx のうち、入力そのものを拒んだと読めるもの
+# （いつでも認める）。
+INPUT_REJECTION_4XX = frozenset({400, 422})
+# 入力の値と関係なく、時間・回数・ロックの制限で返る 4xx（修正前の確認にあっても認めない）。
+# 回数の制限（429）を足しただけの修正していないアプリは、対照は修正前と同じに答え、
+# 確認だけを断れる。
+NON_INPUT_4XX = frozenset({408, 423, 425, 429})
+
+# AL-122 再々レビュー（M1）: 判定（オラクル）が「エラーの表示」に頼るクラス。
+# sql-injection の判定は「5xx かつ SQL のエラー文字列」だけで、注入されたまま SQL のエラーを
+# 捕まえて隠した修正後でも所見が消える。他のクラスは、判定が見るもの（反射・Location・
+# ファイルの中身・実行の結果・おとりへの被弾）が悪用の成立そのもので、固定のペイロードは
+# エラーを起こさないので、エラーを捕まえるだけの修正では所見は消えない。
+ERROR_OBSERVED_CLASSES = frozenset({"sql-injection"})
+
+
 def _target_error(vin: ActiveFixInput, status: int | None) -> bool:
     """修正後の対象の入口への確認の応答が、対象のコードを通ったと言えない形か。"""
 
     base = vin.baseline_target_statuses
-    if status is None or status >= 500:
+    if status is None or status >= 500 or status < 200:
         return True
-    if status in (404, 410) and status not in base:
-        return True
+    if 400 <= status < 500:
+        # 入力を拒んだと読める 400・422 だけを認める。時間・回数・ロックの制限は認めない。
+        # 他の 4xx（401・403・404・405・410 など、入口の設定・認証が変わった形）は、
+        # 修正前の確認にも同じ状態コードがあったときだけ認める（AL-122 再々レビュー L2）。
+        if status in INPUT_REJECTION_4XX:
+            return False
+        return status in NON_INPUT_4XX or status not in base
     # 修正前に無かった転送（3xx）。open-redirect の修正は転送先を変えるのが本来なので除く
     return (
         300 <= status < 400
         and vin.target_key[2] != "open-redirect"
         and not any(s is not None and 300 <= s < 400 for s in base)
     )
+
+
+def _target_unobservable(vin: ActiveFixInput) -> bool:
+    """エラーの表示に頼る判定のクラスで、修正後の確認の応答から悪用の有無を判断できないか（M1）。
+
+    確認の値を、対照（普通の入力）と同じ状態コードの 2xx で返したときだけ「値をデータとして
+    扱った」形とみなす。4xx・対照と違う状態コード（2xx でも）は、入力を検査で拒んだ正しい
+    修正と、SQL のエラーを捕まえて隠しただけの修正後とで応答が同じになりうるので、判断しない
+    （検査不能を合格にしない）。対照の状態コードが 2xx でない入口では、確認の応答が対照と
+    同じでも判断しない。
+    """
+
+    if vin.target_key[2] not in ERROR_OBSERVED_CLASSES:
+        return False
+    entry = (vin.target_key[0], vin.target_key[1])
+    normal = {
+        o.status
+        for o in vin.candidate_controls
+        if o.entry == entry and o.status is not None and 200 <= o.status < 300
+    }
+    return any(s not in normal for s in vin.candidate_target_statuses)
 
 
 def _liveness_reasons(vin: ActiveFixInput) -> list[VerificationReason]:
@@ -297,10 +343,16 @@ def _liveness_reasons(vin: ActiveFixInput) -> list[VerificationReason]:
        410・定数の応答などは CANDIDATE_CONTROL_MISMATCH。
     3. 対象の入口の対照の応答に、入口が動いている手がかりがある（`_control_informative`）。
        無ければ CONTROL_NOT_INFORMATIVE（404 のページの反射などで、消えた入口と区別できない）。
-    4. 修正後の、対象の入口への確認の応答が全てあり、5xx でなく、修正前に無かった 404・410・
-       転送（open-redirect を除く）でもない。満たさなければ CANDIDATE_TARGET_ERROR。
-       4xx（404・410 を除く）・2xx は「入力を拒んだ・無害に扱った」修正として認める
-       （対照が修正前と同じに処理されていることを 2. で確かめたうえで）。
+    4. 修正後の、対象の入口への確認の応答が全てあり、1xx・5xx でなく、修正前に無かった 4xx
+       （400・422 を除く）・転送（open-redirect を除く）でもなく、時間・回数・ロックの制限の
+       4xx（408・423・425・429）でもない。満たさなければ CANDIDATE_TARGET_ERROR。
+       2xx・400・422 は「入力を拒んだ・無害に扱った」修正として認める（対照が修正前と同じに
+       処理されていることを 2. で確かめたうえで）。AL-122 再々レビュー（L2）で、認める 4xx を
+       「404・410 以外」から「400・422 と、修正前にもあったもの」に狭めた。
+    5. 判定がエラーの表示に頼るクラス（ERROR_OBSERVED_CLASSES、sql-injection）では、修正後の
+       確認の応答が対象の入口の対照と同じ状態コードの 2xx でなければ
+       CANDIDATE_TARGET_UNOBSERVABLE（AL-122 再々レビュー M1。エラーを隠しただけの修正後と
+       区別できない）。
     """
 
     reasons: list[VerificationReason] = []
@@ -333,6 +385,8 @@ def _liveness_reasons(vin: ActiveFixInput) -> list[VerificationReason]:
     target = vin.candidate_target_statuses
     if not target or any(_target_error(vin, s) for s in target):
         reasons.append(VerificationReason.CANDIDATE_TARGET_ERROR)
+    if _target_unobservable(vin):
+        reasons.append(VerificationReason.CANDIDATE_TARGET_UNOBSERVABLE)
     return reasons
 
 
@@ -394,6 +448,7 @@ def verify_active_fix(vin: ActiveFixInput) -> Verdict:
             VerificationReason.CANDIDATE_CONTROL_MISMATCH,
             VerificationReason.CANDIDATE_TARGET_ERROR,
             VerificationReason.CONTROL_NOT_INFORMATIVE,
+            VerificationReason.CANDIDATE_TARGET_UNOBSERVABLE,
         }
         definite = [r for r in reasons if r not in indeterminate]
         result = VerificationResult.FAIL if definite else VerificationResult.UNKNOWN
