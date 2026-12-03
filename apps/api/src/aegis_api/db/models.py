@@ -164,6 +164,23 @@ class Run(Base):
     error_code: Mapped[str | None] = mapped_column(String(64))
 
 
+class RunLease(Base):
+    """run を取り出したワーカーと、その最後の生存の印（AL-117 / T24, NFR03）。
+
+    再起動時の孤児清掃は、この印が期限切れ（または行が無い）の実行中 run だけを倒す。
+    runs の終端不変トリガーに触れないよう別表にする。
+    """
+
+    __tablename__ = "run_leases"
+    __table_args__ = (CheckConstraint("length(worker_id) BETWEEN 8 AND 64", name="worker_len"),)
+
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("runs.id", ondelete="RESTRICT"), primary_key=True
+    )
+    worker_id: Mapped[str] = mapped_column(String(64))
+    heartbeat_at: Mapped[datetime] = mapped_column(UTCDateTime())
+
+
 class ScannerRun(Base):
     __tablename__ = "scanner_runs"
     __table_args__ = (

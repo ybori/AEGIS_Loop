@@ -682,7 +682,11 @@ def test_b16_restore_in_separate_process_then_serve(tmp_path: Path) -> None:
     rows = audit_rows(target / "aegis.sqlite")
     actions = [r[2] for r in rows]
     assert "backup.restore" in actions
-    assert "run.reap" in actions  # queued のまま復元された run は起動時に清掃される
+    # AL-117（G2-F5）: 起動時の清掃は実行を始めて生存の印が切れた run だけを倒す。queued のまま
+    # 復元された run は孤児ではない（以前は queued も倒していた）ので倒さず、実行時の再判定に任せる
+    assert "run.reap" not in actions
+    with closing(sqlite3.connect(target / "aegis.sqlite")) as conn:
+        assert [r[0] for r in conn.execute("SELECT status FROM runs")] == ["queued"]
 
 
 def test_b06_garbage_db_in_archive_is_refused(env: Env) -> None:

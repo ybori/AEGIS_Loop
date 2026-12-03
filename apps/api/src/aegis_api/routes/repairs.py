@@ -489,6 +489,7 @@ def run_verify_repair(
             allowed_roots=settings.allowed_roots,
             actor=session.actor,
             now=now,
+            clock=state.clock,  # AL-117: 実行中の停止条件（時間の上限・失効）を実時刻で確かめる
         )
     except RepairError as e:
         db.rollback()

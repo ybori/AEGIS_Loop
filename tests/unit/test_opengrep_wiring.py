@@ -90,7 +90,11 @@ def test_scan_worker_drops_opengrep_duplicates_of_semgrep(tmp_path: Path) -> Non
         _obs("aegis.interfile.command", "a.py", 3),
         _obs("aegis.interfile.command", "views.py", 9),
     )
-    results = scan_worker._scan_all([sg, og], tmp_path, profile=PYTHON_STATIC_V1, project_id="p")
+    # AL-117: _scan_all は（結果, 停止の理由）を返す。停止の確認を渡さないので理由は空
+    results, stop = scan_worker._scan_all(
+        [sg, og], tmp_path, profile=PYTHON_STATIC_V1, project_id="p"
+    )
+    assert stop == []
     by_name = {r.scanner: r for r in results}
     assert len(by_name["semgrep"].observations) == 1
     assert [(o.relative_path, o.line) for o in by_name["opengrep"].observations] == [

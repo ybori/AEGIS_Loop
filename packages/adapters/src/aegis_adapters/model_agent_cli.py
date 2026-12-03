@@ -26,6 +26,7 @@ AL-050 / ADR-022（FR10, NFR02, NFR05, NFR06）。
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import shutil
@@ -44,6 +45,7 @@ from typing import IO, TYPE_CHECKING, Final
 
 from aegis_core.redaction import redact_text
 
+from .containers import stop_container
 from .model import ModelInput, ModelProposal, ModelUsage
 from .model_remote import (
     CLI_PROVIDERS,
@@ -59,6 +61,8 @@ from .model_remote import (
 
 if TYPE_CHECKING:
     from .model_remote import ModelConfig
+
+_log = logging.getLogger("aegis.model_agent_cli")
 
 # -- 設定の検証 -------------------------------------------------------------------
 
@@ -267,6 +271,9 @@ def run_cli(
 
     シェルは使わない（引数リスト）。標準エラーは読み捨てる（プロンプトや秘密が混ざりうるため記録しない）。
     時間切れ・出力超過ではプロセスグループごと止める。
+    AL-117（AL-066 の G3-F4）: それ以外の中断（KeyboardInterrupt・SystemExit・スレッドの
+    異常など）で抜けるときも、プロセスグループを止めて ``on_abort``（コンテナの停止）を
+    呼んでから元の例外を送出する。
     """
 
     started = time.monotonic()
@@ -318,26 +325,43 @@ def run_cli(
         threading.Thread(target=_drain, args=(proc.stderr,), daemon=True),
         threading.Thread(target=_write_in, args=(proc.stdin,), daemon=True),
     ]
+    aborted = False
+
+    def _abort(*, kill: bool = True) -> None:
+        nonlocal aborted
+        aborted = True
+        if kill:
+            _kill_group(proc)
+        if on_abort is not None:
+            on_abort()
+
     for t in threads:
         t.start()
+    finished = False
     try:
-        rc = proc.wait(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        _kill_group(proc)
-        if on_abort is not None:
-            on_abort()
-        proc.wait(timeout=10)
-        raise ModelCallFailed("timeout", sent=True) from None
-    for t in threads:
-        t.join(timeout=5)
-    if any(t.is_alive() for t in threads):  # 子孫がパイプを持ち続けている
-        _kill_group(proc)
+        try:
+            rc = proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            _abort()
+            proc.wait(timeout=10)
+            raise ModelCallFailed("timeout", sent=True) from None
         for t in threads:
             t.join(timeout=5)
-    if over.is_set():
-        if on_abort is not None:
-            on_abort()
-        raise ModelCallFailed("output_too_large", sent=True)
+        if any(t.is_alive() for t in threads):  # 子孫がパイプを持ち続けている
+            _kill_group(proc)
+            for t in threads:
+                t.join(timeout=5)
+        if over.is_set():
+            _abort(kill=False)  # 読み取り側で止め済み
+            raise ModelCallFailed("output_too_large", sent=True)
+        finished = True
+    finally:
+        if not finished and not aborted:
+            # 時間切れ・出力超過以外で抜ける（中断など）。止める処理の失敗で元の例外を隠さない
+            with suppress(Exception):
+                _abort()
+            with suppress(Exception):
+                proc.wait(timeout=10)
     if rc != 0:
         raise ModelCallFailed("cli_exit_nonzero", sent=True)
     return CliRunResult(bytes(out), int((time.monotonic() - started) * 1000))
@@ -826,16 +850,10 @@ class CodexCliModel(AgentCliModel):
         runtime = self.config.container_runtime
 
         def _kill_container() -> None:
-            with suppress(OSError, subprocess.SubprocessError):
-                subprocess.run(  # noqa: S603 - 運用者設定の絶対パス・固定引数
-                    [runtime, "kill", name],
-                    env=dict(env),
-                    stdin=subprocess.DEVNULL,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    timeout=15,
-                    check=False,
-                )
+            # AL-117（AL-066 の G3-F4）: kill → rm -f → 残っていないことの確認（共通の停止処理）
+            problem = stop_container(runtime, name, env=env)
+            if problem is not None:
+                _log.warning("codex container %s not confirmed removed: %s", name, problem)
 
         # codex exec にはシステムプロンプトの引数が無いため、固定の指示を標準入力の先頭に置く
         prompt = (

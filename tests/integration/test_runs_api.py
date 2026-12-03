@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from aegis_api.db.engine import make_engine, make_session_factory
-from aegis_api.db.models import Run
+from aegis_api.db.models import Run, RunLease
 from aegis_api.main import create_app
 from aegis_api.runs import reap_orphans, transition
 from aegis_core.runmachine import InvalidTransition
@@ -159,17 +159,48 @@ def test_t24_reap_orphans_on_restart(h: Harness, allowed: Path) -> None:
 
 
 def test_reap_is_idempotent_and_skips_terminal(h: Harness, allowed: Path) -> None:
+    """AL-117（G2-F5）: 倒すのは実行を始めて生存の印が切れた run だけ。
+
+    以前は queued（まだ始まっていない run）も倒していた（この試験もそれを前提にしていた）。
+    T24 が求めるのは孤児の終端化で、順番待ちの run の破棄ではない。queued・印の新しい実行中・
+    終端済みは倒さず、印の無い実行中だけを倒す。2 回目は何もしない（冪等）。
+    """
+
     csrf = h.login()
-    _, run_id = _make_run(h, allowed, csrf)
+    pid = _ready_project(h, allowed, csrf)
+    queued = uuid.UUID(_start(h, pid, csrf, "reap-queued-1").json()["id"])
+    orphan = uuid.UUID(_start(h, pid, csrf, "reap-orphan-1").json()["id"])
+    live = uuid.UUID(_start(h, pid, csrf, "reap-live-001").json()["id"])
+    done = uuid.UUID(_start(h, pid, csrf, "reap-done-001").json()["id"])
     engine = make_engine(h.settings.db_path)
     try:
+        with make_session_factory(engine)() as db:
+            for rid in (orphan, live):
+                run = db.get(Run, rid)
+                assert run is not None
+                run.status = RunStatus.RUNNING.value
+                run.started_at = h.clock.now
+            db.add(RunLease(run_id=live, worker_id="w-live-worker", heartbeat_at=h.clock.now))
+            run = db.get(Run, done)
+            assert run is not None
+            run.status = RunStatus.CANCELED.value
+            run.ended_at = h.clock.now
+            db.commit()
         with make_session_factory(engine)() as db:
             first = reap_orphans(db, actor="system", now=h.clock.now)
             db.commit()
         with make_session_factory(engine)() as db:
             second = reap_orphans(db, actor="system", now=h.clock.now)
             db.commit()
-        assert run_id in first and second == []
+        assert first == [orphan] and second == []
+        with make_session_factory(engine)() as db:
+            status = {rid: db.get(Run, rid).status for rid in (queued, orphan, live, done)}  # type: ignore[union-attr]
+        assert status == {
+            queued: "queued",
+            orphan: "failed",
+            live: "running",
+            done: "canceled",
+        }
     finally:
         engine.dispose()
 
