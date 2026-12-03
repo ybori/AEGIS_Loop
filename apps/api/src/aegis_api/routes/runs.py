@@ -21,6 +21,7 @@ from ..db.models import Project, Run
 from ..deps import DB, CurrentSession, Now
 from ..errors import ApiError
 from ..policy import latest_policy, to_snapshot
+from ..registration import registered_root_intact
 from ..runs import IdempotencyConflict, RunConflict, cancel, create_run
 
 router = APIRouter(prefix="/api/v1", tags=["runs"])
@@ -89,8 +90,14 @@ def start_run(
         now=now,
     )
     decision = evaluate(Operation.START_STATIC_SCAN, ctx)
-    if not decision.allowed or policy is None:
-        reasons = [r.value for r in decision.reasons] or ["policy_missing"]
+    reasons = [r.value for r in decision.reasons]
+    if (not decision.allowed or policy is None) and not reasons:
+        reasons = ["policy_missing"]
+    # AL-114 再レビュー R1-N3: 許可ルートから外した・すり替えたプロジェクトは、ワーカーの手前でも
+    # run を作らない（ワーカーも実行時に同じ理由で止める。多重防御）
+    if not registered_root_intact(project.root_ref, request.app.state.settings.allowed_roots):
+        reasons.append("target_path_changed")
+    if reasons or not decision.allowed or policy is None:
         record_audit(
             db,
             actor=session.actor,

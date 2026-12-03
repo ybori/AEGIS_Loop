@@ -23,6 +23,7 @@ from ..db.models import Policy, Project
 from ..deps import DB, CurrentSession, Now
 from ..errors import ApiError
 from ..policy import canonical_digest, latest_policy, to_snapshot
+from ..registration import registered_root_intact
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}", tags=["policy"])
 
@@ -164,23 +165,29 @@ def preflight(
         now=now,
     )
     decision = evaluate(body.operation, ctx)
+    reasons = [r.value for r in decision.reasons]
+    # AL-114 再レビュー R1-N3: 許可ルートから外した・すり替えたプロジェクトは開始できない
+    # （POST /runs・ワーカーと同じ判定。事前確認だけが「許可」と答えないようにする）
+    if not registered_root_intact(project.root_ref, request.app.state.settings.allowed_roots):
+        reasons.append("target_path_changed")
+    allowed = decision.allowed and not reasons
     record_audit(
         db,
         actor=session.actor,
         action="run.preflight",
         entity_type="project",
         entity_id=str(project_id),
-        outcome=AuditOutcome.SUCCESS if decision.allowed else AuditOutcome.DENIED,
+        outcome=AuditOutcome.SUCCESS if allowed else AuditOutcome.DENIED,
         at=now,
         metadata={
             "operation": body.operation.value,
-            "reasons": [r.value for r in decision.reasons],
+            "reasons": list(reasons),
         },
     )
     db.commit()
     return PreflightOut(
-        allowed=decision.allowed,
-        reasons=[r.value for r in decision.reasons],
+        allowed=allowed,
+        reasons=reasons,
         policy_version=policy.version if policy else None,
         policy_digest=policy.digest if policy else None,
     )
