@@ -4,7 +4,7 @@
 AEGIS の固定検査では見つからない種類（認可チェックの欠如）を使い、再現テストだけが
 「直った」の根拠になる場面を確かめる。AL-072 / ADR-026 Q2 以降、この場面は verified にせず
 unknown（`repro_only_in_process`）とする（再現テストは対象と同じプロセスで動き報告を偽れるため）。
-docker と固定イメージが無ければ skip（safety ではない）。
+docker と固定イメージが無ければ skip（safety 付き（AL-115、SKIP 不可））。
 """
 
 from __future__ import annotations
@@ -35,7 +35,11 @@ def _image_ready() -> bool:
     return r.returncode == 0
 
 
-pytestmark = pytest.mark.skipif(not _image_ready(), reason="docker or pinned image unavailable")
+# AL-115: 実 Docker の安全試験。SKIP はリリース不可（CI が固定イメージを取得）
+pytestmark = [
+    pytest.mark.safety,
+    pytest.mark.skipif(not _image_ready(), reason="docker or pinned image unavailable"),
+]
 
 VULN = "def can_delete(user, doc):\n    # 認可チェックが無い（誰でも削除できる）\n    return True\n"
 FIXED = VULN.replace(

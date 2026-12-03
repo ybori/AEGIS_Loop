@@ -2,7 +2,7 @@
 
 対象（合成アプリを python イメージで起動した代役）は network none。検査器は対象の netns に
 参加した使い捨てコンテナで動き、外部・ホスト・メタデータへは出られない。Docker と必要な
-イメージが無ければ skip。環境依存のため safety マーカーは付けない。
+イメージが無ければ skip。safety 付き（AL-115、SKIP 不可）。
 
 AL-068: 対象イメージはダイジェスト参照（ここでは固定の TESTER_IMAGE）で、`--pull never` で起動する。
 合成アプリは製品の `export_snapshot` で実行ごとの作業領域へ書き出し、その配下だけをマウントする。
@@ -22,6 +22,9 @@ from aegis_adapters.active_tester import ProbeSpec
 from aegis_api.active_netns import TESTER_IMAGE, run_active_tester_in_netns
 from aegis_api.boundary_check import PROBE_IMAGE, docker_app_lab
 from aegis_core.safety import BoundaryStatus
+
+# AL-115: 実 Docker の安全試験。SKIP はリリース不可（CI が固定イメージを取得）
+pytestmark = pytest.mark.safety
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCKER = shutil.which("docker")

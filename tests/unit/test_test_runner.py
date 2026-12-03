@@ -104,6 +104,7 @@ def _image_ready() -> bool:
 docker_image = pytest.mark.skipif(not _image_ready(), reason="docker or pinned image unavailable")
 
 
+@pytest.mark.safety  # AL-115: 実 Docker の隔離（SKIP はリリース不可）
 @docker_image
 @pytest.mark.parametrize(
     ("body", "expected"), [(PASSING, Outcome.PASSED), (FAILING, Outcome.FAILED)]
@@ -116,6 +117,7 @@ def test_container_runs_unittest(tmp_path: Path, body: str, expected: Outcome) -
     assert ContainerUnittestRunner(timeout=120).run(snap) is expected
 
 
+@pytest.mark.safety  # AL-115: 実 Docker の隔離（SKIP はリリース不可）
 @docker_image
 def test_container_has_no_network_and_cannot_write_snapshot(tmp_path: Path) -> None:
     probe = (

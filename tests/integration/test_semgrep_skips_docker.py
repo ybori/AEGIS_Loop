@@ -4,8 +4,8 @@
 - 対象側の .semgrepignore では検査を外せない（引数で無視する・スナップショットにも書き出さない）。
 - 1 MB を超えるファイルは引き続き検査されず、`too_large` の欠けとして partial になる。
 
-Docker が無い・固定イメージがローカルに無い場合は skip する（イメージを取得しない）。skip し得るので
-safety マーカーは付けない（同じ性質は tests/contract/test_semgrep_skips.py と
+Docker が無い・固定イメージがローカルに無い場合は skip する（イメージを取得しない）。skip し得るが、
+safety 付き（AL-115、SKIP 不可）。（同じ性質は tests/contract/test_semgrep_skips.py と
 tests/integration/test_scan_worker_scanner_gaps.py が Docker 非依存・safety で保証する）。
 フィクスチャは実行時に作る合成リポジトリだけ（1 MB を超える .py も決定的な内容で作る）。
 """
@@ -31,6 +31,9 @@ from aegis_api.snapshot import export_snapshot
 from aegis_core.states import RunStatus, ScannerRunStatus
 from tests.integration.test_scan_worker import FILES, Ctx, _setup
 from tests.repo_support import git, make_repo
+
+# AL-115: 実 Docker の安全試験。SKIP はリリース不可（CI が固定イメージを取得）
+pytestmark = pytest.mark.safety
 
 DOCKER = shutil.which("docker")
 

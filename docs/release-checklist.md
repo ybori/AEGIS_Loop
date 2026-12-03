@@ -17,7 +17,8 @@
 
 ## 安全試験の SKIP 状況
 - `scripts/check-python.sh` は safety マーカー付き試験の SKIP を失敗扱いにする（安全関連 SKIP はリリース不可）。
-- 実 Docker・外部到達が必要な試験は、環境に無いと SKIP される（safety マーカーなし）。結果は上の再現記録を参照。
+- ~~実 Docker・外部到達が必要な試験は、環境に無いと SKIP される（safety マーカーなし）~~ → AL-115: 固定イメージで動く実 Docker 試験は safety を付けた。Docker や固定イメージが無ければ関門で失敗する。CI はテストの前に固定イメージをダイジェストで取得する（`scripts/pinned_images.py`）。safety でない例外（外部到達・ローカル作成のイメージが要る 4 ファイル）は [AL-115 の証跡](evidence/AL-115-ci-safety-gate.md) を参照。
+- safety モジュールが収集時にモジュールごと SKIP した場合も失敗にする（AL-115、`tests/conftest.py`）。関門自体の試験は `tests/unit/test_check_python_gate.py`。
 
 ## 2026-11-30 版からの変更点
 | 旧記載 | 現状 |

@@ -1,6 +1,6 @@
 """AL-073 / ADR-026 案 G（T11-O5）: ホスト側で判定する再現テストを実コンテナで動かし、判定まで通す。
 
-docker または固定イメージが無ければ skip する。環境依存のため safety マーカーは付けない
+docker または固定イメージが無ければ skip する。safety 付き（AL-115、SKIP 不可）。
 （仕様の検証・出力の解析・比較・判定は tests/unit/test_host_repro_*.py の safety テストで
 検証する）。合成プロジェクトのみ（tests/host_repro_support.py）。
 
@@ -37,6 +37,9 @@ from aegis_core.verification import (
 )
 from aegis_core.verification import TestOutcome as Outcome
 from tests.host_repro_support import ATTACKS, FIXED, VULNERABLE, write_project
+
+# AL-115: 実 Docker の安全試験。SKIP はリリース不可（CI が固定イメージを取得）
+pytestmark = pytest.mark.safety
 
 
 def _image_ready() -> bool:

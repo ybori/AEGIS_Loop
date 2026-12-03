@@ -7,7 +7,7 @@
 エラーで止まった。
 対照として、同じテストから不正なバイトの書き込みだけを除くと passed になることも確かめる。
 
-docker または固定イメージが無ければ skip する。環境依存のため safety マーカーは付けない
+docker または固定イメージが無ければ skip する。safety 付き（AL-115、SKIP 不可）。
 （同じ経路の検証は tests/unit/test_invalid_utf8_output.py と
 tests/integration/test_verify_worker_invalid_utf8.py の safety テストで行う）。合成データのみ。
 記録は docs/evidence/AL-077-invalid-utf8.md。
@@ -26,6 +26,9 @@ from aegis_api.test_runner import TEST_IMAGE, ContainerUnittestRunner
 from aegis_core.verification import TestOutcome as Outcome
 from tests.host_repro_support import VULNERABLE, write_project
 from tests.integration.test_verify_worker import FILES, FIX, _approve, _setup, _verify
+
+# AL-115: 実 Docker の安全試験。SKIP はリリース不可（CI が固定イメージを取得）
+pytestmark = pytest.mark.safety
 
 
 def _docker() -> str | None:
