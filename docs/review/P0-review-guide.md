@@ -20,7 +20,7 @@ AGENTS.md の Definition of Done は「P0 に未解決項目があれば後続�
 |---|---|---|---|---|---|
 | AL-001 技術検証 | 未確認項目の明示・固定版と根拠 | `config/scanners.lock.json` の版・ダイジェストが ADR-007 と一致するか。ライセンス状態 `confirmed_metadata_only` / ZAP `unconfirmed` を受け入れるか | [AL-001](../evidence/AL-001-tool-verification.md) | T22 | ADR-007〜009（提案） |
 | AL-002 リポジトリと CI | 新規環境で CI 再現 | §1 の再現記録。CI 定義が safety SKIP を失敗扱いにしているか | [AL-002](../evidence/AL-002-ci.md) | tests/unit/test_supply_chain.py | ADR-008 |
-| AL-003 脅威モデル | 対象外・未許可・境界不明は拒否 | [threat-model.md](../security/threat-model.md) の脅威が実装の拒否点に対応しているか。v2 を 2026-12-02 に採用済み（ADR-024 との矛盾は解消、§8.1 に対応状況） | threat-model.md | tests/unit/test_safety_policy.py | ADR-012, ADR-024（採用） |
+| AL-003 脅威モデル | 対象外・未許可・境界不明は拒否 | [threat-model.md](../security/threat-model.md) の脅威が実装の拒否点に対応しているか。v2 を 2026-12-02 に採用済み（ADR-024 との矛盾は解消、§8.1 に対応状況）。2026-12-03 に v2.1（AL-123、AI レビュー G1-F2・F3 の修正。本文を ADR-024・028 の追記と ADR-031〜033 に合わせ、§8.2 に残り） | threat-model.md | tests/unit/test_safety_policy.py | ADR-012, ADR-024（採用） |
 | AL-004 DB | 空 DB・再実行で整合 | マイグレーションの再実行、監査追記専用・終端 run 不変のトリガー | [AL-004](../evidence/AL-004-db.md) | tests/integration/test_db_migrations.py | ADR-010 |
 | AL-005 認証 | 未認証の変更操作を拒否 | loopback 限定・Origin・CSRF。管理 API の赤チーム結果 | [AL-005](../evidence/AL-005-auth.md), [redteam-api](../evidence/redteam-api.md) | tests/integration/test_api_auth.py, test_redteam_api.py | — |
 | AL-006 登録 | ルート外・不正参照を拒否 | 許可ルート外・シンボリックリンク・不正な参照の拒否 | [AL-006](../evidence/AL-006-registration.md) | tests/integration/test_projects.py | — |
@@ -37,7 +37,7 @@ AGENTS.md の Definition of Done は「P0 に未解決項目があれば後続�
 | AL-045 再現テスト | 再現できない・偽装は verified にしない | `security_tests/` の書き込み禁止、偽装 4 種の扱い | [AL-045](../evidence/AL-045-repro-oracle.md) | tests/unit/test_repro_verification.py, tests/security/test_repro_docker.py | ADR-020 |
 
 | AL-052 イメージのダイジェスト固定 | 実行に使うイメージ参照がすべてダイジェスト指定 | 境界プローブ・検査器・Gitleaks・Trivy の参照。AL-074 で全 `docker run` に `--pull never` | [AL-052](../evidence/AL-052-image-digests.md), [AL-074](../evidence/AL-074-permissions-registry.md) | tests/unit/test_image_pinning.py, test_components.py | ADR-007, ADR-027 |
-| AL-053 脅威モデル改訂 | 採用済み ADR と矛盾しない | v2（2026-12-02 採用）の TB/TH が実装とテストに対応しているか、§8.1 の残り | [AL-053](../evidence/AL-053-threat-model.md) | — | ADR-012, ADR-024 |
+| AL-053 脅威モデル改訂 | 採用済み ADR と矛盾しない | v2.1（2026-12-03、AL-123）の TB/TH が実装とテストに対応しているか、§8.1・§8.2 の残り | [AL-053](../evidence/AL-053-threat-model.md) | — | ADR-012, ADR-024 |
 | AL-054 独立再レビュー（AL-034〜051） | 重大な未解決なし | H-1・M-1〜M-4・L-1〜L-6 が AL-056〜060・063・068 で対応済みか | [AL-054](../evidence/AL-054-independent-review.md) | — | — |
 | AL-056 能動検査の到達不能 | 到達できない対象を PASS にしない | 送信ごとの到達の記録、マニフェストの比較 | [AL-056](../evidence/AL-056-active-reverify-unreachable.md) | tests/unit/test_verify_active_fix.py, tests/integration/test_active_reachability.py | ADR-020, ADR-024 |
 | AL-057 標準ライブラリ名による偽装 | テスト結果を偽装できない | `python -I -B`、sys.path の順序、標準ライブラリ名・`Dockerfile`/`Makefile` の禁止 | [AL-057](../evidence/AL-057-test-runner-shadowing.md) | tests/unit/test_test_runner_shadowing.py, tests/security/test_stdlib_shadowing_docker.py | ADR-013 |
@@ -57,7 +57,7 @@ AGENTS.md の Definition of Done は「P0 に未解決項目があれば後続�
 ## 3. レビュー前に確認すること（2026-12-02 時点）
 1. **独立レビュー**: AL-030（〜11-30）、AL-054（AL-034〜051、9cba4bd）は実施済みで、AL-054 の指摘は AL-056〜060・063・068 で修正済み。
    それらの修正を含む AL-052〜075 は **AL-076 で独立に再レビュー済み**（重大なバイパスなし、指摘は AL-079・AL-080 で修正）。その修正は AL-082 で再レビューし（重大なし）、指摘は AL-084〜086 で修正。AL-083〜086・092 の修正そのものの独立レビューは未実施。
-2. **脅威モデル**: v2 を 2026-12-02 に採用（ADR-024 との矛盾を解消）。§8.1 に G1〜G13 の対応状況。AL-003・AL-053 のレビューで確認する。
+2. **脅威モデル**: v2 を 2026-12-02 に採用（ADR-024 との矛盾を解消）。2026-12-03 に v2.1（AL-123）で本文を ADR-024・028 の追記と ADR-031〜033 に合わせた。§8.1 に G1〜G13、§8.2 に AI レビューの残り。AL-003・AL-053 のレビューで確認する。
 3. **能動検査は製品の API・CLI（`aegis_api.routes`・`aegis_api.cli`）から呼べない**。送る部品は、ライブラリ（`aegis_adapters` の
    `active_campaign`・`active_reverify`・`active_confirm.execute_plan`、`aegis_api` の `active_worker`・`boundary_check.docker_app_lab`・
    `active_netns`）と、それを呼ぶ試験・開発用の測定スクリプト `scripts/al091_confirm.py` の `run` だけ（2026-12-03、AL-122 再レビュー
