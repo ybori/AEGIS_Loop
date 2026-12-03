@@ -40,7 +40,7 @@ def pinned_images() -> list[str]:
         gitleaks.GITLEAKS_IMAGE,
         trivy.TRIVY_IMAGE,
     }
-    bad = sorted(r for r in refs if not _PINNED.match(r) or r.startswith(_LOCAL_PREFIX))
+    bad = sorted(r for r in refs if not _PINNED.fullmatch(r) or r.startswith(_LOCAL_PREFIX))
     if bad:
         raise ValueError(f"not a pullable digest reference: {bad}")
     return sorted(refs)
