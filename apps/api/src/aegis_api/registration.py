@@ -173,7 +173,7 @@ def _unsafe_config_key(key: str, value: str | None) -> bool:
     # サブセクションの有無は `.` の数で決める（空のサブセクション `[remote ""]` は
     # `remote..promisor` になり、サブセクション無しではない。AL-114 再々レビュー N-1）
     has_subsection = "." in rest
-    subsection, _, var = rest.rpartition(".")
+    var = rest.rpartition(".")[2]
     var = var.lower()
     if section in _DENY_SECTIONS:
         return True
