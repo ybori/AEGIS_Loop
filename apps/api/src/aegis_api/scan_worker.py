@@ -16,22 +16,34 @@ API で作成された run（queued）を取り出し、承認済みコミット
    使える結果が 1 つも無い（検査器 0 件・全て error）なら failed。
 6. 状態遷移はすべて比較交換（現在の状態が想定どおりのときだけ更新）。途中で停止（canceled）
    された run は上書きしない。作業ディレクトリは成否にかかわらず削除する。
+
+AL-117（T17・T24・NFR04・NFR12）:
+- 取り出したワーカーは run_leases に生存の印を持ち、実行中は監視スレッド（lifecycle.RunWatch）が
+  更新する。印の切れた run だけが孤児として倒される（生きているワーカーの run は倒さない）。
+- 検査器の前ごとに停止条件（取消・ポリシーの失効や取消・境界・登録・実行時間の上限
+  max_runtime_sec）を確かめ、該当すれば次の検査器を動かさずに止める（結果は取り込まず、
+  取消でなければ failed。completed にはしない）。
+- 各検査器のコンテナの時間切れは、検査器の固定の上限と run の残り時間の短い方
+  （containers.scope）。取消・孤児化を見つけた監視スレッドは動いているコンテナを止める。
+- 遷移の時刻は遷移ごとに時計から取る（ended_at が started_at と同じにならない）。
 """
 
 from __future__ import annotations
 
 import logging
 import re
-import shutil
+import time
 import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 from pathlib import Path
 
 from sqlalchemy import select, update
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
+from aegis_adapters import containers
 from aegis_adapters.base import (
     ScannerAdapter,
     ScanRequest,
@@ -39,16 +51,28 @@ from aegis_adapters.base import (
     assert_observation_safe,
 )
 from aegis_core.runmachine import check_transition, is_terminal
-from aegis_core.safety import BoundaryKind, BoundaryStatus, Operation, SafetyContext, evaluate
+from aegis_core.safety import (
+    DEFAULT_MAX_RUNTIME_SEC,
+    BoundaryKind,
+    BoundaryStatus,
+    Operation,
+    Reason,
+    RunUsage,
+    SafetyContext,
+    evaluate,
+    stop_reasons,
+)
 from aegis_core.scanning import ScannerKind, ScannerResult
 from aegis_core.states import AuditOutcome, ProjectStatus, RunStatus, ScannerRunStatus
 
 from .db.audit import Scalar, record_audit
-from .db.models import Policy, Project, Run
+from .db.models import Policy, Project, Run, RunLease
 from .gitsafe import GitError
 from .ingest import ingest_result
+from .lifecycle import RunWatch, new_worker_id, workspace
 from .policy import latest_policy, to_snapshot
 from .registration import registered_root_intact
+from .runs import STOP_POLICY, STOP_TIMEOUT
 from .snapshot import SnapshotError, export_snapshot
 
 log = logging.getLogger("aegis.scan_worker")
@@ -56,6 +80,7 @@ log = logging.getLogger("aegis.scan_worker")
 PYTHON_STATIC_V1 = "python-static-v1"
 
 ScannerFactory = Callable[[str], Sequence[ScannerAdapter]]
+Clock = Callable[[], datetime]
 
 
 class ScanWorkerError(RuntimeError):
@@ -115,8 +140,11 @@ def _advance(
     error_code: str | None = None,
     coverage_gaps: dict[str, int] | None = None,
     scanner_coverage_gaps: list[str] | None = None,
+    worker_id: str | None = None,
 ) -> bool:
     """run を src→dst に進める。DB 上の状態が src のままのときだけ更新し、監査と同時に確定する。
+
+    worker_id を渡せば、終端でない遷移と同時にそのワーカーの生存の印（run_leases）を更新する。
 
     coverage_gaps（書き出せなかったファイルの理由ごとの件数）があれば監査に残す（AL-081）。
     scanner_coverage_gaps（検査器が黙って飛ばしたファイルの "検査器:理由:件数"）も同様（AL-085）。
@@ -135,7 +163,8 @@ def _advance(
     if dst is RunStatus.RUNNING and run.started_at is None:
         values["started_at"] = now
     if is_terminal(dst):
-        values["ended_at"] = now
+        # 時計の巻き戻りがあっても ended_at >= started_at（CHECK 制約）を保つ
+        values["ended_at"] = max(now, run.started_at) if run.started_at is not None else now
         if error_code is not None:
             values["error_code"] = error_code
     res = db.execute(
@@ -148,6 +177,8 @@ def _advance(
         db.rollback()
         db.refresh(run)
         return False
+    if worker_id is not None and not is_terminal(dst):
+        db.merge(RunLease(run_id=run.id, worker_id=worker_id, heartbeat_at=now))
     outcome = AuditOutcome.ERROR if dst is RunStatus.FAILED else AuditOutcome.SUCCESS
     metadata: dict[str, Scalar | list[Scalar]] = {
         "from": src.value,
@@ -174,8 +205,18 @@ def _advance(
     return True
 
 
-def claim_run(db: Session, run_id: uuid.UUID, *, actor: str, now: datetime) -> Run | None:
-    """queued の run を原子的に取り出す（policy_check へ）。取れなければ None。"""
+def claim_run(
+    db: Session,
+    run_id: uuid.UUID,
+    *,
+    actor: str,
+    now: datetime,
+    worker_id: str | None = None,
+) -> Run | None:
+    """queued の run を原子的に取り出す（policy_check へ）。取れなければ None。
+
+    取り出しと同じトランザクションで、ワーカーの生存の印（run_leases）を作る。
+    """
 
     run = db.get(Run, run_id)
     if run is None:
@@ -183,7 +224,9 @@ def claim_run(db: Session, run_id: uuid.UUID, *, actor: str, now: datetime) -> R
     db.refresh(run)  # 古い読み取りで判断しない
     if run.status != RunStatus.QUEUED.value:
         return None
-    return run if _advance(db, run, RunStatus.POLICY_CHECK, actor=actor, now=now) else None
+    wid = worker_id if worker_id is not None else new_worker_id()
+    ok = _advance(db, run, RunStatus.POLICY_CHECK, actor=actor, now=now, worker_id=wid)
+    return run if ok else None
 
 
 # --- 実行 -----------------------------------------------------------------------------
@@ -216,6 +259,52 @@ def _deny(db: Session, run: Run, reasons: list[str], *, actor: str, now: datetim
     db.commit()
 
 
+def _context(
+    db: Session,
+    run: Run,
+    project: Project,
+    *,
+    static_boundary: BoundaryStatus,
+    allowed_roots: tuple[Path, ...],
+    now: datetime,
+) -> tuple[SafetyContext, list[str], int]:
+    """判定の文脈と、文脈に入らない拒否の理由・実行時間の上限（秒）を返す。"""
+
+    bound = db.get(Policy, run.policy_id)
+    policy = latest_policy(db, project.id)
+    ctx = SafetyContext(
+        target_registered=project.registered_commit_sha is not None,
+        owner_attested=project.owner_attested_at is not None,
+        policy=to_snapshot(policy),
+        # run 作成時に許可されたプロファイルが、今も最新ポリシーで許可されているか
+        requested_profile=bound.allowed_profile if bound is not None else None,
+        boundaries={
+            BoundaryKind.STATIC_CONTAINER: static_boundary,
+            BoundaryKind.DYNAMIC_VM: BoundaryStatus.UNVERIFIED,
+        },
+        human_approved=False,
+        now=now,
+    )
+    extra: list[str] = []
+    if policy is None or bound is None:
+        extra.append("policy_missing")
+    elif bound.revoked_at is not None:
+        extra.append("policy_revoked")  # run に紐付いた版が取り消された
+    if project.status != ProjectStatus.ACTIVE.value:
+        extra.append("project_not_active")
+    if not registered_root_intact(project.root_ref, allowed_roots):
+        # 登録後に対象パスがシンボリックリンク等へすり替えられた（TOCTOU）
+        extra.append("target_path_changed")
+    return ctx, extra, _runtime_limit(bound, policy)
+
+
+def _runtime_limit(bound: Policy | None, latest: Policy | None) -> int:
+    """実行時間の上限（秒）。run に紐付いた版と最新の版の短い方（途中で短くされたら従う）。"""
+
+    limits = [p.max_runtime_sec for p in (bound, latest) if p is not None]
+    return min(limits) if limits else DEFAULT_MAX_RUNTIME_SEC
+
+
 def _authorize(
     db: Session,
     run: Run,
@@ -227,37 +316,74 @@ def _authorize(
     """実行時点での既定拒否の再判定。戻り値の reasons が空なら許可。"""
 
     project = db.get(Project, run.project_id)
-    bound = db.get(Policy, run.policy_id)
     if project is None:
         return None, ["project_missing"]
-    policy = latest_policy(db, project.id)
-    decision = evaluate(
-        Operation.START_STATIC_SCAN,
-        SafetyContext(
-            target_registered=project.registered_commit_sha is not None,
-            owner_attested=project.owner_attested_at is not None,
-            policy=to_snapshot(policy),
-            # run 作成時に許可されたプロファイルが、今も最新ポリシーで許可されているか
-            requested_profile=bound.allowed_profile if bound is not None else None,
-            boundaries={
-                BoundaryKind.STATIC_CONTAINER: static_boundary,
-                BoundaryKind.DYNAMIC_VM: BoundaryStatus.UNVERIFIED,
-            },
-            human_approved=False,
-            now=now,
-        ),
+    ctx, extra, _limit = _context(
+        db, run, project, static_boundary=static_boundary, allowed_roots=allowed_roots, now=now
     )
-    reasons = [r.value for r in decision.reasons]
-    if policy is None or bound is None:
-        reasons.append("policy_missing")
-    elif bound.revoked_at is not None:
-        reasons.append("policy_revoked")  # run に紐付いた版が取り消された
-    if project.status != ProjectStatus.ACTIVE.value:
-        reasons.append("project_not_active")
-    if not registered_root_intact(project.root_ref, allowed_roots):
-        # 登録後に対象パスがシンボリックリンク等へすり替えられた（TOCTOU）
-        reasons.append("target_path_changed")
-    return project, list(dict.fromkeys(reasons))
+    decision = evaluate(Operation.START_STATIC_SCAN, ctx)
+    return project, list(dict.fromkeys([r.value for r in decision.reasons] + extra))
+
+
+def _stop_check(
+    db: Session,
+    run: Run,
+    project: Project,
+    *,
+    static_boundary: BoundaryStatus,
+    allowed_roots: tuple[Path, ...],
+    now: datetime,
+) -> list[str]:
+    """実行中の停止条件（AL-117 / T17）。空なら続けてよい。
+
+    DB の最新の状態を読み直し、取消（canceled）・他者による終端化（孤児清掃）を見つける。
+    それ以外は safety.stop_reasons で、実行時間の上限と開始時の判定（ポリシーの失効・取消・
+    境界・登録）を再評価する。
+    """
+
+    # 他プロセスの変更（取消・ポリシーの取消や更新）を読むため、手元の読み取りを捨てて読み直す
+    # （このセッションは commit 後も値を保持する設定）。未確定の変更はこの時点で無い。
+    db.expire_all()
+    status = RunStatus(run.status)
+    if status is RunStatus.CANCELED:
+        return [Reason.CANCEL_REQUESTED.value]
+    if status is not RunStatus.RUNNING:
+        return ["run_not_running"]
+    ctx, extra, limit = _context(
+        db, run, project, static_boundary=static_boundary, allowed_roots=allowed_roots, now=now
+    )
+    usage = RunUsage(
+        started_at=run.started_at if run.started_at is not None else now,
+        log_bytes=0,
+        ai_cost_spent=Decimal(0),
+        cancel_requested=False,
+    )
+    reasons = stop_reasons(usage, ctx, Operation.START_STATIC_SCAN, max_runtime_sec=limit)
+    return list(dict.fromkeys([r.value for r in reasons] + extra))
+
+
+def _stop(db: Session, run: Run, reasons: list[str], *, actor: str, now: datetime) -> None:
+    """停止条件で止める。結果は取り込まない。取消・他者による終端化なら状態は変えない。"""
+
+    db.refresh(run)
+    if RunStatus(run.status) is RunStatus.RUNNING:
+        code = STOP_TIMEOUT if Reason.TIMEOUT.value in reasons else STOP_POLICY
+        _advance(db, run, RunStatus.FAILED, actor=actor, now=now, error_code=code)
+    record_audit(
+        db,
+        actor=actor,
+        action="run.stop",
+        entity_type="run",
+        entity_id=str(run.id),
+        outcome=(
+            AuditOutcome.SUCCESS
+            if reasons in ([Reason.CANCEL_REQUESTED.value], ["run_not_running"])
+            else AuditOutcome.DENIED
+        ),
+        at=now,
+        metadata={"reasons": list(reasons)},
+    )
+    db.commit()
 
 
 def _scan_all(
@@ -266,10 +392,19 @@ def _scan_all(
     *,
     profile: str,
     project_id: str,
+    check: Callable[[], list[str]] | None = None,
     withheld_control_files: tuple[str, ...] = (),
-) -> list[ScannerResult]:
+) -> tuple[list[ScannerResult], list[str]]:
+    """検査器を順に実行する。check（停止条件）が理由を返したら、次の検査器を動かさず止める。
+
+    check は各検査器の前と、最後の検査器の後に呼ぶ。戻り値は (結果, 停止の理由)。
+    """
+
     results: list[ScannerResult] = []
     for scanner in scanners:
+        stop = check() if check is not None else []
+        if stop:
+            return results, stop
         try:
             res = scanner.scan(
                 ScanRequest(
@@ -284,10 +419,13 @@ def _scan_all(
             log.warning("scanner %s raised %s", getattr(scanner, "name", "?"), type(exc).__name__)
             res = _error_result(scanner, "scanner_exception")
         results.append(res)
+    stop = check() if check is not None else []
+    if stop:
+        return results, stop
     # ADR-019: Semgrep と同じ行の同じ種類の Opengrep 指摘は二重に出さない
     from aegis_adapters.opengrep import dedupe_results
 
-    return dedupe_results(results)
+    return dedupe_results(results), []
 
 
 def _ingest_all(
@@ -359,45 +497,71 @@ def _run_claimed(
     static_boundary: BoundaryStatus,
     allowed_roots: tuple[Path, ...],
     actor: str,
-    now: datetime,
+    clock: Clock,
+    worker_id: str,
 ) -> None:
     # 2. 実行時の再判定
     project, reasons = _authorize(
-        db, run, static_boundary=static_boundary, allowed_roots=allowed_roots, now=now
+        db, run, static_boundary=static_boundary, allowed_roots=allowed_roots, now=clock()
     )
     if reasons or project is None:
-        _deny(db, run, reasons, actor=actor, now=now)
+        _deny(db, run, reasons, actor=actor, now=clock())
         return
     bound = db.get(Policy, run.policy_id)
     profile = bound.allowed_profile if bound is not None else ""
     if not scanners:
         # 未知のプロファイル: 何も検査できないので completed にしない
-        _advance(db, run, RunStatus.FAILED, actor=actor, now=now, error_code="no_scanners")
+        _advance(db, run, RunStatus.FAILED, actor=actor, now=clock(), error_code="no_scanners")
         return
-    if not _advance(db, run, RunStatus.RUNNING, actor=actor, now=now):
+    if not _advance(db, run, RunStatus.RUNNING, actor=actor, now=clock(), worker_id=worker_id):
         return
 
-    token = uuid.uuid4().hex[:12]
-    workspace = work_dir / f"scan-{run.id}-{token}"  # 同時実行でも衝突しない
-    try:
+    def check() -> list[str]:
+        return _stop_check(
+            db,
+            run,
+            project,
+            static_boundary=static_boundary,
+            allowed_roots=allowed_roots,
+            now=clock(),
+        )
+
+    # 実行時間の残り（run の開始から数える）。各コンテナの時間切れをこの残りまで縮める
+    limit = _runtime_limit(bound, latest_policy(db, project.id))
+    started = run.started_at if run.started_at is not None else clock()
+    left = max(0.0, limit - (clock() - started).total_seconds())
+    bind = db.get_bind()
+    with (
+        workspace(work_dir, "scan", run.id) as ws,
+        containers.scope(deadline=time.monotonic() + left) as cscope,
+        RunWatch(sessionmaker(bind), run.id, worker_id, cscope, clock),
+    ):
         # 3. 承認コミットの書き出し（対象リポジトリは変更しない）
-        snap = workspace / "snapshot"
+        snap = ws / "snapshot"
         try:
             snap_info = export_snapshot(Path(project.root_ref), run.commit_sha, snap)
         except (SnapshotError, GitError, OSError):
-            _advance(db, run, RunStatus.FAILED, actor=actor, now=now, error_code="snapshot_failed")
+            _advance(
+                db, run, RunStatus.FAILED, actor=actor, now=clock(), error_code="snapshot_failed"
+            )
             return
-        # 4. 検査
-        results = _scan_all(
+        # 4. 検査（検査器の前ごとに停止条件を確かめる）
+        results, stop = _scan_all(
             scanners,
             snap,
             profile=profile,
             project_id=str(project.id),
+            check=check,
             withheld_control_files=snap_info.withheld_control_files,
         )
-        if not _advance(db, run, RunStatus.NORMALIZING, actor=actor, now=now):
+        if stop:
+            cscope.stop_all()
+            _stop(db, run, stop, actor=actor, now=clock())
+            return
+        if not _advance(db, run, RunStatus.NORMALIZING, actor=actor, now=clock()):
             return  # 実行中に停止された
         # 5. 取り込みと終端化（同一トランザクション。停止されていたら取り込みも破棄）
+        now = clock()
         ingested = _ingest_all(db, run, results, now=now)
         final, code = _final_status(ingested)
         if snap_info.coverage_gaps and final is RunStatus.COMPLETED:
@@ -414,8 +578,6 @@ def _run_claimed(
             coverage_gaps=snap_info.coverage_gap_counts(),
             scanner_coverage_gaps=scanner_gap_items(ingested),
         )
-    finally:
-        shutil.rmtree(workspace, ignore_errors=True)
 
 
 def execute_run(
@@ -428,8 +590,13 @@ def execute_run(
     allowed_roots: tuple[Path, ...],
     actor: str,
     now: datetime,
+    clock: Clock | None = None,
+    worker_id: str | None = None,
 ) -> Run:
-    """queued の run を 1 件実行する。queued でなければ（停止済み・他ワーカー実行中）何もしない。"""
+    """queued の run を 1 件実行する。queued でなければ（停止済み・他ワーカー実行中）何もしない。
+
+    clock を渡せば遷移・停止条件の時刻を毎回そこから取る（渡さなければ now に固定）。
+    """
 
     run, _ = _execute(
         db,
@@ -439,7 +606,8 @@ def execute_run(
         static_boundary=static_boundary,
         allowed_roots=allowed_roots,
         actor=actor,
-        now=now,
+        clock=clock if clock is not None else (lambda: now),
+        worker_id=worker_id if worker_id is not None else new_worker_id(),
     )
     return run
 
@@ -453,9 +621,10 @@ def _execute(
     static_boundary: BoundaryStatus,
     allowed_roots: tuple[Path, ...],
     actor: str,
-    now: datetime,
+    clock: Clock,
+    worker_id: str,
 ) -> tuple[Run, bool]:
-    run = claim_run(db, run_id, actor=actor, now=now)
+    run = claim_run(db, run_id, actor=actor, now=clock(), worker_id=worker_id)
     if run is None:
         current = db.get(Run, run_id)
         if current is None:
@@ -470,13 +639,14 @@ def _execute(
             static_boundary=static_boundary,
             allowed_roots=allowed_roots,
             actor=actor,
-            now=now,
+            clock=clock,
+            worker_id=worker_id,
         )
     except Exception:
         # 想定外の失敗でも run を実行中のまま放置しない（合格にもしない）
         db.rollback()
         db.refresh(run)
-        _advance(db, run, RunStatus.FAILED, actor=actor, now=now, error_code="worker_error")
+        _advance(db, run, RunStatus.FAILED, actor=actor, now=clock(), error_code="worker_error")
         raise
     db.refresh(run)
     return run, True
@@ -499,8 +669,14 @@ def process_queued(
     actor: str,
     clock: Callable[[], datetime],
     limit: int = 10,
+    worker_id: str | None = None,
 ) -> list[Processed]:
-    """queued の run を古い順に最大 limit 件実行する。実際に取り出せたものだけを返す。"""
+    """queued の run を古い順に最大 limit 件実行する。実際に取り出せたものだけを返す。
+
+    worker_id（ワーカーの識別子。生存の印に使う）を渡さなければ、この呼び出し用に作る。
+    """
+
+    wid = worker_id if worker_id is not None else new_worker_id()
 
     ids = list(
         db.scalars(
@@ -525,7 +701,8 @@ def process_queued(
                 static_boundary=static_boundary,
                 allowed_roots=allowed_roots,
                 actor=actor,
-                now=clock(),
+                clock=clock,
+                worker_id=wid,
             )
         except Exception as exc:  # 1 件の失敗で他の run を止めない（run 自体は failed 化済み）
             log.error("run %s failed in worker: %s", run_id, type(exc).__name__)

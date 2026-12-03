@@ -25,6 +25,14 @@ if len(argv) > 1 and argv[1] == "kill":
     with open(LOG + ".kill", "a", encoding="utf-8") as f:
         f.write(json.dumps(argv[1:]) + "\\n")
     sys.exit(0)
+# AL-117: 停止の確認（rm -f → container inspect）。コンテナは残っていない（No such container）
+if len(argv) > 1 and argv[1] in ("rm", "container"):
+    with open(LOG + ".cleanup", "a", encoding="utf-8") as f:
+        f.write(json.dumps(argv[1:]) + "\\n")
+    if argv[1] == "container":
+        sys.stderr.write("Error response from daemon: No such container: " + argv[-1] + "\\n")
+        sys.exit(1)
+    sys.exit(0)
 data = sys.stdin.buffer.read()
 cwd = os.getcwd()
 rec = {{
@@ -59,6 +67,14 @@ class FakeCli:
 
     def kills(self) -> list[list[str]]:
         p = Path(str(self.log) + ".kill")
+        if not p.exists():
+            return []
+        return [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines()]
+
+    def cleanups(self) -> list[list[str]]:
+        """停止の確認（``rm -f`` と ``container inspect``）の呼び出し（AL-117）。"""
+
+        p = Path(str(self.log) + ".cleanup")
         if not p.exists():
             return []
         return [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines()]

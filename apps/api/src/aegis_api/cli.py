@@ -90,14 +90,16 @@ def cmd_worker(data_dir: Path | None, *, once: bool, interval: float, limit: int
 
     --once は 1 回処理して終了、それ以外は間隔を空けて繰り返す。
 
-    孤児 run の清掃は行わない（実行中の別ワーカーの run を壊さないため。清掃は serve 起動時）。
+    AL-117（T24, NFR03）: 起動時に清掃する（生存の印の切れた孤児 run を failed にし、持ち主の
+    いない作業ディレクトリとそれをマウントしているコンテナを消す。lifecycle.startup_cleanup）。
+    生きている別ワーカーの run・queued の run は倒さない。巡回ごとにも印の切れた run を倒す。
     """
 
     import time
 
     from aegis_adapters.base import ScannerAdapter
 
-    from . import boundaries, scan_worker
+    from . import boundaries, lifecycle, runs, scan_worker
     from .main import audit_config_notices
 
     settings = load_settings(data_dir)
@@ -121,8 +123,15 @@ def cmd_worker(data_dir: Path | None, *, once: bool, interval: float, limit: int
         session_factory = make_session_factory(engine)
         # ADR-028: 設定の注意（旧キーの別名など）はワーカーの起動時にも監査へ残す
         audit_config_notices(session_factory, settings, actor="worker", now=utc_now())
+        worker_id = lifecycle.new_worker_id()
+        with session_factory() as db:
+            lifecycle.startup_cleanup(db, work_dir=settings.work_dir, actor="worker", now=utc_now())
+            db.commit()
         while True:
             with session_factory() as db:
+                # 印の切れた run（落ちた別ワーカーの run）を倒す。生きている run は倒さない
+                runs.reap_orphans(db, actor="worker", now=utc_now())
+                db.commit()
                 done = scan_worker.process_queued(
                     db,
                     scanner_factory=factory,
@@ -132,6 +141,7 @@ def cmd_worker(data_dir: Path | None, *, once: bool, interval: float, limit: int
                     actor="worker",
                     clock=utc_now,
                     limit=limit,
+                    worker_id=worker_id,
                 )
             for p in done:
                 print(
