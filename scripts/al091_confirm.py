@@ -59,12 +59,15 @@ from typing import Any, Final
 ROOT = Path(__file__).resolve().parents[1]
 FIX = ROOT / "tests" / "fixtures" / "al091"
 VULNLAB = ROOT / "tests" / "fixtures" / "vulnlab"
+# AL-091 の事前登録（人が登録し、所有を確認した対象の一覧）。ポリシーの根拠（AL-122 G3-F16 の残り）
+PREREG = ROOT / "docs" / "evidence" / "AL-091-prereg.md"
 
 from aegis_adapters import active_confirm as AC  # noqa: E402
 from aegis_adapters import active_ranges as AR  # noqa: E402
 from aegis_adapters.codemap import analyzer as A  # noqa: E402
 from aegis_adapters.codemap.graph import CodeGraph  # noqa: E402
 from aegis_adapters.codemap.model import parse_codemap  # noqa: E402
+from aegis_core.safety import Operation, PolicySnapshot, PolicyState  # noqa: E402
 
 
 def _load_rules_v1() -> ModuleType:
@@ -380,18 +383,51 @@ def _fixed_lab_registered(tgt: Target) -> bool:
     return root in real.parents and ROOT.resolve() in root.parents
 
 
+POLICY_PROFILE: Final = "al091-dev"
+POLICY_WINDOW: Final = timedelta(hours=1)  # 1 回の実行で送ってよい時間の上限
+
+
+def _prereg_lists(tgt: Target) -> bool:
+    """事前登録の文書（PREREG）の対象の表に、この対象の行（id・起動するファイル・ポート）があるか。"""
+
+    try:
+        if PREREG.is_symlink() or not PREREG.is_file():
+            return False
+        lines = PREREG.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return False
+    head = f"| {tgt.id} | `tests/fixtures/vulnlab/{tgt.app_file}`"
+    tail = f"| {tgt.port} |"
+    return any(ln.startswith(head) and ln.rstrip().endswith(tail) for ln in lines)
+
+
+def _fixed_lab_policy(tgt: Target, started: datetime, expires: datetime) -> PolicySnapshot:
+    """固定のローカルラボのポリシー（AL-122 / AL-101 G3-F16 の残り）。送信のたびに作り直す。
+
+    固定の VALID を文脈に入れない。対象が固定の一覧のラボとして登録・所有の確認を満たし
+    （`_fixed_lab_registered`）、事前登録の文書に載っていて、有効期間が 1 時間以内のときだけ
+    VALID（能動検査だけを許す）。どれかを満たさなければ MISSING（許す操作なし）で、
+    `campaign_step` が送らずに止める。期限切れは `expires_at` で判定される。
+    """
+
+    ok = (
+        _fixed_lab_registered(tgt)
+        and _prereg_lists(tgt)
+        and timedelta(0) < expires - started <= POLICY_WINDOW
+    )
+    return PolicySnapshot(
+        state=PolicyState.VALID if ok else PolicyState.MISSING,
+        allowed_profile=POLICY_PROFILE,
+        allowed_operations=frozenset({Operation.START_DYNAMIC_SCAN}) if ok else frozenset(),
+        expires_at=expires,
+    )
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     from aegis_api.active_lease import TargetLeaseStore
     from aegis_api.active_netns import TESTER_IMAGE
     from aegis_api.boundary_check import PROBE_IMAGE, docker_app_lab
-    from aegis_core.safety import (
-        BoundaryKind,
-        BoundaryStatus,
-        Operation,
-        PolicySnapshot,
-        PolicyState,
-        SafetyContext,
-    )
+    from aegis_core.safety import BoundaryKind, BoundaryStatus, SafetyContext
 
     out = _out_dir(args.out)
     tgt = TARGETS[args.target]
@@ -418,25 +454,23 @@ def cmd_run(args: argparse.Namespace) -> int:
     plan = AC.build_plan(links, entries, selection)
 
     started = datetime.now(UTC)
-    expires = started + timedelta(hours=1)
+    expires = started + POLICY_WINDOW
     if not _fixed_lab_registered(tgt):
         raise SystemExit(f"{tgt.id} is not a registered fixed local lab")
+    if _fixed_lab_policy(tgt, started, expires).state is not PolicyState.VALID:
+        raise SystemExit(f"{tgt.id} has no valid policy (AL-091 pre-registration)")
 
     def make_ctx(boundary: BoundaryStatus, at: datetime) -> SafetyContext:
         # 合成フィクスチャ: 事前登録（AL-091-prereg.md）で人が登録し、所有を確認した対象。
         # AL-122: 登録・所有は送信のたびに固定の一覧とファイルで確かめる（固定の真にしない）。
+        # ポリシーも送信のたびに事前登録の文書から作る（固定の VALID にしない。G3-F16 の残り）。
         # 境界は run_active_campaign がラボで測った値に置き換える。
         registered = _fixed_lab_registered(tgt)
         return SafetyContext(
             target_registered=registered,
             owner_attested=registered,
-            policy=PolicySnapshot(
-                state=PolicyState.VALID,
-                allowed_profile="al091-dev",
-                allowed_operations=frozenset({Operation.START_DYNAMIC_SCAN}),
-                expires_at=expires,
-            ),
-            requested_profile="al091-dev",
+            policy=_fixed_lab_policy(tgt, started, expires),
+            requested_profile=POLICY_PROFILE,
             boundaries={BoundaryKind.DYNAMIC_CONTAINER: boundary},
             human_approved=False,
             now=at,

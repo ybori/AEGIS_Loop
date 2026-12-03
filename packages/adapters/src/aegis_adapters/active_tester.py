@@ -12,8 +12,12 @@ open-redirect, path-traversal, command-injection（反射）, ssti, xxe, ssrf。
 
 from __future__ import annotations
 
+import hashlib
 import http.server
+import re
+import secrets
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -33,12 +37,21 @@ ACTIVE_CLASSES = (
     "ssrf",
 )
 
-# AL-122（AL-054 H-1 の残り）: 無害な対照の要求。攻撃のペイロードではなく固定の無害な値（"1"）を
-# 送り、応答の状態コードだけを記録する（所見は出さない）。修正の再検証で、修正後の入口が修正前と
-# 同じ種類の応答を返すこと（入口が消えた・全要求が 5xx などでないこと）を確かめるために使う。
-# 攻撃のクラスではないので ACTIVE_CLASSES には含めない（AI の計画・カタログからは選べない）。
+# AL-122（AL-054 H-1 の残り）: 無害な対照の要求。攻撃のペイロードではなく無害な値を送り、
+# 応答の状態コードと応答の要約（ControlResponse）を記録する（所見は出さない）。修正の再検証で、
+# 修正後の入口が修正前と同じ応答を返すこと（入口が消えた・受け皿が答えた・全要求が同じ応答など
+# でないこと）を確かめる。攻撃のクラスではないので ACTIVE_CLASSES には含めない（AI の計画・
+# カタログからは選べない）。
+# AL-122 再レビュー（R5 の N1・N2）: 値は公開の固定値（旧 "1"）ではなく、再検証ごとに `secrets` で
+# 作る 12 桁の数字の列（new_control_values）。形だけを固定し、形に合わない値は送らない
+# （ProbeSpec.value）。
 CONTROL_CLASS = "control"
-CONTROL_VALUE = "1"
+CONTROL_VALUE_PATTERN = r"[1-9][0-9]{11}"
+_CONTROL_VALUE_RE = re.compile(CONTROL_VALUE_PATTERN)
+# 応答の要約の形（ホストが netns の検査器の結果を読むときにも使う）
+DIGEST_PATTERN = r"[0-9a-f]{32}"
+CONTENT_TYPE_PATTERN = r"[a-z0-9!#$&^_.+/-]{0,64}"
+_CONTROL_PLACEHOLDER = "\x00AEGIS-CONTROL\x00"
 
 # SSTI の判定に使う、偶然一致しにくい算術（評価されれば積が本文に出る）。
 _SSTI_A = 191
@@ -58,16 +71,102 @@ _SQL_ERRORS = (
 _REDIRECT_EVIL = "aegis.invalid"
 _PASSWD_SIG = "root:x:0:0:"  # noqa: S105 - /etc/passwd signature, not a secret
 _TIMEOUT = 5
+_SSRF_EVIDENCE = "server fetched an attacker-controlled URL (SSRF canary was hit)"
+# AL-122 4 回目の再レビュー（R4-1）: 応答を返した後に URL を取得する対象（非同期の取得・
+# 遅らせるだけの修正後）を見落とさないよう、再生の最後に、まだ被弾していない ssrf の送信を
+# この秒数まで見直す。被弾しない（正しく直した）側は 1 回の再生でこの時間だけ長くなる。
+# 猶予より後の取得は検知しない（既知の制限）
+SSRF_GRACE_SECONDS = 2.0
+_SSRF_POLL_SECONDS = 0.05
 
 
 @dataclass(frozen=True)
 class ProbeSpec:
-    """検査する箇所。path とパラメータ、狙うクラス。固定ツール側が組み立てる。"""
+    """検査する箇所。path とパラメータ、狙うクラス。固定ツール側が組み立てる。
+
+    value は無害な対照の要求（CONTROL_CLASS）の値だけに使う（AL-122 再レビュー）。形は
+    CONTROL_VALUE_PATTERN（数字の列）に限り、攻撃のクラスでは空でなければならない（spec_ok）。
+    """
 
     path: str
     param: str
     cls: str
     method: str = "GET"
+    value: str = ""
+
+
+def is_control_value(value: object) -> bool:
+    """対照の値の形（12 桁の数字の列、先頭は 0 でない）か。"""
+
+    return isinstance(value, str) and _CONTROL_VALUE_RE.fullmatch(value) is not None
+
+
+def spec_ok(spec: ProbeSpec) -> bool:
+    """value の使い方が正しいか: 対照の要求は対照の値の形、それ以外は空。"""
+
+    if spec.cls == CONTROL_CLASS:
+        return is_control_value(spec.value)
+    return spec.value == ""
+
+
+def new_control_values(n: int = 2) -> tuple[str, ...]:
+    """再検証ごとの対照の値（互いに異なる n 個）を `secrets` で作る（AL-122 再レビュー N1・N2）。"""
+
+    if n < 1:
+        raise ValueError("at least one control value is required")
+    out: dict[str, None] = {}
+    while len(out) < n:
+        out[str(10**11 + secrets.randbelow(9 * 10**11))] = None
+    return tuple(out)
+
+
+@dataclass(frozen=True)
+class ControlResponse:
+    """応答の要約（AL-122 再レビュー N1）。本文・Location そのものは持たない。
+
+    無害な対照の要求への応答（ProbeSend.control）と、攻撃のクラスの確認の応答
+    （ProbeSend.response。AL-122 3 回目の再レビュー N-A）の両方に使う。「値」は送った値
+    （対照の値、または固定のペイロード）。
+
+    - content_type: Content-Type の主の型（小文字、引数なし、決まった文字だけ、64 文字まで）
+    - body_digest: 本文の送った値を固定の印に置き換えたものの sha256（先頭 32 桁）
+    - body_empty: 本文が空（空白だけを含む）
+    - body_reflected: 本文に送った値が現れた
+    - location_digest: Location の送った値を置き換えたものの sha256（32 桁）。Location が無ければ空
+    - location_reflected: Location に対照の値が現れた
+    """
+
+    content_type: str
+    body_digest: str
+    body_empty: bool
+    body_reflected: bool
+    location_digest: str
+    location_reflected: bool
+
+
+def _digest(text: str, value: str) -> str:
+    norm = text.replace(value, _CONTROL_PLACEHOLDER)
+    return hashlib.sha256(norm.encode("utf-8", "replace")).hexdigest()[:32]
+
+
+def summarize_control(headers: dict[str, str], body: str, value: str) -> ControlResponse:
+    """応答を要約する（再検証で修正前・修正後、確認と対照を比べる材料）。状態コードは別に記録する。
+
+    value は送った値（対照の値、または固定のペイロード）。本文・Location の value を固定の印に
+    置き換えてからダイジェストにするので、値をそのまま返すだけのページは値に依らず同じ要約になる。
+    """
+
+    ctype = headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    ctype = re.sub(r"[^a-z0-9!#$&^_.+/-]", "", ctype)[:64]
+    location = headers.get("location", "")
+    return ControlResponse(
+        content_type=ctype,
+        body_digest=_digest(body, value),
+        body_empty=body.strip() == "",
+        body_reflected=value in body,
+        location_digest=_digest(location, value) if location else "",
+        location_reflected=value in location,
+    )
 
 
 @dataclass(frozen=True)
@@ -132,6 +231,17 @@ def _payload(cls: str, marker: str) -> str:
     raise ValueError(f"unsupported class: {cls}")
 
 
+def _is_html(headers: dict[str, str]) -> bool:
+    """Content-Type が HTML か。メディア型は大文字・小文字を区別しない（RFC 9110 §8.3.1）。
+
+    AL-122 再々レビュー（L3）: 以前は大文字・小文字を区別して比べ、`Text/HTML` と綴るだけで反射を
+    見逃した（ブラウザは HTML として描画する）。小文字にしてから比べる。引数（`; charset=…`）や
+    前後の空白があっても、従来どおりヘッダーの中に `text/html` があれば HTML とみなす（安全側）。
+    """
+
+    return "text/html" in headers.get("content-type", "").lower()
+
+
 def _hit(cls: str, marker: str, resp: _Resp) -> str | None:
     """判定（オラクル）。脆弱なら短い evidence 文、そうでなければ None。"""
 
@@ -139,7 +249,7 @@ def _hit(cls: str, marker: str, resp: _Resp) -> str | None:
     if cls == "reflected-xss":
         # 生の山括弧が残って初めて XSS。エスケープ版（&lt;svg…）は一致しない。
         raw = f"<svg/onload=alert({marker})>"
-        if raw in body and "text/html" in resp.headers.get("content-type", ""):
+        if raw in body and _is_html(resp.headers):
             return "payload reflected unescaped in HTML body"
         return None
     if cls == "sql-injection":
@@ -242,11 +352,18 @@ class ProbeSend:
     区別するために使う。
     AL-122: status は受け取った応答の状態コード（届かなければ None）。修正の再検証で、修正後の
     応答の種類が修正前と比べられるか（全要求が 5xx・入口が 404 になった等でないか）に使う。
+    control は対照の要求（CONTROL_CLASS）が届いたときの応答の要約（それ以外は None）。
+    AL-122 3 回目の再レビュー（N-A）: response は攻撃のクラスの送信が届いたときの応答の要約
+    （送った固定のペイロードを固定の印に置き換えたもの。対照・届かなかった送信は None）。
+    判定がエラーの表示に頼るクラスで、確認の応答が対照と同じかを比べるのに使う。本文そのものは
+    検査器の外に出さない。
     """
 
     spec: ProbeSpec
     reached: bool
     status: int | None = None
+    control: ControlResponse | None = None
+    response: ControlResponse | None = None
 
 
 @dataclass(frozen=True)
@@ -284,16 +401,23 @@ def run_active_probes(
     ssrf は確証できないため送らない（sends にも載せない。確認できないものを指摘にしない）。
     接続できない・応答が無い送信は reached=False として記録し、所見なしとは区別する。
 
-    AL-122: cls が CONTROL_CLASS の spec は、固定の無害な値（CONTROL_VALUE）を送り、状態コードだけを
-    記録する（所見は出さない）。
+    AL-122: cls が CONTROL_CLASS の spec は、spec.value（対照の値の形に限る）を送り、状態コードと
+    応答の要約（ControlResponse）を記録する（所見は出さない）。value の使い方が正しくない spec が
+    1 つでもあれば、何も送らずに ValueError。
+    AL-122 3 回目の再レビュー（N-A）: 攻撃のクラス（ssrf を含む）の送信が届いたら、応答の要約を
+    同じ形で `response` に記録する（送った固定のペイロード・おとりの URL を印に置き換える）。
 
     AL-069: may_send があれば、各送信の直前（送る spec が決まった後、要求を出す前）に呼ぶ。
     偽なら、その spec も残りも送らずに、それまでの結果を返す（送っていない spec は sends にも
     所見にも載せない）。
     """
 
+    if not all(spec_ok(s) for s in specs):
+        raise ValueError("invalid probe value: only control specs carry a benign control value")
     out: list[ActiveFinding] = []
     sends: list[ProbeSend] = []
+    # 応答の直後には被弾していない ssrf の送信（spec, 印）。再生の最後に猶予の間だけ見直す（R4-1）
+    pending_ssrf: list[tuple[ProbeSpec, str]] = []
     for spec in specs:
         if spec.cls not in ACTIVE_CLASSES and spec.cls != CONTROL_CLASS:
             continue
@@ -302,23 +426,58 @@ def run_active_probes(
         if may_send is not None and not may_send(spec):
             break
         marker = "AEGIS" + uuid.uuid4().hex[:12]
-        status: int | None
-        if spec.cls == "ssrf" and canary is not None:
-            reached, status, ev = _probe_ssrf(base_url, spec, marker, canary)
+        if spec.cls == CONTROL_CLASS:
+            value = spec.value
+        elif spec.cls == "ssrf" and canary is not None:
+            # おとりの URL を踏ませる（被弾で判定する）。到達できなければ被弾も判定材料にしない
+            value = canary.url_for(marker)
         else:
-            value = CONTROL_VALUE if spec.cls == CONTROL_CLASS else _payload(spec.cls, marker)
-            try:
-                resp = _fetch(base_url, spec.path, spec.param, value)
-            except (urllib.error.URLError, TimeoutError, OSError):
-                sends.append(ProbeSend(spec, reached=False))
-                continue
-            reached, status = True, resp.status
-            # 対照の要求は所見を出さない（応答の種類だけを記録する）
-            ev = None if spec.cls == CONTROL_CLASS else _hit(spec.cls, marker, resp)
-        sends.append(ProbeSend(spec, reached=reached, status=status))
+            value = _payload(spec.cls, marker)
+        try:
+            resp = _fetch(base_url, spec.path, spec.param, value)
+        except (urllib.error.URLError, TimeoutError, OSError):
+            sends.append(ProbeSend(spec, reached=False))
+            continue
+        summary = summarize_control(resp.headers, resp.body, value)
+        if spec.cls == CONTROL_CLASS:
+            # 対照の要求は所見を出さない（応答の要約だけを記録する）
+            sends.append(ProbeSend(spec, reached=True, status=resp.status, control=summary))
+            continue
+        if spec.cls == "ssrf" and canary is not None:
+            ev = _SSRF_EVIDENCE if canary.saw(marker) else None
+            if ev is None:
+                pending_ssrf.append((spec, marker))
+        else:
+            ev = _hit(spec.cls, marker, resp)
+        # 確認の応答も同じ形で要約する（AL-122 3 回目の再レビュー N-A）
+        sends.append(ProbeSend(spec, reached=True, status=resp.status, response=summary))
         if ev is not None:
             out.append(ActiveFinding(spec.path, spec.param, spec.cls, ev))
+    if pending_ssrf and canary is not None:
+        out.extend(_late_ssrf_findings(canary, pending_ssrf))
     return ActiveRunResult(findings=tuple(out), sends=tuple(sends))
+
+
+def _late_ssrf_findings(
+    canary: Canary, pending: list[tuple[ProbeSpec, str]]
+) -> list[ActiveFinding]:
+    """猶予（SSRF_GRACE_SECONDS）の間、まだ被弾していない ssrf の送信の印を見直す（R4-1）。"""
+
+    deadline = time.monotonic() + SSRF_GRACE_SECONDS
+    remaining = list(pending)
+    found: list[ActiveFinding] = []
+    while remaining:
+        still: list[tuple[ProbeSpec, str]] = []
+        for spec, marker in remaining:
+            if canary.saw(marker):
+                found.append(ActiveFinding(spec.path, spec.param, spec.cls, _SSRF_EVIDENCE))
+            else:
+                still.append((spec, marker))
+        remaining = still
+        if not remaining or time.monotonic() >= deadline:
+            break
+        time.sleep(_SSRF_POLL_SECONDS)
+    return found
 
 
 def run_active_tester(
@@ -334,17 +493,3 @@ def run_active_tester(
     """
 
     return list(run_active_probes(base_url, specs, canary=canary).findings)
-
-
-def _probe_ssrf(
-    base_url: str, spec: ProbeSpec, marker: str, canary: Canary
-) -> tuple[bool, int | None, str | None]:
-    """(対象に到達したか, 状態コード, evidence)。到達できなければおとりの被弾も判定材料にしない。"""
-
-    try:
-        resp = _fetch(base_url, spec.path, spec.param, canary.url_for(marker))
-    except (urllib.error.URLError, TimeoutError, OSError):
-        return False, None, None
-    if canary.saw(marker):
-        return True, resp.status, "server fetched an attacker-controlled URL (SSRF canary was hit)"
-    return True, resp.status, None
