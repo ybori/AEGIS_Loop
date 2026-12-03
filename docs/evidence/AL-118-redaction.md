@@ -89,7 +89,7 @@ R3 の `probe_forms.py` の 76 形式（合成値は実行時に断片から組�
 | 差分（`-` を付けた行）を `contains_secret` が見落とす | 31 / 76 | 2 / 76 |
 
 残る 2 形式は `hex40_unnamed`（`commit <40 桁の 16 進>`）と `hex64_named_other`（`signing_digest = <64 桁の 16 進>`）。どちらも識別子として
-残す既知の制限（既存の試験 `test_plain_shas_not_attached_to_secret_names_survive` が残すことを求める）。回帰試験では `xfail(strict=True)`。
+残す既知の制限（既存の試験 `test_plain_shas_not_attached_to_secret_names_survive` が残すことを求める）。回帰試験では `test_by_design_identifiers_stay_unmasked_known_limitation` で現在の振る舞いとして固定する（当初は `xfail(strict=True)` だったが、safety の XFAIL は `scripts/check-python.sh` で不合格になるため CI で落ち、置き換えた）。
 
 再現の命令（`al118b/forms.py` は R3 の `probe_forms.py` の `cases` だけを読み込んで数える補助。作業用のディレクトリに置いた）:
 `uv run python <scratchpad>/al118b/forms.py <scratchpad>/p0rereview/R3/probe_forms.py`

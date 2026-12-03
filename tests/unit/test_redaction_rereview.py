@@ -96,16 +96,32 @@ def _r3_leaked_forms() -> list[tuple[str, str, str]]:
 _BY_DESIGN = {"hex40_unnamed", "hex64_named_other"}
 
 
-def _params(*, known_limits_xfail: bool = True) -> list[object]:
-    out: list[object] = []
-    for name, text, value in _r3_leaked_forms():
-        marks = (
-            [pytest.mark.xfail(strict=True, reason="既知の制限: 識別子として残す 16 進")]
-            if name in _BY_DESIGN and known_limits_xfail
-            else []
-        )
-        out.append(pytest.param(text, value, id=name, marks=marks))
-    return out
+def _params(*, include_by_design: bool = False) -> list[object]:
+    """R3 の漏れた形式。既知の制限（`_BY_DESIGN`）は、既定では除き、下の試験で別に固定する。
+
+    XFAIL は使わない: safety の試験の SKIP・XFAIL は関門（scripts/check-python.sh）で不合格になる。
+    """
+
+    return [
+        pytest.param(text, value, id=name)
+        for name, text, value in _r3_leaked_forms()
+        if include_by_design or name not in _BY_DESIGN
+    ]
+
+
+def test_by_design_identifiers_stay_unmasked_known_limitation() -> None:
+    """既知の制限の固定: 識別子の 16 進 2 形式は、今は伏せない・差分でも秘密と判定しない。
+
+    この試験が落ちたら（伏せるようになったら）、既知の制限（AL-118.md）を更新し、2 形式を
+    上の漏れの試験に戻す。
+    """
+
+    forms = {n: (t, v) for n, t, v in _r3_leaked_forms()}
+    assert set(forms) >= _BY_DESIGN
+    for name in sorted(_BY_DESIGN):
+        text, value = forms[name]
+        assert value in redact_text(text), name
+        assert not contains_secret(text), name
 
 
 def _assert_gone(out: str, value: str) -> None:
@@ -139,7 +155,7 @@ def test_r3_leaked_form_in_diff_is_detected(text: str, value: str, marker: str) 
     _assert_gone(redact_text(diff), value)
 
 
-@pytest.mark.parametrize(("text", "value"), _params(known_limits_xfail=False))
+@pytest.mark.parametrize(("text", "value"), _params(include_by_design=True))
 def test_masked_output_is_stable(text: str, value: str) -> None:
     """伏せた出力をもう一度マスクしても変わらない（モデルの差分をそのまま承認できる）。"""
 
