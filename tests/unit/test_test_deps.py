@@ -6,12 +6,14 @@ tests/integration/test_test_deps_container.py。
 """
 
 import stat
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
 
+from aegis_adapters import containers
 from aegis_api.settings import load_settings
 from aegis_api.test_deps import (
     DEFAULT_INDEX,
@@ -246,6 +248,32 @@ def test_uv_installer_failure_modes(tmp_path: Path) -> None:
     with pytest.raises(DependencyError) as e:
         UvInstaller(binary=str(slow), timeout=1).install(reqs, tmp_path / "t3", tmp_path / "w3")
     assert e.value.code == "install_timeout"
+
+
+def test_uv_installer_timeout_is_capped_by_run_remaining_time(tmp_path: Path) -> None:
+    """run の範囲の中では、依存の導入の時間切れを残り時間まで縮める（AL-101 再レビュー R2-N7）。
+
+    以前は固定の上限（既定 600 秒）のままで、再検証が実行時間の上限を超えて導入を続けた。
+    """
+
+    reqs = (Requirement("six"),)
+    slow = tmp_path / "slow"
+    marker = tmp_path / "started"
+    slow.write_text(f"#!/bin/sh\ntouch '{marker}'\nsleep 5\n")
+    slow.chmod(0o755)
+    installer = UvInstaller(binary=str(slow), timeout=600)
+    with containers.scope(deadline=time.monotonic() + 0.5):
+        began = time.monotonic()
+        with pytest.raises(DependencyError) as e:
+            installer.install(reqs, tmp_path / "t1", tmp_path / "w1")
+        assert time.monotonic() - began < 4
+    assert e.value.code == "install_timeout"
+    marker.unlink()
+    # 残り時間が尽きていれば起動しない
+    with containers.scope(deadline=time.monotonic() - 1), pytest.raises(DependencyError) as e:
+        installer.install(reqs, tmp_path / "t2", tmp_path / "w2")
+    assert e.value.code == "install_timeout"
+    assert not marker.exists()
 
 
 # --- 導入結果の検査 -----------------------------------------------------------------------

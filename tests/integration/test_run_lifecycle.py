@@ -170,6 +170,29 @@ def test_t24_crashed_worker_run_is_reaped_after_lease_expiry(ctx: Ctx) -> None:
     assert run.ended_at >= run.started_at
 
 
+def test_t24_future_lease_is_treated_as_expired(ctx: Ctx) -> None:
+    """印の時刻が now + LEASE_TTL より未来なら期限切れとみなして倒す（AL-101 再レビュー R2-N2）。
+
+    以前は 1 年後の印の run が、その時刻まで実行中のまま残った（時計が後ろへ跳んだ直後に
+    ワーカーが落ちた場合など）。許容幅の中の未来の印（時計の小さなずれ）は倒さない。
+    """
+
+    now = ctx.h.clock.now
+    far = ctx.start("lease-future-01")
+    near = ctx.start("lease-future-02")
+    _set_running(ctx, far, lease=now + timedelta(days=365), worker="w-future-worker")
+    _set_running(ctx, near, lease=now + LEASE_TTL / 2, worker="w-skewed-worker")
+    with ctx.db() as db:
+        assert reap_orphans(db, actor="system", now=now) == [far]
+        db.commit()
+    assert ctx.get(far).status == RunStatus.FAILED.value
+    assert ctx.get(far).error_code == "orphaned_on_restart"
+    assert ctx.get(near).status == RunStatus.RUNNING.value
+    reaps = _audits(ctx, "run.reap")
+    assert [r.entity_id for r in reaps] == [str(far)]
+    assert json.loads(reaps[0].metadata_redacted)["lease"] == "future"
+
+
 def test_heartbeat_keeps_lease_fresh_while_scanning(
     ctx: Ctx, monkeypatch: pytest.MonkeyPatch
 ) -> None:

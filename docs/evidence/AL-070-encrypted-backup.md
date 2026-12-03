@@ -90,7 +90,7 @@ Git の資格情報、`work/`、`trivy-db/`、`config.toml`、`-wal`/`-shm`、�
 | T20-B13 | `test_b13_output_location_constraints`: データディレクトリ内・その下位・許可ルート内・データディレクトリへのリンク経由・鍵と同じディレクトリ・既存ファイル・親なし、鍵の置き場所（データディレクトリ・許可ルート）、`backup_key_path` の設定、鍵の上書き | PASS |
 | T20-B14 | `test_b14_sessions_revoked_audit_immutable_and_restore_recorded`: 復元前のセッションで `/api/v1/me`、監査の UPDATE/DELETE | PASS（401、トリガーで拒否、`backup.restore` 記録、元 DB に `backup.create` 成功） |
 | T20-B15 | `test_b15_output_mode_and_fresh_salt_nonce`、`test_b15_size_cap_refuses_backup` | PASS（0600、2 回の暗号文・salt・ノンスが異なる、上限超過は出力なしで拒否） |
-| T20-B16 | `test_b16_restore_in_separate_process_then_serve`: 別プロセス（`python -I -m aegis_api.cli backup restore`、最小の環境変数）で別の新しいディレクトリへ復元 → 別プロセスで `reset-login` → `create_app`（マイグレーション版の確認・孤児 run 清掃）を通して起動 → 新しい秘密でログインし、合成のプロジェクトと指摘を API で閲覧 | PASS（旧秘密は 401、queued のまま復元された run は起動時に `run.reap` で清掃） |
+| T20-B16 | `test_b16_restore_in_separate_process_then_serve`: 別プロセス（`python -I -m aegis_api.cli backup restore`、最小の環境変数）で別の新しいディレクトリへ復元 → 別プロセスで `reset-login` → `create_app`（マイグレーション版の確認・孤児 run 清掃）を通して起動 → 新しい秘密でログインし、合成のプロジェクトと指摘を API で閲覧 | PASS（旧秘密は 401、queued のまま復元された run は起動時に `run.reap` で清掃）（注 2026-12-03、AL-117 で変更: 孤児清掃は queued の run を倒さなくなった。試験は queued の run が残り `run.reap` が無いことを確かめる形に改めた。この行は AL-070 時点の結果。AL-101 再レビュー R2-N5） |
 
 単体（`tests/unit/test_backup_format.py`、31 件）: 往復とレイアウト（62 バイトのヘッダー + 平文 + 16）、鍵 ID の安定性と repr/str に鍵が出ないこと、
 ヘッダー各部・本体・タグのビット反転（8 通り）、別の鍵（鍵 ID を偽装しても復号で拒否）、切り詰め（8 通り）、末尾追記、
@@ -142,6 +142,8 @@ Git の資格情報、`work/`、`trivy-db/`、`config.toml`、`-wal`/`-shm`、�
 - 鍵の別保管・バックアップの世代管理・置き場所の物理的な安全・定期実行（OS のスケジューラーから呼ぶ場合は鍵ファイルが
   常時読める状態になる）は運用者の責任で、アプリは確認できない。鍵を失うと復元できない（回復手段なし）。
 - 異常終了した run（`running` のまま残ったもの）があると取得は拒否される。`aegis serve` の起動時清掃の後に再実行する。
+  （注 2026-12-03、AL-117 以降: 清掃は serve・ワーカーの起動時とワーカーの巡回で行い、生存の印が 120 秒より古い・無い run だけを倒す。
+  印が切れる前に再起動した場合は、120 秒待ってから再起動するか、ワーカーの巡回の後に再実行する）
 - 復元は同一スキーマ版（現行 `0006`）のみ。古い版のバックアップはその版の AEGIS Loop で復元してから更新する（Q8）。
 - 復元先と作業領域は同じファイルシステム上（改名で移す）。取得時の平文の一時ファイルはデータディレクトリ内に置く
   （ADR-025 §2。メモリだけで完結させる案は AL-055 の実測で不可）。
