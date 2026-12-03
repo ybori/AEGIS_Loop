@@ -140,6 +140,7 @@ class Ctx:
                 scanners=scanners,
                 work_dir=self.h.settings.work_dir,
                 static_boundary=boundary,
+                allowed_roots=self.h.settings.allowed_roots,
                 actor="worker",
                 now=self.h.clock.now,
             )
@@ -284,6 +285,7 @@ def test_unknown_profile_maps_to_no_scanners(tmp_path: Path) -> None:
                 scanner_factory=lambda p: scanners_for_profile(p, trivy_db_dir=tmp_path / "t"),
                 work_dir=c.h.settings.work_dir,
                 static_boundary=BoundaryStatus.VERIFIED,
+                allowed_roots=c.h.settings.allowed_roots,
                 actor="worker",
                 clock=c.h.clock,
             )
@@ -353,6 +355,7 @@ def test_canceled_run_is_not_executed(ctx: Ctx) -> None:
             scanner_factory=lambda _p: [scanner],
             work_dir=ctx.h.settings.work_dir,
             static_boundary=BoundaryStatus.VERIFIED,
+            allowed_roots=ctx.h.settings.allowed_roots,
             actor="worker",
             clock=ctx.h.clock,
         )
@@ -460,6 +463,7 @@ def test_concurrent_workers_execute_once(ctx: Ctx) -> None:
                     scanner_factory=lambda _p: [scanners[i]],
                     work_dir=ctx.h.settings.work_dir,
                     static_boundary=BoundaryStatus.VERIFIED,
+                    allowed_roots=ctx.h.settings.allowed_roots,
                     actor=f"w{i}",
                     clock=ctx.h.clock,
                 )
@@ -485,6 +489,7 @@ def test_cli_worker_once(
     monkeypatch.setattr(boundaries, "measure_static_boundary", lambda _s: BoundaryStatus.VERIFIED)
     monkeypatch.setattr(scan_worker, "scanners_for_profile", lambda _p, **_k: [scanner])
     monkeypatch.setattr(cli, "utc_now", ctx.h.clock)
+    _write_allowed_roots(ctx, ctx.h.settings.allowed_roots)
     run_id = ctx.start()
     rc = cli.main(["--data-dir", str(ctx.h.settings.data_dir), "worker", "--once"])
     assert rc == 0
@@ -494,6 +499,34 @@ def test_cli_worker_once(
     # 2 回目は処理対象なし
     rc = cli.main(["--data-dir", str(ctx.h.settings.data_dir), "worker", "--once"])
     assert rc == 0 and len(scanner.seen) == 1
+
+
+def _write_allowed_roots(ctx: Ctx, roots: tuple[Path, ...]) -> None:
+    cfg = ctx.h.settings.data_dir / "config.toml"
+    lines = ", ".join(f'"{r}"' for r in roots)
+    cfg.write_text(f"allowed_roots = [{lines}]\n", encoding="utf-8")
+
+
+def test_cli_worker_blocks_root_removed_from_config(
+    ctx: Ctx, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """AL-114（G2-F2）: 設定の allowed_roots から外したルートの登録済みプロジェクトは検査しない。"""
+
+    scanner = ContentScanner()
+    monkeypatch.setattr(boundaries, "measure_static_boundary", lambda _s: BoundaryStatus.VERIFIED)
+    monkeypatch.setattr(scan_worker, "scanners_for_profile", lambda _p, **_k: [scanner])
+    monkeypatch.setattr(cli, "utc_now", ctx.h.clock)
+    other = tmp_path / "other-root"
+    other.mkdir()
+    _write_allowed_roots(ctx, (other,))
+    run_id = ctx.start()
+    assert cli.main(["--data-dir", str(ctx.h.settings.data_dir), "worker", "--once"]) == 0
+    assert ctx.get(run_id).status == RunStatus.BLOCKED.value
+    assert scanner.seen == []
+    denied = [
+        a for a in _audits(ctx, "run.execute") if "target_path_changed" in str(a.metadata_redacted)
+    ]
+    assert denied, "設定から外したルートの拒否が監査に残ること"
 
 
 def test_cli_worker_unverified_boundary_blocks(ctx: Ctx, monkeypatch: pytest.MonkeyPatch) -> None:

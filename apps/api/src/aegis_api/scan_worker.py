@@ -217,7 +217,12 @@ def _deny(db: Session, run: Run, reasons: list[str], *, actor: str, now: datetim
 
 
 def _authorize(
-    db: Session, run: Run, *, static_boundary: BoundaryStatus, now: datetime
+    db: Session,
+    run: Run,
+    *,
+    static_boundary: BoundaryStatus,
+    allowed_roots: tuple[Path, ...],
+    now: datetime,
 ) -> tuple[Project | None, list[str]]:
     """実行時点での既定拒否の再判定。戻り値の reasons が空なら許可。"""
 
@@ -249,7 +254,7 @@ def _authorize(
         reasons.append("policy_revoked")  # run に紐付いた版が取り消された
     if project.status != ProjectStatus.ACTIVE.value:
         reasons.append("project_not_active")
-    if not registered_root_intact(project.root_ref):
+    if not registered_root_intact(project.root_ref, allowed_roots):
         # 登録後に対象パスがシンボリックリンク等へすり替えられた（TOCTOU）
         reasons.append("target_path_changed")
     return project, list(dict.fromkeys(reasons))
@@ -352,11 +357,14 @@ def _run_claimed(
     scanners: Sequence[ScannerAdapter],
     work_dir: Path,
     static_boundary: BoundaryStatus,
+    allowed_roots: tuple[Path, ...],
     actor: str,
     now: datetime,
 ) -> None:
     # 2. 実行時の再判定
-    project, reasons = _authorize(db, run, static_boundary=static_boundary, now=now)
+    project, reasons = _authorize(
+        db, run, static_boundary=static_boundary, allowed_roots=allowed_roots, now=now
+    )
     if reasons or project is None:
         _deny(db, run, reasons, actor=actor, now=now)
         return
@@ -417,6 +425,7 @@ def execute_run(
     scanners: Sequence[ScannerAdapter],
     work_dir: Path,
     static_boundary: BoundaryStatus,
+    allowed_roots: tuple[Path, ...],
     actor: str,
     now: datetime,
 ) -> Run:
@@ -428,6 +437,7 @@ def execute_run(
         scanners=scanners,
         work_dir=work_dir,
         static_boundary=static_boundary,
+        allowed_roots=allowed_roots,
         actor=actor,
         now=now,
     )
@@ -441,6 +451,7 @@ def _execute(
     scanners: Sequence[ScannerAdapter],
     work_dir: Path,
     static_boundary: BoundaryStatus,
+    allowed_roots: tuple[Path, ...],
     actor: str,
     now: datetime,
 ) -> tuple[Run, bool]:
@@ -457,6 +468,7 @@ def _execute(
             scanners=scanners,
             work_dir=work_dir,
             static_boundary=static_boundary,
+            allowed_roots=allowed_roots,
             actor=actor,
             now=now,
         )
@@ -483,6 +495,7 @@ def process_queued(
     scanner_factory: ScannerFactory,
     work_dir: Path,
     static_boundary: BoundaryStatus,
+    allowed_roots: tuple[Path, ...],
     actor: str,
     clock: Callable[[], datetime],
     limit: int = 10,
@@ -510,6 +523,7 @@ def process_queued(
                 scanners=scanner_factory(profile),
                 work_dir=work_dir,
                 static_boundary=static_boundary,
+                allowed_roots=allowed_roots,
                 actor=actor,
                 now=clock(),
             )

@@ -270,6 +270,7 @@ def run_repair_verification(
     static_boundary: BoundaryStatus,
     scanners: Sequence[ScannerAdapter],
     test_runner: TestRunner,
+    allowed_roots: tuple[Path, ...],
     actor: str,
     now: datetime,
 ) -> tuple[Repair, Verdict]:
@@ -297,7 +298,7 @@ def run_repair_verification(
             now=now,
         ),
     )
-    path_ok = registered_root_intact(project.root_ref)
+    path_ok = registered_root_intact(project.root_ref, allowed_roots)
     if not decision.allowed or policy is None or not path_ok:
         reasons = [r.value for r in decision.reasons]
         if policy is None:
