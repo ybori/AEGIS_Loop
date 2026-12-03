@@ -1,5 +1,8 @@
 """無人キャンペーン駆動の実測（AL-037 / T28 T17）: 連続実行・境界喪失での即停止。
 
+AL-122: 境界の再測定は送信ごと（以前は束ごと）。境界喪失・停止要求の 2 件は、各送信の前の測定を
+確かめる形に強めた。
+
 合成アプリ vulnlab に対し固定検査器を連続実行する。隔離の安全性は test_boundary_docker.py が
 別途保証し、ここはループ制御（上限での停止・境界喪失での即停止・確認済みの収集）を確かめる。
 """
@@ -104,12 +107,13 @@ def test_campaign_stops_immediately_when_boundary_lost_midway() -> None:
             make_ctx=_make_ctx,
             clock=clock,
         )
-    # AL-058: 境界は送信の束の前ごとに測る。3 回目の測定（3 束目の前）で停止し、反復の途中でも
-    # 残りは送らない（以前は反復の前にだけ測り、1 反復 = 全 spec を送り切っていた）。
+    # AL-058: 境界は送信の束の前ごとに測り、反復の途中でも残りは送らない（以前は反復の前にだけ測り、
+    # 1 反復 = 全 spec を送り切っていた）。AL-122: 境界は送信ごとに測る（束の最初の送信は束の前の
+    # 測定）。3 回目の測定（3 本目の送信の前）で停止する（AL-058 では 3 束目の前で、2 束を送った）。
     # AL-069: sent・requests_sent は許可した（実際に送った）数。
-    # 代役ラボは ssrf を送らない（おとり無し）。
+    # 代役ラボは ssrf を送らない（おとり無し。問い合わせもしない）。
     assert tlab.boundary_calls == 3
-    sendable = [s for s in specs[: 2 * DEFAULT_SENDS_PER_CHECK] if s.cls != "ssrf"]
+    sendable = [s for s in specs if s.cls != "ssrf"][:2]
     assert tlab.sent == sendable
     assert res.requests_sent == len(sendable)
     assert res.iterations == 0
@@ -236,4 +240,6 @@ def test_campaign_cancel_after_k_real_sends_stops_before_next_send(k: int) -> No
     assert {(f.path, f.param, f.cls) for f in res.findings} <= {
         (s.path, s.param, s.cls) for s in specs[:k]
     }
-    assert tlab.boundary_calls == 1 + (k - 1) // DEFAULT_SENDS_PER_CHECK
+    # AL-122: 送った k 本それぞれの直前に 1 回ずつ測る（束の最初の送信は束の前の測定）。k が束の
+    # 切れ目なら、次の束の前の測定のあとの判定で止まる（AL-069 では束の前ごとの 1 + (k-1)//10 回）。
+    assert tlab.boundary_calls == k + (1 if k % DEFAULT_SENDS_PER_CHECK == 0 else 0)

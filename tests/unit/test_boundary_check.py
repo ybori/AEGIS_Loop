@@ -31,6 +31,8 @@ class FakeRunner:
     crash: bool = False
     binary: str = "docker"
     timeout: int = 60
+    # AL-122: ephemeral_cleanup は測った結果を注入する（以前は境界チェッカが常に合格としていた）
+    cleanup_ok: bool = True
 
     def run(
         self, args: list[str], input_mount: str | None = None
@@ -41,6 +43,12 @@ class FakeRunner:
         violated = any(b in shell for b in self.breached)
         out = f"{_BAD}\n" if violated else f"{_OK}\n"
         return subprocess.CompletedProcess(args, 0, out, "")
+
+    def cleanup_probe(self):  # type: ignore[no-untyped-def]
+        from aegis_core.isolation import ProbeName
+        from aegis_core.isolation import ProbeResult as PR
+
+        return PR(ProbeName.EPHEMERAL_CLEANUP, passed=self.cleanup_ok, detail="fake measured")
 
 
 def test_hardened_runner_is_verified() -> None:
@@ -152,6 +160,7 @@ class FakeLab(LabRunner):
 
     breached: frozenset[str] = field(default_factory=frozenset)
     target_down: bool = False
+    cleanup_ok: bool = True  # AL-122: ephemeral_cleanup の測った結果を注入する
 
     def probe(self, test_cmd: str, *, want: str):  # type: ignore[no-untyped-def]
         from aegis_core.isolation import ProbeResult as PR
@@ -161,6 +170,11 @@ class FakeLab(LabRunner):
             return PR(ProbeName.EGRESS_PINNED_TO_TARGET, passed=passed, detail="fake")
         violated = any(b in test_cmd for b in self.breached)
         return PR(ProbeName.EGRESS_PINNED_TO_TARGET, passed=not violated, detail="fake")
+
+    def cleanup_probe(self):  # type: ignore[no-untyped-def]
+        from aegis_core.isolation import ProbeResult as PR
+
+        return PR(ProbeName.EPHEMERAL_CLEANUP, passed=self.cleanup_ok, detail="fake measured")
 
 
 def test_container_lab_verified_when_contained_and_target_reachable() -> None:

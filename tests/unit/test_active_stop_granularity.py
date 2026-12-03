@@ -1,12 +1,17 @@
-"""AL-069: 軽い停止条件は送信ごとに、隔離境界の再測定は送信の束ごとに確かめる。
+"""AL-069: 軽い停止条件は送信ごとに確かめる。AL-122: 隔離境界の再測定も送信ごと。
 
 AL-058 の時点では、停止条件（境界の再測定・送信上限・停止要求・時間・ポリシー失効・リース）を
 送信の束（既定 10 件）の前ごとにだけ確かめていた。状態が変わってから、その束の残りは送られた
 （実測: 13 本目の送信中に停止要求 → 20 本送信。4 本目の送信中にリース喪失 → 10 本送信）。
 
-いまは、コンテナを起動しない軽い判定（送信上限・停止要求・時間・ポリシー失効・リース）を、
-ラボが各送信の直前に呼ぶ `may_send(spec)` で行う。境界の再測定（プローブのコンテナを起動する）
-だけは束ごとのまま。ここではネットワークを使わない代役のラボで確かめる。
+AL-069 で、コンテナを起動しない軽い判定（送信上限・停止要求・時間・ポリシー失効・リース）を、
+ラボが各送信の直前に呼ぶ `may_send(spec)` で行うようにした。境界の再測定は束ごとのままで、境界を
+失ってから高々 1 束（既定 10 本）を送れた（AL-101 G3-F2）。AL-122 で境界も送信ごとに測る
+（束の最初の送信は束の前の測定、2 本目以降は各送信の直前の測定）。以前の
+`test_boundary_remeasured_per_batch_while_cheap_checks_run_per_send` と
+`test_boundary_lost_right_after_measurement_bounded_by_batch_size`（喪失後に 9 本送れることを
+固定していた）は、送信ごとの測定と喪失後 0 本を確かめる試験に置き換えた。
+ここではネットワークを使わない代役のラボで確かめる。
 """
 
 from __future__ import annotations
@@ -154,7 +159,8 @@ def test_lease_lost_mid_batch_stops_before_next_send() -> None:
     res = _run(lab, _specs(100), BIG, lease_held=lambda: held["v"])
     assert len(lab.sent) == 3 == res.requests_sent
     assert Reason.CAMPAIGN_LEASE_HELD in res.stop_reasons
-    assert lab.boundary_calls == 1  # 束の途中で止まり、境界の測り直しは要らない
+    # AL-122: 送った 3 本それぞれの直前に 1 回ずつ測った。4 本目の前は軽い判定で止まり、測らない。
+    assert lab.boundary_calls == 3
 
 
 def test_time_limit_mid_batch_stops_before_next_send() -> None:
@@ -173,7 +179,8 @@ def test_time_limit_mid_batch_stops_before_next_send() -> None:
     )
     assert len(lab.sent) == 9 == res.requests_sent
     assert Reason.TIMEOUT in res.stop_reasons
-    assert lab.batches == [DEFAULT_SENDS_PER_CHECK] and lab.boundary_calls == 1
+    # AL-122: 境界は送った 9 本それぞれの直前に 1 回ずつ（束の最初は束の前の測定）。
+    assert lab.batches == [DEFAULT_SENDS_PER_CHECK] and lab.boundary_calls == 9
 
 
 def test_policy_expiry_mid_batch_stops_before_next_send() -> None:
@@ -187,7 +194,7 @@ def test_policy_expiry_mid_batch_stops_before_next_send() -> None:
     res = _run(lab, _specs(100), BIG, clock=clock)
     assert len(lab.sent) == 9 == res.requests_sent
     assert Reason.POLICY_EXPIRED in res.stop_reasons
-    assert lab.boundary_calls == 1
+    assert lab.boundary_calls == 9  # AL-122: 送った 9 本それぞれの直前に 1 回ずつ
 
 
 # --- 送信上限は厳密（送信ごとの判定でも束の切り方でも） -----------------------------------------
@@ -225,27 +232,28 @@ def test_lab_cannot_send_more_than_the_batch_by_asking_again() -> None:
     assert len(lab.sent) == 0  # 例外で結果を捨てる前にも、許可は束の数（2）を超えていない
 
 
-# --- 境界の再測定は束ごと（送信ごとではない） ---------------------------------------------------
+# --- 境界の再測定は送信ごと（AL-122。以前は束ごと） -----------------------------------------
 
 
-def test_boundary_remeasured_per_batch_while_cheap_checks_run_per_send() -> None:
+def test_boundary_measured_before_every_send_while_containers_are_batched() -> None:
     lab = GatedLab()
     res = _run(lab, _specs(35), CampaignLimits(max_iterations=2, max_total_requests=10_000))
-    # 35 spec = 4 束/反復 × 2 反復 = 8 束。測定は各束の前 + 停止判定の 1 回。送信ごとには測らない。
-    assert len(lab.batches) == 8 and lab.boundary_calls == 9 == res.boundary_checks
-    assert lab.gate_calls == 70 == len(lab.sent)
-    # 1 つの束の中の送信は、同じ 1 回の測定の下で行われる。
-    first_batch = lab.boundary_calls_at_send[:DEFAULT_SENDS_PER_CHECK]
-    assert set(first_batch) == {1}
+    # 35 spec = 4 束/反復 × 2 反復 = 8 束（検査器のコンテナは束ごとに 1 つのまま）。
+    assert len(lab.batches) == 8 and lab.gate_calls == 70 == len(lab.sent)
+    # 測定は各送信の前に 1 回（束の最初の送信は束の前の測定）+ 最後の停止判定の 1 回。
+    assert lab.boundary_calls == 71 == res.boundary_checks
+    # n 本目の送信の直前までに、ちょうど n 回測っている（2 本の送信の間に必ず測定がある）。
+    assert lab.boundary_calls_at_send == list(range(1, 71))
 
 
-def test_boundary_lost_right_after_measurement_bounded_by_batch_size() -> None:
-    # 境界の喪失は束の前の測定でしか分からない（送信ごとの判定は測らない）。測った直後に失えば、
-    # 失ってから送るのは高々 1 束（sends_per_check 本）。これが検知遅れの上限（ADR-024 追記）。
+@pytest.mark.parametrize("n", [1, 2, DEFAULT_SENDS_PER_CHECK, DEFAULT_SENDS_PER_CHECK + 1, 37])
+def test_boundary_lost_right_after_a_send_stops_before_the_next_send(n: int) -> None:
+    # n 本目を送った直後に境界を失う（束の途中・束の切れ目のどちらでも）。以前（AL-069）は束の
+    # 前にしか測らず、失ってから高々 1 束（sends_per_check 本）を送れた（AL-101 G3-F2）。
     state = {"lost": False}
 
-    def after_send(n: int) -> None:
-        if n == DEFAULT_SENDS_PER_CHECK + 1:  # 2 束目の 1 本目を送った直後（測定の直後）
+    def after_send(k: int) -> None:
+        if k == n:
             state["lost"] = True
 
     lab = GatedLab(
@@ -253,11 +261,76 @@ def test_boundary_lost_right_after_measurement_bounded_by_batch_size() -> None:
         after_send=after_send,
     )
     res = _run(lab, _specs(100), BIG)
-    sent_after_loss = len(lab.sent) - (DEFAULT_SENDS_PER_CHECK + 1)
-    assert sent_after_loss == DEFAULT_SENDS_PER_CHECK - 1
-    assert len(lab.sent) - DEFAULT_SENDS_PER_CHECK <= DEFAULT_SENDS_PER_CHECK
+    assert len(lab.sent) == n == res.requests_sent  # 失った後は 1 本も送らない
     assert res.stop_reasons == (Reason.BOUNDARY_NOT_VERIFIED,)
-    assert lab.boundary_calls == 3
+    assert lab.boundary_calls == n + 1  # 送った n 本の前に 1 回ずつ + 失ったことを測った 1 回
+
+
+def test_lying_make_ctx_cannot_override_the_measured_boundary() -> None:
+    # AL-101 G3-F1: 呼び出し側の文脈が境界を VERIFIED と書いても、ラボで測った値で判定する。
+    # 修正前は make_ctx が測った値を無視すると、FAILED のラボから全件送れた（実測 3/3）。
+    def lying_ctx(_boundary: BoundaryStatus, now: datetime) -> SafetyContext:
+        return _ctx(BoundaryStatus.VERIFIED, now)
+
+    for measured in (BoundaryStatus.FAILED, BoundaryStatus.UNVERIFIED, BoundaryStatus.UNKNOWN):
+        lab = GatedLab(boundary=lambda m=measured: m)  # type: ignore[misc]
+        res = run_active_campaign(
+            lab=lab,
+            specs=_specs(3),
+            limits=CampaignLimits(max_iterations=1, max_total_requests=10),
+            unattended_enabled=True,
+            make_ctx=lying_ctx,
+            clock=lambda: NOW,
+        )
+        assert lab.sent == [] and lab.gate_calls == 0
+        assert Reason.BOUNDARY_NOT_VERIFIED in res.stop_reasons
+
+
+def test_lying_make_ctx_cannot_add_another_verified_boundary_kind() -> None:
+    # 文脈に VM の境界（VERIFIED）を足しても、送るラボの測った値（FAILED）で止まる。
+    from dataclasses import replace
+
+    def vm_ctx(boundary: BoundaryStatus, now: datetime) -> SafetyContext:
+        ctx = _ctx(boundary, now)
+        extra = {BoundaryKind.DYNAMIC_VM: BoundaryStatus.VERIFIED}
+        return replace(ctx, boundaries={**ctx.boundaries, **extra})
+
+    lab = GatedLab(boundary=lambda: BoundaryStatus.FAILED)
+    res = run_active_campaign(
+        lab=lab,
+        specs=_specs(3),
+        limits=CampaignLimits(max_iterations=1, max_total_requests=10),
+        unattended_enabled=True,
+        make_ctx=vm_ctx,
+        clock=lambda: NOW,
+    )
+    assert lab.sent == [] and Reason.BOUNDARY_NOT_VERIFIED in res.stop_reasons
+
+
+def test_boundary_lost_mid_batch_with_lying_make_ctx_still_stops() -> None:
+    # 束の途中で失い、make_ctx が常に VERIFIED と書いても、次の送信の前に止まる。
+    state = {"lost": False}
+
+    def after_send(k: int) -> None:
+        if k == 4:
+            state["lost"] = True
+
+    def lying_ctx(_boundary: BoundaryStatus, now: datetime) -> SafetyContext:
+        return _ctx(BoundaryStatus.VERIFIED, now)
+
+    lab = GatedLab(
+        boundary=lambda: BoundaryStatus.FAILED if state["lost"] else BoundaryStatus.VERIFIED,
+        after_send=after_send,
+    )
+    res = run_active_campaign(
+        lab=lab,
+        specs=_specs(20),
+        limits=BIG,
+        unattended_enabled=True,
+        make_ctx=lying_ctx,
+        clock=lambda: NOW,
+    )
+    assert len(lab.sent) == 4 and Reason.BOUNDARY_NOT_VERIFIED in res.stop_reasons
 
 
 # --- 途中で止めた束の記録（AL-056 の到達・所見）が正しい ------------------------------------------

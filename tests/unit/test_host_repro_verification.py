@@ -7,6 +7,8 @@
   候補で不一致・仕様の不一致 → fail。
 - 同じプロセスの unittest の再現テストだけが根拠なら AL-072 のまま（repro_only_in_process）。
 - ほかの条件（固定テスト・新規指摘・承認・対象の残存）は従来どおり。
+- AL-122: これらは設定（accept_host_judged_repro）で受け入れた場合の規則。受け入れていなければ
+  ホスト判定の結果を使わない（tests/integration/test_al122_host_repro_gate.py）。
 """
 
 from __future__ import annotations
@@ -69,8 +71,17 @@ def _vin(
     repro: bool = False,
     approved: bool = True,
 ) -> VerificationInput:
+    # AL-122 / AL-101 G6-F5: ホスト判定の再現テストは設定で受け入れたときだけ使う
+    # （既定は使わない）。
+    # この試験は受け入れた場合の規則を確かめるので、明示的に受け入れる。
     return VerificationInput(
-        base, cand, TARGET, approved, repro_present=repro, host_repro_present=host
+        base,
+        cand,
+        TARGET,
+        approved,
+        repro_present=repro,
+        host_repro_present=host,
+        host_repro_accepted=True,
     )
 
 

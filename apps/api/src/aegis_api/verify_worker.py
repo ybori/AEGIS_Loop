@@ -309,10 +309,16 @@ def run_repair_verification(
     allowed_roots: tuple[Path, ...],
     actor: str,
     now: datetime,
+    host_judged_repro: bool = False,
     clock: Callable[[], datetime] | None = None,
 ) -> tuple[Repair, Verdict]:
-    """clock を渡せば、実行中の停止条件（時間の上限・ポリシーの失効）をその時刻で確かめる。
+    """承認済み差分を隔離コピーへ適用し、元と候補を独立に再検査して判定する（AL-038）。
 
+    host_judged_repro（AL-122 / AL-101 G6-F5）: ホスト側で判定する再現テスト（AL-073）を使うか。
+    既定は使わない（設定 `accept_host_judged_repro`）。使わないときは仕様があっても実行せず、
+    監査に denied を残し、判定は仕様が無いときと同じ（外部の指摘は unknown のまま）。
+
+    clock（AL-117）を渡せば、実行中の停止条件（時間の上限・ポリシーの失効）をその時刻で確かめる。
     渡さなければ now に固定（時間の上限は各コンテナの時間切れ＝残り時間でだけ効く）。
     """
 
@@ -499,9 +505,22 @@ def run_repair_verification(
             )
             _audit_repro(db, repair, base_repro, cand_repro, active_runner, base_dir, actor, now)
 
-        # 6c. ホスト側で判定する再現テスト（AL-073）。仕様が片側にでもあれば両側で実行する
-        host_present = has_host_repro_specs(base_dir) or has_host_repro_specs(cand_dir)
+        # 6c. ホスト側で判定する再現テスト（AL-073）。仕様が片側にでもあれば両側で実行する。
+        # AL-122: 設定で受け入れていなければ実行せず、判定の材料にもしない（既定は無効）
+        host_specs = has_host_repro_specs(base_dir) or has_host_repro_specs(cand_dir)
+        host_present = host_specs and host_judged_repro
         base_host = cand_host = unknown_run("not_present")
+        if host_specs and not host_judged_repro:
+            record_audit(
+                db,
+                actor=actor,
+                action="repair.host_repro_tests",
+                entity_type="repair",
+                entity_id=str(repair.id),
+                outcome=AuditOutcome.DENIED,
+                at=now,
+                metadata={"skipped": "not_accepted"},
+            )
         if host_present:
             stop_if_needed()
             base_host = run_host_repro_tests(active_runner, base_dir)
@@ -538,6 +557,7 @@ def run_repair_verification(
             patch_approved=True,
             repro_present=repro_present,
             host_repro_present=host_present,
+            host_repro_accepted=host_judged_repro,
         )
         # 7. 判定と記録（最後の実行の後にも停止条件を確かめる。時間切れの結果で判定しない）
         stop_if_needed()

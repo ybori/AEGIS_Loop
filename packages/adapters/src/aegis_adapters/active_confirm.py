@@ -13,7 +13,7 @@ ADR-032 の案 C（AI は id の組だけを選ぶ）と、判定に使う送信
   振り分けの分岐に入る）を、入口の id の順に 1 仮説あたり 10 件まで。AI の選択は
   この集合の中の順序（先に送る組）だけを決め、集合の外の組は送らない。
 - **送信は固定の実行器だけ**（``execute_plan``）: 既存の ``run_active_campaign`` を、反復 1 回・
-  送信の上限 200・束 10 件で使う（境界は束の前ごと、停止条件は送信ごと。ADR-024 の追記のまま）。
+  送信の上限 200・束 10 件で使う（境界の測定も停止条件も送信ごと。ADR-024 の追記 AL-122）。
   要求は ``ProbeSpec(登録済みの入口の path, param, カタログの id)`` だけで、ペイロード・判定は
   ``active_tester`` の固定の値。宛先はラボが組み立てる。
 - **分類はホスト側の固定の関数**（``classify_by_branch``）: confirmed / refuted / unknown
@@ -670,8 +670,10 @@ class SendRecord:
     index: int  # 1 始まりの送信の順
     entry: str
     probe: str
-    batch: int  # 束の番号（境界の測定の回数と同じ番号）
-    boundary: str  # その束の前に測った境界
+    # この送信の直前の境界の測定の番号（1 始まり）。AL-122 で境界は送信ごとに測るため、束の最初の
+    # 送信は束の前の測定、2 本目以降はその送信の直前の測定（以前は束の前の測定の番号）
+    batch: int
+    boundary: str  # この送信の直前に測った境界
     reached: bool
     hit: bool
     evidence: str | None  # 判定の固定の短文（ペイロード・応答の本文は残さない）
@@ -691,13 +693,16 @@ class Execution:
 
 
 class _RecordingLab:
-    """ラボを包み、束ごとの境界と送信ごとの到達・判定を記録する（送信先・送信の中身は変えない）。"""
+    """ラボを包み、境界の測定と送信ごとの到達・判定を記録する（送信先・送信の中身は変えない）。
+
+    AL-122: 送信ごとに、その送信を許可した時点の直前の境界の測定（番号と値）を記録する。
+    """
 
     def __init__(self, inner: ActiveLab, clock: Callable[[], datetime]) -> None:
         self._inner = inner
         self._clock = clock
         self.checks: list[str] = []
-        self.batches: list[tuple[int, str, str, ActiveRunResult]] = []
+        self.batches: list[tuple[str, ActiveRunResult, tuple[tuple[int, str], ...]]] = []
 
     def boundary_status(self) -> BoundaryStatus:
         status = self._inner.boundary_status()
@@ -708,9 +713,17 @@ class _RecordingLab:
         if not self.checks:
             raise LabContractError("probes requested before any boundary measurement")
         started = self._clock().isoformat()
-        out = self._inner.run_probes(specs, may_send=may_send)
+        marks: list[tuple[int, str]] = []
+
+        def gate(spec: ProbeSpec) -> bool:
+            ok = may_send(spec)
+            if ok:  # 許可の判定の中で測り直した後の、直前の測定
+                marks.append((len(self.checks), self.checks[-1]))
+            return ok
+
+        out = self._inner.run_probes(specs, may_send=gate)
         if isinstance(out, ActiveRunResult):
-            self.batches.append((len(self.checks), self.checks[-1], started, out))
+            self.batches.append((started, out, tuple(marks)))
         return out
 
 
@@ -727,8 +740,9 @@ def execute_plan(
 ) -> Execution:
     """計画の組を、ラボの中から固定の実行器（``run_active_campaign``）で 1 回だけ送る。
 
-    反復 1 回・送信の上限は MAX_TOTAL_SENDS 以下・束は SENDS_PER_CHECK。境界は束の前ごとに測り、
-    VERIFIED のときだけ送る。停止条件は送信ごとに確かめる（既存の仕組みのまま）。
+    反復 1 回・送信の上限は MAX_TOTAL_SENDS 以下・束は SENDS_PER_CHECK。境界は各送信の前に測り
+    （束の最初の送信は束の前の測定。AL-122）、VERIFIED のときだけ送る。停止条件も送信ごとに
+    確かめる。
     """
 
     lab = require_lab(lab)
@@ -759,9 +773,12 @@ def execute_plan(
         lab_error = type(exc).__name__
 
     sends: list[SendRecord] = []
-    for batch, boundary, started, out in rec.batches:
+    for started, out, marks in rec.batches:
         hits = {(f.path, f.param, f.cls): f.evidence for f in out.findings}
-        for s in out.sends:
+        if len(marks) != len(out.sends):
+            lab_error = lab_error or "LabContractError"  # 許可の数と送信の記録が合わない
+            continue
+        for s, (batch, boundary) in zip(out.sends, marks, strict=True):
             if s.spec not in key_of:
                 lab_error = lab_error or "LabContractError"
                 continue
@@ -826,8 +843,8 @@ def classify_by_branch(
 
     仮説ごとに confirmed / refuted / unknown（理由つき）を決める。AI は判定に関わらない。
 
-    - confirmed: 結び付いた入口（送った入口）への送信のどれかで判定が成立し、その束の前の境界が
-      VERIFIED。
+    - confirmed: 結び付いた入口（送った入口）への送信のどれかで判定が成立し、その送信の直前の境界の
+      測定（AL-122）が VERIFIED。
     - refuted: 結び付く入口**すべて**に送り（上限で切っていない）、すべて届き、成立なし。範囲を
       決められない別の入口が届き得ない（``partial`` でない）。かつ実行全体で停止・境界の喪失
       （実行後の測定を含む）・ラボの約束違反が無い。**安全の証明ではない。**

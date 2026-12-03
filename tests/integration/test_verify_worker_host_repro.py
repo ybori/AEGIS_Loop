@@ -5,6 +5,9 @@
 tests/security/test_host_repro_docker.py）。外部の指摘の代役は「元の検査に対象が出ない」状況（BlindScanner）。
 受け入れの条件は固定テストと同じ（ADR-028）: `accept_static_container_boundary` と
 `accept_target_test_execution` の両方、かつ静的境界 VERIFIED。
+AL-122 / AL-101 G6-F5: さらに `accept_host_judged_repro`（既定は無効）が要る。この試験は受け入れた
+場合を確かめるので、全て明示的に有効にする
+（無効の場合は tests/integration/test_al122_host_repro_gate.py）。
 """
 
 from __future__ import annotations
@@ -61,7 +64,7 @@ class HostFakeRunner:
 
 @pytest.fixture
 def hctx(tmp_path: Path):  # type: ignore[no-untyped-def]
-    yield from _setup(tmp_path, files=HOST_FILES)
+    yield from _setup(tmp_path, files=HOST_FILES, host_repro=True)
 
 
 def test_external_finding_fixed_by_host_judged_repro_is_verified(hctx: Ctx) -> None:
@@ -134,7 +137,11 @@ def test_not_accepted_means_not_run_and_unknown(tmp_path: Path) -> None:
 
     `_setup(accept=False)` は静的境界だけを受け入れた構成（ADR-028 の「真 / 偽」）。"""
     for c in _setup(
-        tmp_path, files=HOST_FILES, accept=False, static_boundary=BoundaryStatus.VERIFIED
+        tmp_path,
+        files=HOST_FILES,
+        accept=False,
+        static_boundary=BoundaryStatus.VERIFIED,
+        host_repro=True,
     ):
         runner = HostFakeRunner()
         _use(c, runner)
@@ -154,7 +161,7 @@ def test_both_acceptances_without_verified_boundary_do_not_run_executor(
     tmp_path: Path, status: BoundaryStatus
 ) -> None:
     """両方を受け入れても静的境界が VERIFIED でなければ再検証自体を拒否し、実行器も動かさない。"""
-    for c in _setup(tmp_path, files=HOST_FILES, static_boundary=status):
+    for c in _setup(tmp_path, files=HOST_FILES, static_boundary=status, host_repro=True):
         runner = HostFakeRunner()
         _use(c, runner)
         _approve(c, FIX)
@@ -168,7 +175,9 @@ def test_invalid_spec_is_unknown_without_container(tmp_path: Path) -> None:
     """実際のランナーで、仕様の検証に失敗すればコンテナを起動せずに unknown（docker 不要）。"""
     bad = json.loads(json.dumps(SPEC))
     bad["cases"][0]["module"] = "os"
-    for c in _setup(tmp_path, files={**FILES, "security_tests/x.repro.json": json.dumps(bad)}):
+    for c in _setup(
+        tmp_path, files={**FILES, "security_tests/x.repro.json": json.dumps(bad)}, host_repro=True
+    ):
         _use(c, ContainerUnittestRunner(binary="/nonexistent/docker"))
         _approve(c, FIX)
         body = _verify(c).json()
@@ -188,7 +197,7 @@ def test_in_process_repro_alongside_host_spec_must_also_pass(tmp_path: Path) -> 
             return self.cand_repro if snapshot_root.name == "candidate" else F
 
     files = {**HOST_FILES, "security_tests/test_repro.py": REPRO_TEST}
-    for c in _setup(tmp_path, files=files):
+    for c in _setup(tmp_path, files=files, host_repro=True):
         _use(c, Both())
         _approve(c, FIX)
         body = _verify(c).json()

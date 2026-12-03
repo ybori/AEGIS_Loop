@@ -132,6 +132,7 @@ def _setup(
     static_boundary: BoundaryStatus | None = None,
     accept: bool = True,
     files: dict[str, str] | None = None,
+    host_repro: bool = False,
 ) -> Iterator[Ctx]:
     allowed = tmp_path / "work"
     allowed.mkdir()
@@ -142,6 +143,8 @@ def _setup(
         # 静的境界は常に受け入れ、accept はテスト実行の受け入れ（ADR-028）
         accept_static_container_boundary=True,
         accept_target_test_execution=accept,
+        # AL-122: ホスト判定の再現テスト（AL-073）の受け入れ。既定は無効
+        accept_host_judged_repro=host_repro,
     ):
         csrf = h.login()
         repo = allowed / "app"

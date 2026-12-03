@@ -37,6 +37,7 @@ from pathlib import Path
 from aegis_adapters import active_tester
 from aegis_adapters.active_tester import (
     ACTIVE_CLASSES,
+    CONTROL_CLASS,
     ActiveFinding,
     ActiveRunResult,
     ProbeSend,
@@ -65,9 +66,21 @@ _BOOT = (
 )
 
 
+# 送ってよい spec のクラス: 攻撃の固定クラスと、無害な対照の要求（AL-122）。
+_SENDABLE = frozenset((*ACTIVE_CLASSES, CONTROL_CLASS))
+
+
+def _status_ok(reached: bool, status: object) -> bool:
+    """届いた送信は 100〜599 の状態コード、届かなかった送信は None（AL-122）。"""
+
+    if not reached:
+        return status is None
+    return isinstance(status, int) and not isinstance(status, bool) and 100 <= status <= 599
+
+
 def _script(base_url: str, specs: Sequence[ProbeSpec], marker: str, gate_marker: str) -> str:
     for s in specs:
-        if s.cls not in ACTIVE_CLASSES:
+        if s.cls not in _SENDABLE:
             raise NetnsTesterError(f"unsupported class: {s.cls}")
     payload = json.dumps([asdict(s) for s in specs], ensure_ascii=True)
     src = Path(active_tester.__file__).read_text(encoding="utf-8")
@@ -87,7 +100,8 @@ def _script(base_url: str, specs: Sequence[ProbeSpec], marker: str, gate_marker:
         f"    _RES = run_active_probes({base_url!r}, _SPECS, may_send=_may_send)\n"
         "_OUT = {\n"
         '    "findings": [_f.__dict__ for _f in _RES.findings],\n'
-        '    "sends": [dict(_s.spec.__dict__, reached=_s.reached) for _s in _RES.sends],\n'
+        '    "sends": [dict(_s.spec.__dict__, reached=_s.reached, status=_s.status)'
+        " for _s in _RES.sends],\n"
         "}\n"
         f"print({marker!r} + _json.dumps(_OUT), flush=True)\n"
     )
@@ -125,13 +139,14 @@ def _parse_result(stdout: str, marker: str) -> ActiveRunResult | None:
             # 送信の記録は 1 件も読み飛ばさない（到達できなかった送信を落とすと PASS に寄る）。
             if (
                 not isinstance(d, dict)
-                or d.get("cls") not in ACTIVE_CLASSES
+                or d.get("cls") not in _SENDABLE
                 or not isinstance(d.get("reached"), bool)
                 or not all(isinstance(d.get(k), str) for k in ("path", "param", "method"))
+                or not _status_ok(d["reached"], d.get("status"))
             ):
                 raise NetnsTesterError("malformed send record in tester result")
             spec = ProbeSpec(path=d["path"], param=d["param"], cls=d["cls"], method=d["method"])
-            sends.append(ProbeSend(spec=spec, reached=d["reached"]))
+            sends.append(ProbeSend(spec=spec, reached=d["reached"], status=d.get("status")))
         return ActiveRunResult(findings=findings, sends=tuple(sends))
     return None
 
@@ -145,7 +160,7 @@ def _parse_gate(raw: str) -> ProbeSpec:
         raise NetnsTesterError("unreadable send request from tester") from e
     if (
         not isinstance(d, dict)
-        or d.get("cls") not in ACTIVE_CLASSES
+        or d.get("cls") not in _SENDABLE
         or not all(isinstance(d.get(k), str) for k in ("path", "param", "method"))
     ):
         raise NetnsTesterError("malformed send request from tester")
