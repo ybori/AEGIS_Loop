@@ -147,3 +147,31 @@ def test_gate_fails_on_module_skip_when_safety_is_only_a_decorator(tmp_path: Pat
     r = _run_gate(tmp_path, {"test_dec.py": body})
     assert r.returncode != 0
     assert "safety module skipped at collection" in r.stdout
+
+
+@pytest.mark.parametrize(
+    "declare",
+    [
+        "m = pytest.mark\npytestmark = m.safety\n",
+        "pytestmark = getattr(pytest.mark, 'safety')\n",
+        "marks = pytest.mark\n\n\n@marks.safety\ndef test_marked():\n    pass\n",
+    ],
+    ids=["alias", "getattr", "alias-decorator"],
+)
+def test_gate_fails_on_module_skip_when_safety_is_aliased(tmp_path: Path, declare: str) -> None:
+    """別名・getattr の safety でも、モジュールごとの SKIP を失敗にする（AL-101 再レビュー R1-N5）。
+
+    以前の判定は ``<x>.mark.safety`` と ``mark.safety`` の形だけを見ていたため、関門は rc=0 で
+    「safety tests: no skips」と表示した。
+    """
+
+    body = (
+        "import pytest\n\n"
+        + declare
+        + "\npytest.skip('docker unavailable', allow_module_level=True)\n\n\n"
+        + "def test_never():\n    pass\n"
+    )
+    r = _run_gate(tmp_path, {"test_safe.py": _SAFETY_OK, "test_alias.py": body})
+    assert r.returncode != 0
+    assert "safety tests: no skips" not in r.stdout
+    assert "safety module skipped at collection" in r.stdout

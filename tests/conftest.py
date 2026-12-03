@@ -24,6 +24,11 @@ def _declares_safety(path: Path) -> bool:
 
     収集時にモジュールごと SKIP されると項目が作られず、JUnit に safety の印が残らない。
     そこで印の有無はソースから判定する。読めない・解析できない場合は safety とみなす（安全側）。
+
+    AL-101 再レビュー R1-N5: ``m = pytest.mark; pytestmark = m.safety`` のような別名や
+    ``getattr(pytest.mark, "safety")`` も見逃さないよう、土台を問わず ``.safety`` の属性参照と、
+    文字列の定数 ``"safety"`` があれば safety とみなす（広く取る側。誤って safety とみなしても、
+    モジュールごとの SKIP が失敗になるだけ）。
     """
 
     try:
@@ -31,12 +36,9 @@ def _declares_safety(path: Path) -> bool:
     except (OSError, SyntaxError, ValueError):
         return True
     for node in ast.walk(tree):
-        if not (isinstance(node, ast.Attribute) and node.attr == "safety"):
-            continue
-        base = node.value
-        if (isinstance(base, ast.Attribute) and base.attr == "mark") or (
-            isinstance(base, ast.Name) and base.id == "mark"
-        ):
+        if isinstance(node, ast.Attribute) and node.attr == "safety":
+            return True
+        if isinstance(node, ast.Constant) and node.value == "safety":
             return True
     return False
 

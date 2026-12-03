@@ -37,7 +37,11 @@ from aegis_adapters.active_reverify import (  # noqa: E402
     control_specs,
     reverify_active_fix,
 )
-from aegis_adapters.active_tester import CONTROL_CLASS, CONTROL_VALUE, ProbeSpec  # noqa: E402
+from aegis_adapters.active_tester import (  # noqa: E402
+    CONTROL_CLASS,
+    ProbeSpec,
+    is_control_value,
+)
 from aegis_api.active_lease import TargetLeaseStore  # noqa: E402
 from aegis_api.active_worker import run_active_reverify  # noqa: E402
 from aegis_core.safety import (  # noqa: E402
@@ -104,13 +108,19 @@ class _AllStatus(http.server.BaseHTTPRequestHandler):
     do_POST = do_GET
 
 
-class _ControlOnly(_AllStatus):
-    """対照の値（固定）にだけ 200 を返し、それ以外の入力には 500（対象のコードを通っていない）。"""
+class _ControlOnly(_Handler):
+    """対照の値の形（数字の列）の入力には修正後の双子として答え、それ以外の入力には 500
+    （対象のコードを通っていない）。AL-122 再レビュー: 対照の値は実行ごとの乱数なので、
+    旧来の固定値 `1` ではなく形で見分ける代役にした（対照の応答は双子と同じになる）。"""
 
-    def do_GET(self) -> None:
+    patched = True
+
+    def _route(self, route: str) -> None:
         values = [v for vs in parse_qs(urlparse(self.path).query).values() for v in vs]
-        self.status = 200 if values == [CONTROL_VALUE] else 500
-        super().do_GET()
+        if not all(is_control_value(v) for v in values):
+            self._send(500, "stub")
+            return
+        super()._route(route)
 
 
 class _RouteRemoved(_Handler):
@@ -199,16 +209,20 @@ def test_candidate_answering_control_but_5xx_to_probes_is_not_pass() -> None:
     assert VerificationReason.CANDIDATE_CONTROL_MISMATCH not in v.reasons
 
 
-def test_control_requests_are_sent_first_once_per_entry_and_are_not_findings() -> None:
+def test_control_requests_are_sent_first_per_entry_and_are_not_findings() -> None:
+    # AL-122 再レビュー（N1・N2）: 入口ごとに 2 つの乱数の値（両側で同じ）。旧来は固定値 1 本。
     specs = [XSS, ProbeSpec("/xss_vuln", "q", "sql-injection"), SQLI]
-    assert control_specs(specs) == [
-        ProbeSpec("/xss_vuln", "q", CONTROL_CLASS),
-        ProbeSpec("/sqli_vuln", "id", CONTROL_CLASS),
+    vals = ("123456789012", "210987654321")
+    assert control_specs(specs, vals) == [
+        ProbeSpec("/xss_vuln", "q", CONTROL_CLASS, value=vals[0]),
+        ProbeSpec("/xss_vuln", "q", CONTROL_CLASS, value=vals[1]),
+        ProbeSpec("/sqli_vuln", "id", CONTROL_CLASS, value=vals[0]),
+        ProbeSpec("/sqli_vuln", "id", CONTROL_CLASS, value=vals[1]),
     ]
     with VulnLab() as before, VulnLab(patched=True) as after:
         b = InProcessTestLab(before.base_url)
         c = InProcessTestLab(after.base_url)
-        reverify_active_fix(
+        v = reverify_active_fix(
             target_key=KEY,
             specs=specs,
             baseline_lab=b,
@@ -216,8 +230,61 @@ def test_control_requests_are_sent_first_once_per_entry_and_are_not_findings() -
             patch_approved=True,
             **GATE,
         )
+    assert v.result is VerificationResult.PASS
+    sent_values = tuple(s.value for s in b.sent[:2])
+    assert tuple(sorted(sent_values)) == v.control_values and len(set(sent_values)) == 2
+    assert all(is_control_value(x) for x in sent_values)
     for lab in (b, c):
-        assert lab.sent == [*control_specs(specs), *specs]
+        assert lab.sent == [*control_specs(specs, sent_values), *specs]
+
+
+def test_control_values_are_random_per_run_and_recorded() -> None:
+    # AL-122 再レビュー（N2）: 公開の固定値ではなく、再検証ごとに secrets で作る値。判定に残す。
+    seen = []
+    for _ in range(2):
+        with VulnLab() as before, VulnLab(patched=True) as after:
+            b = InProcessTestLab(before.base_url)
+            c = InProcessTestLab(after.base_url)
+            v = reverify_active_fix(
+                target_key=KEY,
+                specs=[XSS],
+                baseline_lab=b,
+                candidate_lab=c,
+                patch_approved=True,
+                **GATE,
+            )
+        assert v.result is VerificationResult.PASS
+        sent = [s for s in b.sent if s.cls == CONTROL_CLASS]
+        assert [s.value for s in sent] == [s.value for s in c.sent if s.cls == CONTROL_CLASS]
+        assert tuple(sorted(s.value for s in sent)) == v.control_values
+        assert len(v.control_values) == 2 and "1" not in v.control_values
+        seen.append(v.control_values)
+    assert seen[0] != seen[1]
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ProbeSpec("/xss_vuln", "q", CONTROL_CLASS, value="123456789012"),
+        ProbeSpec("/xss_vuln", "q", CONTROL_CLASS),
+        ProbeSpec("/xss_vuln", "q", "reflected-xss", value="123456789012"),
+    ],
+)
+def test_caller_cannot_choose_control_values(extra: ProbeSpec) -> None:
+    # 対照の値は再検証が自分で作る。呼び出し側が対照の spec・値を渡せば、何も送らずに拒否する。
+    with VulnLab() as before, VulnLab(patched=True) as after:
+        b = InProcessTestLab(before.base_url)
+        c = InProcessTestLab(after.base_url)
+        with pytest.raises(ValueError):
+            reverify_active_fix(
+                target_key=KEY,
+                specs=[XSS, extra],
+                baseline_lab=b,
+                candidate_lab=c,
+                patch_approved=True,
+                **GATE,
+            )
+    assert b.sent == [] and c.sent == [] and b.boundary_calls == 0
 
 
 # --- G3-F8: 再検証も連続検査と同じ壁を通す ---------------------------------------------------

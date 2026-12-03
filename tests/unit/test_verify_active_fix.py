@@ -1,9 +1,10 @@
 """能動検査での修正の再検証（AL-037 / ADR-020）。固定オラクルの前後比較だけで判定する。
 
 AL-056: 対象に届いたこと（送信ごとの応答の有無）が示せない再検証は PASS にしない。
-AL-122: 修正後が修正前と同じ到達の振る舞い（無害な対照の要求に同じ種類の応答、対象の入口への
+AL-122: 修正後が修正前と同じ到達の振る舞い（無害な対照の要求に同じ応答、対象の入口への
 確認が 5xx・新たな 404 でない）を示せない再検証も PASS にしない。PASS を期待する入力（`_in` の
-既定値）には、その根拠（対照の状態コード・対象の入口の状態コード）を明示的に入れた。
+既定値）には、その根拠（対照の応答・対象の入口の状態コード）を明示的に入れた。
+AL-122 再レビュー（N1）: 対照は入口ごとに 2 つの値の応答の要約（状態コードだけではない）。
 """
 
 from __future__ import annotations
@@ -11,13 +12,32 @@ from __future__ import annotations
 import pytest
 
 from aegis_core.states import VerificationResult
-from aegis_core.verification import ActiveFixInput, VerificationReason, verify_active_fix
+from aegis_core.verification import (
+    ActiveFixInput,
+    ControlObservation,
+    VerificationReason,
+    verify_active_fix,
+)
 
 T = ("/go", "to", "open-redirect")
 OTHER = ("/x", "q", "reflected-xss")
 DIG = "probe-digest-v1"
 
 pytestmark = pytest.mark.safety
+
+# AL-122: 対象の入口への無害な対照（2 つの値）。両側とも 200 で、値を返す同じページ。
+CONTROLS = tuple(
+    ControlObservation(
+        entry=(T[0], T[1]),
+        value=v,
+        status=200,
+        content_type="text/html",
+        body_digest="a" * 32,
+        body_empty=False,
+        body_reflected=True,
+    )
+    for v in ("123456789012", "987654321098")
+)
 
 
 def _in(**kw: object) -> ActiveFixInput:
@@ -33,10 +53,10 @@ def _in(**kw: object) -> ActiveFixInput:
         "baseline_probes_reached": 1,
         "candidate_probes_sent": 1,
         "candidate_probes_reached": 1,
-        # AL-122: 両側とも対象の入口に無害な対照を送り、同じ種類（2xx）の応答を受け取った。
-        # 修正後の対象の入口への確認は 4xx（入力を拒んだ）で、5xx・新たな 404 ではない。
-        "baseline_control_statuses": (((T[0], T[1]), 200),),
-        "candidate_control_statuses": (((T[0], T[1]), 200),),
+        # AL-122: 両側とも対象の入口に無害な対照を送り、同じ応答（200、値を返す同じページ）を
+        # 受け取った。修正後の対象の入口への確認は 4xx（入力を拒んだ）で、5xx・新たな 404 ではない。
+        "baseline_controls": CONTROLS,
+        "candidate_controls": CONTROLS,
         "baseline_target_statuses": (302,),
         "candidate_target_statuses": (400,),
     }

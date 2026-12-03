@@ -210,13 +210,16 @@ def _to_observation(leak: dict[str, object]) -> Observation:
 def _parse_leaks(stdout: str) -> list[dict[str, object]]:
     """Gitleaks の JSON 報告（配列）。
 
-    空・空白・``null`` は検査した証拠が無いので拒否する（AL-121）。
+    空・空白・``null`` は検査した証拠が無いので拒否する（AL-121）。配列の中の dict でない要素も、
+    Gitleaks が出さない形なので黙って捨てずに拒否する（AL-121 再レビュー R4-N5）。
     """
 
     data = json.loads(stdout)  # 空・空白だけなら JSONDecodeError
     if not isinstance(data, list):
         raise ValueError("gitleaks JSON must be a list")
-    return [leak for leak in data if isinstance(leak, dict)]
+    if not all(isinstance(leak, dict) for leak in data):
+        raise ValueError("gitleaks JSON list must contain only objects")
+    return data
 
 
 # AL-121（G6-F2）: Gitleaks 8.30.1 が標準エラーに出す記録（固定イメージで実測。端末でなくても色の
@@ -224,7 +227,8 @@ def _parse_leaks(stdout: str) -> list[dict[str, object]]:
 # バイト数の合計（丸めない整数）。対象由来の値（パス等）は引用符付きの別の項目に出るので、
 # 行全体が一致するものだけを数える。
 _ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
-_SCANNED_LINE = re.compile(r"\S+ INF scanned ~(\d+) bytes \([^()]*\) in \S+")
+# 数は ASCII の数字で int64 に収まる桁数だけ（それ以外の行は数えない＝記録なし。R4-N5）
+_SCANNED_LINE = re.compile(r"\S+ INF scanned ~([0-9]{1,19}) bytes \([^()]*\) in \S+")
 
 
 def scanned_bytes(stderr: str) -> int | None:

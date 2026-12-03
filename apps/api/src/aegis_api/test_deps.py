@@ -27,6 +27,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from aegis_adapters.containers import current_scope
+
 REQUIREMENTS_FILE = "requirements.txt"
 MAX_REQUIREMENTS_BYTES = 64 * 1024
 MAX_REQUIREMENTS = 200
@@ -241,6 +243,7 @@ class UvInstaller:
         binary = shutil.which(self.binary)
         if binary is None:
             raise DependencyError("installer_missing")
+        timeout = self._timeout()
         work.mkdir(parents=True, exist_ok=True)
         home = work / "home"
         home.mkdir(exist_ok=True)
@@ -263,7 +266,7 @@ class UvInstaller:
                 cmd,
                 capture_output=True,
                 text=True,
-                timeout=self.timeout,
+                timeout=timeout,
                 check=False,
                 cwd=work,  # 対象スナップショットの設定ファイルを拾わない
                 env=env,
@@ -276,6 +279,24 @@ class UvInstaller:
             shutil.rmtree(work / "cache", ignore_errors=True)
         if proc.returncode != 0:
             raise DependencyError("install_failed", proc.stderr[-2000:])
+
+    def _timeout(self) -> float:
+        """導入の時間切れ。run の範囲（AL-117 ``containers.scope``）の中なら残り時間まで縮める。
+
+        再検証の依存の導入はホストの ``uv`` でコンテナの外で動くため、以前は固定の上限
+        （既定 600 秒）のままで、run の実行時間の上限を超えることがあった（AL-101 再レビュー
+        R2-N7）。残り時間が尽きていれば起動せずに ``install_timeout``（呼び出し側はテストを
+        unknown にする）。
+        """
+
+        timeout = float(self.timeout)
+        sc = current_scope()
+        left = sc.remaining() if sc is not None else None
+        if left is None:
+            return timeout
+        if left <= 0:
+            raise DependencyError("install_timeout")
+        return min(timeout, left)
 
 
 @dataclass(frozen=True)

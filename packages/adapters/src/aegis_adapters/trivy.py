@@ -15,21 +15,35 @@
   Trivy は読まないので欠け（``include_not_followed``）に数える（AL-099 / AL-094 F4）。
 - 依存を定義しているが Trivy が単独では読まないファイル（pyproject.toml・setup.py・setup.cfg・
   Pipfile・requirements.in・package.json・Cargo.toml・Gemfile・composer.json）で、同じディレクトリに
-  同じ生態系のロックファイルが無いものは ``no_lockfile`` の欠けに数える（AL-121 / G6-F3）。
+  同じ生態系のロックファイルが無いもの、またはロックファイルにその依存の名前が無いもの
+  （別物を固定した requirements.txt 等）は ``no_lockfile`` の欠けに数える
+  （AL-121 / G6-F3・再レビュー R4-N2）。
+- Trivy が読んだ requirements.txt の中で、版を ``==`` で固定していない依存の指定（範囲・URL・
+  VCS・``-e`` 等。Trivy はファイルを Results に出したまま黙って飛ばす）は
+  ``unpinned_dependency`` の欠けに数える（AL-121 再レビュー R4-N2）。
+- 固定の引数（``--include-dev-deps`` なし）の Trivy は、ロックファイルの中の開発用等の依存
+  （devDependencies・require-dev・Poetry と uv の dev グループ・Cargo の dev/build-dependencies 等）
+  を照合しない。それらにだけ書いた依存のある定義は ``dev_dependency`` の欠けに数える
+  （AL-121 再レビュー R4-N2。実測）。
+- AL-121 再々レビュー（2026-12-03）: conda の ``environment.yml``・``environment.yaml`` は、Trivy が
+  読んでも脆弱性と照合しない（SBOM にだけ使う。実測）ので、依存を定義していれば ``sbom_only``。
+  pip と行がずれる requirements.txt（CR・VT・FF・NEL・LS 等・utf-8 以外の符号化の宣言）、
+  変数の版・親の POM・test の scope 等のある ``pom.xml``、ローカルの ``replace`` のある
+  ``go.mod`` は、Trivy が読んでも全ての依存が照合されたかを確かめられないので
+  ``unverified_manifest``。
+  Trivy が読まない ``build.gradle``・``*.csproj``・``*.gemspec`` 等は ``no_lockfile``。
 - 運用の構成（scanners_for_profile）では、脆弱性 DB の本体（``db/trivy.db``）が下限より小さい・
   無いときも partial にする（AL-121 / G6-F9。中身の無い DB で「0 件」を合格にしない）。
 """
 
 from __future__ import annotations
 
-import configparser
 import hashlib
 import json
 import os
 import posixpath
 import re
 import subprocess
-import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -46,7 +60,7 @@ from aegis_core.scanning import (
 )
 from aegis_core.states import Confidence, ScannerRunStatus, Severity
 
-from . import coverage
+from . import coverage, trivy_deps
 from .base import ScanRequest, validate_result
 from .containers import container_name, run_container
 
@@ -377,9 +391,11 @@ def _misconfig_observation(target: str, mis: dict[str, object]) -> Observation:
 # （Trivy が読んだファイル）と突き合わせる。版 0.76.2 の各解析器の Required() を読み、固定イメージで
 # 実測した（docs/evidence/AL-092-gitleaks-trivy-gaps.md）。ファイル名を変えて読ませることはしない。
 
-# Trivy 0.76.2 が名前の完全一致で読み、1 ファイルで 1 つの Target になるもの（実測した 13 種）。
+# Trivy 0.76.2 が名前の完全一致で読み、1 ファイルで 1 つの Target になるもの（実測した 13 種と、
+# AL-121 再々レビュー N3 で実測した pom.xml・packages.config。どれも壊れていると黙って飛ばす）。
 # pyproject.toml・package.json・Cargo.toml・composer.json・Pipfile・go.sum 等はロックファイルの補助
-# として読まれ、単独の Target にならないので数えない。
+# として読まれ、単独の Target にならないので数えない。conda の environment.yml は読まれるが脆弱性と
+# 照合しないので、ここではなく _conda_gaps で数える。
 TRIVY_LOCKFILE_NAMES: frozenset[str] = frozenset(
     {
         "requirements.txt",
@@ -395,6 +411,8 @@ TRIVY_LOCKFILE_NAMES: frozenset[str] = frozenset(
         "Cargo.lock",
         "Gemfile.lock",
         "composer.lock",
+        "pom.xml",
+        "packages.config",
     }
 )
 # PEP 751 の名前付きロックファイル（pylock.<name>.toml。name に "." を含まない）
@@ -528,162 +546,114 @@ def _include_gaps(
     return len(missing)
 
 
-# --- AL-121（G6-F3）: ロックファイルの無い依存の定義 -------------------------------------
+# --- AL-121（G6-F3・再レビュー R4-N2）: ロックファイルで照合されない依存の定義 -----------
 #
 # Trivy 0.76.2 は下の名前のファイルを単独では読まない（固定イメージ・中身の無い DB で実測: どれも
-# Results の Target にならなかった。docs/evidence/AL-121-scanner-gaps.md）。同じディレクトリに同じ
-# 生態系のロックファイル（_dependency_files が数えるもの。中身の無いもの・node_modules と vendor の
-# 中のものは数えない）が無ければ、その依存は照合されていない。中身を読んで依存を定義しているかを
-# 判定し（実行しない・構文解析だけ）、解析できないものは定義しているとみなす
-# （検査不能を合格にしない）。
+# Results の Target にならなかった。docs/evidence/AL-121-scanner-gaps.md）。依存は同じディレクトリの
+# 同じ生態系のロックファイル（_dependency_files が数えるもの。中身の無いもの・node_modules と
+# vendor の中のものは数えない）にある分だけ照合される。定義の依存の名前（trivy_deps。実行しない・
+# 構文解析だけ）が、そのロックファイルの中に全て無ければ欠け（R4-N2: 別物を固定した
+# requirements.txt では照合済みにしない）。名前を取り出せない定義・読めないロックファイルは
+# 照合できないので欠け（検査不能を合格にしない）。
 
 _PY_LOCK_NAMES = frozenset(
     {"requirements.txt", "Pipfile.lock", "poetry.lock", "uv.lock", "pylock.toml"}
 )
 _NODE_LOCK_NAMES = frozenset({"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock"})
-_DEPENDENCY_KEYS = frozenset({"dependencies", "dev-dependencies", "build-dependencies"})
-_GEMFILE_DECL = re.compile(rb"^[ \t]*(?:gem|gemspec)\b", re.MULTILINE)
-# Pipfile の依存の表でない表
-_PIPFILE_NON_PACKAGE_TABLES = frozenset({"source", "requires", "pipenv", "scripts"})
+# pip-tools の入力（requirements-dev.in・requirements/base.in 等）。Trivy は読まない
+_REQUIREMENTS_IN_LIKE = re.compile(r"(?:.+[-_.])?requirements(?:[-_.].+)?\.in", re.IGNORECASE)
+
+# 定義の名前を取り出す関数: (中身, 定義の相対パス, Trivy が読む名前の requirements.txt) → 名前
+_NamesFn = Callable[[bytes, str, frozenset[str]], "trivy_deps.Declared | None"]
 
 
-def _toml(data: bytes) -> dict[str, object] | None:
-    try:
-        return tomllib.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, tomllib.TOMLDecodeError):
-        return None
+def _plain(fn: Callable[[bytes], trivy_deps.Declared | None]) -> _NamesFn:
+    return lambda data, _rel, _reqs: fn(data)
 
 
-def _json_object(data: bytes) -> dict[str, object] | None:
-    try:
-        value = json.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError):
-        return None
-    return value if isinstance(value, dict) else None
-
-
-def _nonempty(value: object) -> bool:
-    return isinstance(value, (dict, list)) and len(value) > 0
-
-
-def _pyproject_declares(data: bytes) -> bool:
-    doc = _toml(data)
-    if doc is None:
-        return True
-    project = _as_dict(doc.get("project"))
-    if _nonempty(project.get("dependencies")):
-        return True
-    if any(_nonempty(v) for v in _as_dict(project.get("optional-dependencies")).values()):
-        return True
-    if "dependencies" in _as_list(project.get("dynamic")):  # setup.py 等で別に定義する
-        return True
-    if any(_nonempty(v) for v in _as_dict(doc.get("dependency-groups")).values()):
-        return True
-    poetry = _as_dict(_as_dict(doc.get("tool")).get("poetry"))
-    if any(k != "python" for k in _as_dict(poetry.get("dependencies"))):
-        return True
-    if _nonempty(poetry.get("dev-dependencies")):
-        return True
-    groups = _as_dict(poetry.get("group")).values()
-    return any(_nonempty(_as_dict(g).get("dependencies")) for g in groups)
-
-
-def _setup_py_declares(data: bytes) -> bool:
-    # 実行しない。install_requires・extras_require・requires 等の語があれば定義しているとみなす
-    return b"requires" in data
-
-
-def _setup_cfg_declares(data: bytes) -> bool:
-    parser = configparser.ConfigParser(interpolation=None, strict=False)
-    try:
-        parser.read_string(data.decode("utf-8"))
-    except (UnicodeDecodeError, configparser.Error):
-        return True
-    if parser.get("options", "install_requires", fallback="").strip():
-        return True
-    if parser.has_section("options.extras_require"):
-        return any(v.strip() for _, v in parser.items("options.extras_require"))
-    return False
-
-
-def _pipfile_declares(data: bytes) -> bool:
-    doc = _toml(data)
-    if doc is None:
-        return True
-    return any(_nonempty(v) for k, v in doc.items() if k not in _PIPFILE_NON_PACKAGE_TABLES)
-
-
-def _requirements_in_declares(data: bytes) -> bool:
-    text = data.decode("utf-8", "replace")
-    return any(_PIP_COMMENT.sub("", line).strip() for line in text.splitlines())
-
-
-def _package_json_declares(data: bytes) -> bool:
-    doc = _json_object(data)
-    if doc is None:
-        return True
-    keys = ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies")
-    return any(_nonempty(doc.get(k)) for k in keys)
-
-
-def _cargo_declares(data: bytes) -> bool:
-    doc = _toml(data)
-    if doc is None:
-        return True
-
-    def walk(table: dict[str, object]) -> bool:
-        for key, value in table.items():
-            if key in _DEPENDENCY_KEYS and _nonempty(value):
-                return True
-            if isinstance(value, dict) and walk(value):  # [target.*]・[workspace] の中も
-                return True
-        return False
-
-    return walk(doc)
-
-
-def _gemfile_declares(data: bytes) -> bool:
-    return _GEMFILE_DECL.search(data) is not None
-
-
-def _composer_declares(data: bytes) -> bool:
-    doc = _json_object(data)
-    if doc is None:
-        return True
-    for key in ("require", "require-dev"):
-        for name in _as_dict(doc.get(key)):
-            # プラットフォームの要件（php・ext-*・lib-*）はパッケージではない
-            if name != "php" and not name.startswith(("ext-", "lib-")):
-                return True
-    return False
-
-
-# 名前 → (同じディレクトリで依存を照合するロックファイルの名前, 依存を定義しているかの判定)。
+# 名前 → (同じディレクトリで依存を照合するロックファイルの名前, 依存の名前の取り出し)。
 # Python の定義は pylock.<name>.toml も照合に数える
-_MANIFESTS: dict[str, tuple[frozenset[str], Callable[[bytes], bool]]] = {
-    "pyproject.toml": (_PY_LOCK_NAMES, _pyproject_declares),
-    "setup.py": (_PY_LOCK_NAMES, _setup_py_declares),
-    "setup.cfg": (_PY_LOCK_NAMES, _setup_cfg_declares),
-    "Pipfile": (_PY_LOCK_NAMES, _pipfile_declares),
-    "requirements.in": (_PY_LOCK_NAMES, _requirements_in_declares),
-    "package.json": (_NODE_LOCK_NAMES, _package_json_declares),
-    "Cargo.toml": (frozenset({"Cargo.lock"}), _cargo_declares),
-    "Gemfile": (frozenset({"Gemfile.lock"}), _gemfile_declares),
-    "composer.json": (frozenset({"composer.lock"}), _composer_declares),
+_MANIFESTS: dict[str, tuple[frozenset[str], _NamesFn]] = {
+    "pyproject.toml": (_PY_LOCK_NAMES, trivy_deps.pyproject_names),
+    "setup.py": (_PY_LOCK_NAMES, _plain(trivy_deps.setup_py_names)),
+    "setup.cfg": (_PY_LOCK_NAMES, trivy_deps.setup_cfg_names),
+    "Pipfile": (_PY_LOCK_NAMES, _plain(trivy_deps.pipfile_names)),
+    "requirements.in": (_PY_LOCK_NAMES, _plain(trivy_deps.requirements_in_names)),
+    "package.json": (_NODE_LOCK_NAMES, _plain(trivy_deps.package_json_names)),
+    "Cargo.toml": (frozenset({"Cargo.lock"}), _plain(trivy_deps.cargo_toml_names)),
+    "Gemfile": (frozenset({"Gemfile.lock"}), _plain(trivy_deps.gemfile_names)),
+    "composer.json": (frozenset({"composer.lock"}), _plain(trivy_deps.composer_json_names)),
 }
 
 
-def _manifest_gaps(root: Path, recognized: set[str]) -> int:
-    """依存を定義しているが、同じディレクトリに同じ生態系のロックファイルが無いファイルの数。"""
+# AL-121 再々レビュー（N3）: Trivy 0.76.2 が単独では読まない（実測: Results に出ない）他の生態系の
+# 定義。依存の名前は取り出さない（Gradle・MSBuild・Ruby のコードを解釈しない）ので、隣にロック
+# ファイルがあっても照合を確かめられず、常に no_lockfile（数えすぎの側）
+_UNREAD_MANIFEST_NAMES = frozenset(
+    {
+        "build.gradle",
+        "build.gradle.kts",
+        # AL-121 3 回目の再レビュー（R3-N3）: Trivy が単独では読まない（実測）他の生態系の定義
+        "pubspec.yaml",
+        "Podfile",
+        "mix.exs",
+        "Package.swift",
+        "conanfile.txt",
+        "conanfile.py",
+        "build.sbt",
+        "Project.toml",
+        "cpanfile",
+    }
+)
+_UNREAD_MANIFEST_SUFFIXES = (".csproj", ".fsproj", ".vbproj", ".gemspec")
 
-    locks_by_dir: dict[str, set[str]] = {}
+
+def _names_unknown(_data: bytes, _rel: str, _reqs: frozenset[str]) -> trivy_deps.Declared | None:
+    return None
+
+
+def _manifest_spec(rel: str) -> tuple[frozenset[str], _NamesFn] | None:
+    parts = rel.split("/")
+    name, dirs = parts[-1], parts[:-1]
+    spec = _MANIFESTS.get(name)
+    if spec is not None:
+        return spec
+    if name in _UNREAD_MANIFEST_NAMES or (
+        name.endswith(_UNREAD_MANIFEST_SUFFIXES) and name not in _UNREAD_MANIFEST_SUFFIXES
+    ):
+        return frozenset(), _names_unknown
+    if _REQUIREMENTS_IN_LIKE.fullmatch(name) or (
+        name.lower().endswith(".in") and dirs and dirs[-1].lower() == "requirements"
+    ):
+        return _MANIFESTS["requirements.in"]
+    return None
+
+
+def _is_lock_of(name: str, lock_names: frozenset[str]) -> bool:
+    return name in lock_names or (
+        lock_names is _PY_LOCK_NAMES and bool(_PYLOCK_NAMED.fullmatch(name))
+    )
+
+
+def _manifest_gaps(root: Path, recognized: set[str], reported: set[str]) -> tuple[int, int]:
+    """(no_lockfile の定義の数, dev_dependency の定義の数)。
+
+    no_lockfile: 依存が同じディレクトリのロックファイルに無い（名前を取り出せない・ロックファイルが
+    読めないものを含む）。dev_dependency: Trivy がロックファイルの中でも照合しない開発用等の節にだけ
+    書いた依存が、全ての行を照合する requirements.txt に無い。
+
+    同じ場所のロックファイルを Trivy が読まなかった（not_parsed で既に数えた）定義は数えない。
+    1 つの定義は多くとも 1 回だけ数える（no_lockfile を先に判定する）。
+    """
+
+    locks_by_dir: dict[str, list[str]] = {}
     for rel in recognized:
-        directory, _, name = rel.rpartition("/")
-        locks_by_dir.setdefault(directory, set()).add(name)
-    count = 0
+        locks_by_dir.setdefault(rel.rpartition("/")[0], []).append(rel)
+    requirements = frozenset(r for r in recognized if r.rsplit("/", 1)[-1] == "requirements.txt")
+    count = dev_count = 0
     for rel, size in coverage.snapshot_files(root).items():
         directory, _, name = rel.rpartition("/")
-        spec = _MANIFESTS.get(name)
+        spec = _manifest_spec(rel)
         if spec is None or size == 0:
             continue
         dirs = directory.split("/")
@@ -691,13 +661,108 @@ def _manifest_gaps(root: Path, recognized: set[str]) -> int:
             name == "composer.json" and "vendor" in dirs
         ):
             continue  # 入った後のパッケージの定義（ロックファイルと同じ扱い）
-        lock_names, declares = spec
-        locks = locks_by_dir.get(directory, set())
-        if locks & lock_names:
+        lock_names, names_of = spec
+        try:
+            declared = names_of((root / rel).read_bytes(), rel, requirements)
+        except RecursionError:
+            declared = None  # 解析できない定義は欠け（N5。例外を外に出さない）
+        if declared is not None and not declared.names:
+            continue  # 依存を定義していない
+        locks = [
+            r
+            for r in locks_by_dir.get(directory, [])
+            if _is_lock_of(r.rsplit("/", 1)[-1], lock_names)
+        ]
+        if locks and any(r not in reported for r in locks):
+            continue  # 同じ場所のロックファイルが既に not_parsed の欠け
+        if not locks or declared is None:
+            count += 1
             continue
-        if lock_names is _PY_LOCK_NAMES and any(_PYLOCK_NAMED.fullmatch(n) for n in locks):
-            continue
-        if declares((root / rel).read_bytes()):
+        locked: set[str] = set()  # ロックファイルにある全ての名前
+        runtime: set[str] = set()  # その中で Trivy が照合する名前（開発用の印の無いもの）
+        pip_locked: set[str] = set()  # requirements.txt は全ての行を照合する（開発用の別が無い）
+        readable = True
+        for r in locks:
+            lock_name = r.rsplit("/", 1)[-1]
+            found = trivy_deps.lock_names(lock_name, (root / r).read_bytes())
+            if found is None:
+                readable = False
+                break
+            locked |= found[0]
+            runtime |= found[1]
+            if lock_name == "requirements.txt":
+                pip_locked |= found[0]
+        needed = declared.names - declared.dev_only
+        if not readable or not declared.names <= locked or not needed <= runtime:
+            count += 1
+        elif not declared.dev_only <= pip_locked:
+            dev_count += 1
+    return count, dev_count
+
+
+def _unpinned_gaps(recognized: set[str], reported: set[str], root: Path) -> int:
+    """Trivy が読んだ requirements.txt の中で、版と照合されない依存の指定の数（R4-N2）。
+
+    Trivy は版を ``==`` で固定した行だけを照合し、他の行は黙って飛ばす（ファイルは Results に
+    出る）。読まなかったファイル（not_parsed）と -r・-c の先（include_not_followed）は既に数えた。
+    """
+
+    count = 0
+    for rel in sorted(recognized & reported):
+        if rel.rsplit("/", 1)[-1] == "requirements.txt":
+            # Trivy の行（\n で区切る）で照合されない行。pip と行がずれうるファイルは、これに加えて
+            # ファイルごと unverified_manifest にも数える（N2）
+            text = (root / rel).read_bytes().decode("utf-8", "replace")
+            count += trivy_deps.analyze_requirements(text).unmatched
+    return count
+
+
+# AL-121 再々レビュー（N2・N3）: Trivy が読んだ（Results に出た）が、全ての依存を照合したかを確かめ
+# られないファイルの判定（ファイルの名前 → 中身で判定する関数）
+_UNVERIFIABLE: dict[str, Callable[[bytes], bool]] = {
+    "requirements.txt": trivy_deps.requirements_unverifiable,
+    "pom.xml": trivy_deps.pom_unverifiable,
+    "go.mod": trivy_deps.go_mod_unverifiable,
+}
+
+
+def _unverified_gaps(recognized: set[str], reported: set[str], root: Path) -> int:
+    """Trivy が読んだが照合を確かめられないファイルの数（unverified_manifest）。"""
+
+    count = 0
+    for rel in sorted(recognized & reported):
+        check = _UNVERIFIABLE.get(rel.rsplit("/", 1)[-1])
+        if check is not None and check((root / rel).read_bytes()):
+            count += 1
+    return count
+
+
+# AL-121 再々レビュー（N1）: conda の環境の定義。Trivy 0.76.2 は読むが、conda の依存を脆弱性と照合
+# しない（実測）。どの階層でも数える
+_CONDA_ENV_NAMES = frozenset({"environment.yml", "environment.yaml"})
+# AL-121 3 回目の再レビュー（R3-N1）: 別名の conda の環境ファイル（`conda.yaml`・
+# `environment-dev.yml`・`environment.yml.example`・`conda-lock.yml` 等）。
+# Trivy は読まない（実測）。大文字小文字を区別しない
+_CONDA_ENV_VARIANT = re.compile(
+    r"(?:environment|conda)(?:[-_.][^/]*)?\.ya?ml(?:\.[a-z0-9]+)?|conda-lock\.ya?ml"
+)
+
+
+def _is_conda_env(name: str) -> bool:
+    lower = name.lower()
+    return lower in _CONDA_ENV_NAMES or bool(_CONDA_ENV_VARIANT.fullmatch(lower))
+
+
+def _conda_gaps(root: Path) -> int:
+    """依存を定義していないと言い切れない conda の環境の定義の数（sbom_only）。"""
+
+    count = 0
+    for rel, size in coverage.snapshot_files(root).items():
+        if (
+            size
+            and _is_conda_env(rel.rsplit("/", 1)[-1])
+            and not trivy_deps.conda_env_declares_nothing((root / rel).read_bytes())
+        ):
             count += 1
     return count
 
@@ -716,9 +781,20 @@ def _dependency_gaps(report: dict[str, object], root: Path) -> dict[str, int]:
     included = _include_gaps(root, recognized, unsupported, reported)
     if included:
         counts[coverage.REASON_INCLUDE_NOT_FOLLOWED] = included
-    no_lock = _manifest_gaps(root, recognized)
+    no_lock, dev_only = _manifest_gaps(root, recognized, reported)
     if no_lock:
         counts[coverage.REASON_NO_LOCKFILE] = no_lock
+    unpinned = _unpinned_gaps(recognized, reported, root)
+    if unpinned:
+        counts[coverage.REASON_UNPINNED_DEPENDENCY] = unpinned
+    if dev_only:
+        counts[coverage.REASON_DEV_DEPENDENCY] = dev_only
+    conda = _conda_gaps(root)
+    if conda:
+        counts[coverage.REASON_SBOM_ONLY] = conda
+    unverified = _unverified_gaps(recognized, reported, root)
+    if unverified:
+        counts[coverage.REASON_UNVERIFIED_MANIFEST] = unverified
     return counts
 
 
