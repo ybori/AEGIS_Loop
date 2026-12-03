@@ -10,7 +10,7 @@
 | 指摘 | 変更 | ファイル |
 |---|---|---|
 | G4-F8・F9 | CLI の提供方式は `accept_agent_cli_providers = true` が無ければ設定で拒否。了承があっても隔離が未検証なら下書き・送信を拒否（監査あり）。隔離の検証は試験専用の `test_only_agent_cli_isolation_verified` だけ（`config.toml` から設定不可）。工場関数も同じ判定 | `settings.py`、`model_agent_cli.py`（`agent_cli_refusal`）、`model_factory.py`、`routes/repairs.py`、`components.py`（有効化の条件の文） |
-| G4-F10 | 送るときに `send_approvals` に承認を記録（操作者・プレビューのダイジェスト・ポリシー版・プロバイダー・モデル・期限）。`repair_id` 一意で 1 回だけ。下書きから 30 分で期限切れ | `db/models.py`（`SendApproval`）、`migrations/versions/0007_send_approvals.py`、`repairs.py`（`send_to_model`） |
+| G4-F10 | 送るときに `send_approvals` に承認を記録（操作者・プレビューのダイジェスト・ポリシー版・プロバイダー・モデル・期限）。`repair_id` 一意で 1 回だけ。下書きから 30 分で期限切れ | `db/models.py`（`SendApproval`）、`migrations/versions/0008_send_approvals.py`、`repairs.py`（`send_to_model`） |
 | G4-F11 | 端末外の HTTP 提供元で単価 0 を拒否: 起動時（`Settings`）・送信の経路（`ai_price_unknown`、監査あり）・`post_json`（接続の前） | `model_remote.py`（`price_required`・`price_missing`）、`settings.py`、`routes/repairs.py` |
 | G4-F12 | `--yes` を廃止し、表示した承認のダイジェスト（送信先・上限・見積もり・本文）を `--approve-digest` に渡す。一致しなければ送らない | `scripts/ai_audit_bench.py` |
 | G4-F13 | 送信の最下層とアダプターの組み立ての呼び出し箇所を構文木で数え上げ、許可した経路だけに固定する試験 | `tests/unit/test_model_send_call_sites.py` |

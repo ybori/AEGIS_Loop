@@ -1,7 +1,7 @@
 """send approvals（AL-119 / AL-101 G4-F10）: AI への送信の承認を、1 回だけ使える記録として残す。
 
-Revision ID: 0007
-Revises: 0006
+Revision ID: 0008
+Revises: 0007
 Create Date: 2026-12-03 00:00:00.000000
 
 新しいテーブルを足すだけ（既存のテーブル・行は変えない）。repair_id の一意制約で、1 つの下書きの
@@ -15,8 +15,8 @@ from alembic import op
 
 import aegis_api.db.types
 
-revision: str = "0007"
-down_revision: str | None = "0006"
+revision: str = "0008"
+down_revision: str | None = "0007"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

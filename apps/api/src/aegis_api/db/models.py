@@ -290,7 +290,7 @@ class Approval(Base):
 
 
 class SendApproval(Base):
-    """AI への送信の承認（AL-119 / AL-101 G4-F10, NFR06）。0007 で追加。
+    """AI への送信の承認（AL-119 / AL-101 G4-F10, NFR06）。0008 で追加。
 
     人が確認した送信プレビューの承認を、送るときにサーバーに記録して使い切る。
     1 つの下書き（repair）につき 1 件だけ（repair_id の一意制約）で、
