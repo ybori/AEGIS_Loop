@@ -83,6 +83,8 @@ def _judge(tmp_path: Path, cand_src: str) -> tuple[HostReproRun, HostReproRun, V
         target_fingerprint=TARGET,
         patch_approved=True,
         host_repro_present=True,
+        # AL-122 / AL-101 G6-F5: 設定で受け入れた場合の判定を確かめる（既定は使わない）
+        host_repro_accepted=True,
     )
     return base, cand, verify(vin)
 

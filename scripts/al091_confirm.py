@@ -359,7 +359,29 @@ def _snapshot(work: Path) -> tuple[Path, Path]:
     return snap, snap / "vulnlab"
 
 
+def _fixed_lab_registered(tgt: Target) -> bool:
+    """固定のローカルラボの登録と所有の確認（AL-122 / AL-101 G3-F16）。
+
+    本スクリプトが送ってよい対象は TARGETS に固定した合成フィクスチャ（AL-091 の事前登録）だけ。
+    対象が TARGETS の項目そのもので、起動するファイルがこのリポジトリの tests/fixtures/vulnlab に
+    ある通常のファイル（シンボリックリンクでない）ときだけ真。固定の真を文脈に入れない。
+    """
+
+    if TARGETS.get(tgt.id) != tgt:
+        return False
+    app = VULNLAB / tgt.app_file
+    try:
+        if app.is_symlink() or not app.is_file():
+            return False
+        real = app.resolve(strict=True)
+        root = VULNLAB.resolve(strict=True)
+    except OSError:
+        return False
+    return root in real.parents and ROOT.resolve() in root.parents
+
+
 def cmd_run(args: argparse.Namespace) -> int:
+    from aegis_api.active_lease import TargetLeaseStore
     from aegis_api.active_netns import TESTER_IMAGE
     from aegis_api.boundary_check import PROBE_IMAGE, docker_app_lab
     from aegis_core.safety import (
@@ -397,12 +419,17 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     started = datetime.now(UTC)
     expires = started + timedelta(hours=1)
+    if not _fixed_lab_registered(tgt):
+        raise SystemExit(f"{tgt.id} is not a registered fixed local lab")
 
     def make_ctx(boundary: BoundaryStatus, at: datetime) -> SafetyContext:
-        # 合成フィクスチャ: 事前登録（AL-091-prereg.md）で人が登録し、所有を確認した対象
+        # 合成フィクスチャ: 事前登録（AL-091-prereg.md）で人が登録し、所有を確認した対象。
+        # AL-122: 登録・所有は送信のたびに固定の一覧とファイルで確かめる（固定の真にしない）。
+        # 境界は run_active_campaign がラボで測った値に置き換える。
+        registered = _fixed_lab_registered(tgt)
         return SafetyContext(
-            target_registered=True,
-            owner_attested=True,
+            target_registered=registered,
+            owner_attested=registered,
             policy=PolicySnapshot(
                 state=PolicyState.VALID,
                 allowed_profile="al091-dev",
@@ -417,21 +444,29 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     work = out / "work" / f"{tgt.id}-{suffix}"
     work.mkdir(parents=True, mode=0o700)
-    snap, app_dir = _snapshot(work)
-    with docker_app_lab(
-        TESTER_IMAGE,
-        tgt.port,
-        command=list(tgt.command),
-        mounts=[(str(app_dir), "/app")],
-        snapshot_root=snap,
-    ) as lab:
-        execution = AC.execute_plan(
-            lab,
-            plan,
-            make_ctx=make_ctx,
-            clock=lambda: datetime.now(UTC),
-            unattended_enabled=True,
-        )
+    # AL-122: 同じ対象のラボを同時に動かさない（製品の能動検査と同じ排他リース）。
+    lease = TargetLeaseStore(out / "leases").try_acquire(
+        f"al091:{tgt.id}", f"{tgt.id}-{suffix}", now=started, ttl=expires - started
+    )
+    if lease is None:
+        raise SystemExit(f"{tgt.id} lab is leased by another run")
+    with lease:
+        snap, app_dir = _snapshot(work)
+        with docker_app_lab(
+            TESTER_IMAGE,
+            tgt.port,
+            command=list(tgt.command),
+            mounts=[(str(app_dir), "/app")],
+            snapshot_root=snap,
+        ) as lab:
+            execution = AC.execute_plan(
+                lab,
+                plan,
+                make_ctx=make_ctx,
+                clock=lambda: datetime.now(UTC),
+                unattended_enabled=True,
+                lease_held=lambda: lease.held(datetime.now(UTC)),
+            )
     finished = datetime.now(UTC)
     classify = AC.classify_by_branch if v2 else V1.classify
     outcomes = classify(hyps, links, plan, execution)

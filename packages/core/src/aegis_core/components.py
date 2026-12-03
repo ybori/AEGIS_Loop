@@ -143,7 +143,8 @@ COMPONENTS: tuple[Component, ...] = (
         id="docker_client",
         purpose=(
             "docker CLI（ホスト）。呼び出し側が組み立てた docker run の実行、時間切れ・例外時の"
-            " kill / rm -f / container inspect、ブリッジのゲートウェイの確認（network inspect）、"
+            " kill / rm -f / container inspect、使い捨ての確認（container inspect、AL-122）、"
+            "ブリッジのゲートウェイの確認（network inspect）、"
             "取消・時間の上限での実行中のコンテナの停止と、起動時の清掃での aegis- のコンテナの"
             "一覧（ps・container inspect）と停止（AL-117）"
         ),
@@ -156,6 +157,8 @@ COMPONENTS: tuple[Component, ...] = (
             _site("aegis_adapters.containers", "run_container", _RUN),
             _site("aegis_adapters.containers", "run_container", _STOP_CONTAINER),
             _site("aegis_adapters.containers", "ContainerScope.stop_all", _STOP_CONTAINER),
+            # AL-122: 境界プローブ ephemeral_cleanup で、終了後に残っていたコンテナの片付け
+            _site("aegis_api.boundary_check", "_measure_cleanup", _STOP_CONTAINER),
             _site("aegis_api.boundary_check", "docker_host_ips", _RUN),
             _site("aegis_api.lifecycle", "_remove_containers", _STOP_CONTAINER),
         ),
@@ -356,7 +359,8 @@ COMPONENTS: tuple[Component, ...] = (
         network=NetworkReach.TARGET_NETNS,
         principal=Principal.SCANNER,
         uses=frozenset(),
-        call_sites=(_site("aegis_api.boundary_check", "DockerLabRunner.probe", _RUN_CONTAINER),),
+        # AL-122: 起動テンプレートを `_launch` に分け、プローブと使い捨ての測定で共有する
+        call_sites=(_site("aegis_api.boundary_check", "DockerLabRunner._launch", _RUN_CONTAINER),),
         docker_network=NETNS_OF_TARGET,
         container_names=("aegis-lab-probe-",),
         deviation=Deviation(

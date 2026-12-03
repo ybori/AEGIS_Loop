@@ -689,7 +689,10 @@ def test_classification_confirmed_refuted_unknown(
     plan, ex, out = _run(hyps, entries, graph, sources, lab)
     assert ex.completed and ex.lab_error is None
     assert len(ex.sends) == len(plan.pairs) == 12
-    assert ex.boundary_checks == ("verified", "verified", "verified")
+    # AL-122: 境界は各送信の前に 1 回（束の最初の送信は束の前の測定）+ 最後の停止判定の 1 回
+    # （AL-069 までは束の前ごとの 3 回）。
+    assert ex.boundary_checks == ("verified",) * 13
+    assert [s.batch for s in ex.sends] == list(range(1, 13))
     # confirmed: 判定の成立・結び付き（自分の分岐の入口）・境界 VERIFIED
     assert out["H001"].outcome == AC.CONFIRMED and out["H001"].hit_entries == ("E001",)
     assert out["H001"].first_hit_send == 1
@@ -808,9 +811,12 @@ def test_unreached_is_unknown_not_refuted(
 
 def test_boundary_lost_means_no_refuted(graph: CodeGraph, sources: dict[str, str], t2: Any) -> None:
     hyps, entries = t2
-    # 最初の束の前は VERIFIED、2 束目の前に失われた → 送信は止まり、何も refuted にしない
+    # 最初の束（10 本）の各送信の前は VERIFIED、2 束目の前に失われた → 送信は止まり、何も refuted
+    # にしない。AL-122: 境界は送信ごとに測るので、1 束目の 10 回の測定を VERIFIED にする
+    # （AL-069 までは束の前の 1 回だけだった）。
     lab = ScriptedLab(
-        boundary=(BoundaryStatus.VERIFIED, BoundaryStatus.FAILED), hits={SEARCH_XSS: "reflected"}
+        boundary=(BoundaryStatus.VERIFIED,) * AC.SENDS_PER_CHECK + (BoundaryStatus.FAILED,),
+        hits={SEARCH_XSS: "reflected"},
     )
     _plan, ex, out = _run(hyps, entries, graph, sources, lab)
     assert not ex.completed
@@ -828,12 +834,11 @@ def test_boundary_lost_after_last_batch_means_no_refuted(
     graph: CodeGraph, sources: dict[str, str], t2: Any
 ) -> None:
     hyps, entries = t2
-    lab = ScriptedLab(
-        boundary=(BoundaryStatus.VERIFIED, BoundaryStatus.VERIFIED, BoundaryStatus.FAILED)
-    )
+    # AL-122: 12 本の各送信の前は VERIFIED、送り終えた後の測定で失われた。
+    lab = ScriptedLab(boundary=(BoundaryStatus.VERIFIED,) * 12 + (BoundaryStatus.FAILED,))
     _plan, ex, out = _run(hyps, entries, graph, sources, lab)
     assert len(ex.sends) == 12
-    assert ex.boundary_checks == ("verified", "verified", "failed")
+    assert ex.boundary_checks == ("verified",) * 12 + ("failed",)
     assert _no_refuted(out)
     assert out["H001"].reason == "boundary_not_verified"
 
@@ -1020,7 +1025,8 @@ def test_record_has_digests_and_no_payloads(
         "index": 2,
         "entry": "E001",
         "probe": "reflected-xss",
-        "batch": 1,
+        # AL-122: 2 本目は直前に測り直した 2 回目の測定の下で送った（AL-069 までは束の前の 1 回目）
+        "batch": 2,
         "boundary": "verified",
         "reached": True,
         "hit": True,

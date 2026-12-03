@@ -99,6 +99,7 @@ uv run aegis worker --once
 | `accept_static_container_boundary` | false | 起動時に静的検査の隔離境界を実測し、VERIFIED なら静的検査と修正の再検証（検査部分）を使える。対象のコードは実行しない |
 | `accept_target_test_execution` | false | 対象のテスト（固定テスト・再現テスト・ホスト判定の再現テストの実行器。対象のコードの実行）を隔離コンテナで動かす。上の設定と境界の実測 VERIFIED も必要 |
 | `accept_test_dependency_install` | false | テスト用に PyPI から wheel のみを導入する（ADR-014）。上のテスト実行の受け入れも必要 |
+| `accept_host_judged_repro` | false | ホスト判定の再現テスト（`security_tests/*.repro.json`、AL-073）を修正の確認の根拠に使う。外部の指摘が verified になる唯一の経路で、独立した再レビューまで既定は無効（AL-122）。上のテスト実行の受け入れも必要 |
 
 静的検査だけを受け入れた構成（上の 2 つが true / false）では、修正の再検証でテストを動かさないため、判定は「確かめられませんでした」（unknown）になり verified にならない。
 旧キー `accept_container_test_boundary` は、この版の間だけ `accept_static_container_boundary` の別名として読み、起動時に警告と監査（`settings.notice`）を残す。テスト実行の受け入れにはならない。

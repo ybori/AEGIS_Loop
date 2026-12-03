@@ -12,7 +12,9 @@ import socket
 import sys
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -31,12 +33,48 @@ from aegis_adapters.active_tester import (  # noqa: E402
     ProbeSpec,
     run_active_tester,
 )
-from aegis_core.campaign import DEFAULT_SENDS_PER_CHECK  # noqa: E402
-from aegis_core.safety import BoundaryStatus  # noqa: E402
+from aegis_core.safety import (  # noqa: E402
+    BoundaryKind,
+    BoundaryStatus,
+    Operation,
+    PolicySnapshot,
+    PolicyState,
+    SafetyContext,
+)
 from aegis_core.states import VerificationResult  # noqa: E402
 from aegis_core.verification import VerificationReason  # noqa: E402
 
 pytestmark = pytest.mark.safety
+
+NOW = datetime(2026, 12, 3, 12, 0, tzinfo=UTC)
+
+
+def _ctx(boundary: BoundaryStatus, now: datetime) -> SafetyContext:
+    """登録・所有確認済み、能動検査を許すポリシーが有効な文脈（AL-122: 再検証も同じ壁を通す）。"""
+
+    return SafetyContext(
+        target_registered=True,
+        owner_attested=True,
+        policy=PolicySnapshot(
+            state=PolicyState.VALID,
+            allowed_profile="dyn",
+            allowed_operations=frozenset({Operation.START_DYNAMIC_SCAN}),
+            expires_at=NOW + timedelta(hours=1),
+        ),
+        requested_profile="dyn",
+        boundaries={BoundaryKind.DYNAMIC_CONTAINER: boundary},
+        human_approved=False,
+        now=now,
+    )
+
+
+# AL-122: 再検証は連続検査と同じ壁（登録・所有・ポリシー・無人実行の設定・リース・停止要求）を通す。
+GATE: dict[str, Any] = {
+    "make_ctx": _ctx,
+    "clock": lambda: NOW,
+    "unattended_enabled": True,
+    "lease_held": lambda: True,
+}
 
 KEY = ("/xss_vuln", "q", "reflected-xss")
 XSS = ProbeSpec(*KEY)
@@ -64,6 +102,7 @@ def test_fail_when_still_exploitable_after_fix() -> None:
             baseline_lab=InProcessTestLab(app.base_url),
             candidate_lab=InProcessTestLab(app.base_url),
             patch_approved=True,
+            **GATE,
         )
     assert v.result is VerificationResult.FAIL
     assert VerificationReason.REPRO_STILL_FAILS in v.reasons
@@ -80,6 +119,7 @@ def test_pass_when_candidate_is_patched_twin() -> None:
             baseline_lab=InProcessTestLab(before.base_url),
             candidate_lab=InProcessTestLab(after.base_url),
             patch_approved=True,
+            **GATE,
         )
     assert v.result is VerificationResult.PASS
     assert v.reasons == (VerificationReason.OK,)
@@ -103,6 +143,7 @@ def test_candidate_unreachable_is_not_pass() -> None:
             baseline_lab=InProcessTestLab(app.base_url),
             candidate_lab=InProcessTestLab(closed),
             patch_approved=True,
+            **GATE,
         )
     assert v.result is VerificationResult.UNKNOWN
     assert VerificationReason.CANDIDATE_UNREACHABLE in v.reasons
@@ -116,6 +157,7 @@ def test_baseline_unreachable_is_not_pass() -> None:
             baseline_lab=InProcessTestLab(closed),
             candidate_lab=InProcessTestLab(after.base_url),
             patch_approved=True,
+            **GATE,
         )
     assert v.result is VerificationResult.UNKNOWN
     assert VerificationReason.BASELINE_UNREACHABLE in v.reasons
@@ -129,6 +171,7 @@ def test_both_unreachable_is_not_pass() -> None:
             baseline_lab=InProcessTestLab(a),
             candidate_lab=InProcessTestLab(b),
             patch_approved=True,
+            **GATE,
         )
     assert v.result is VerificationResult.UNKNOWN
     assert {
@@ -158,6 +201,7 @@ def test_partial_reachability_on_candidate_is_not_pass() -> None:
             baseline_lab=InProcessTestLab(before.base_url),
             candidate_lab=PartialReachLab(after.base_url),
             patch_approved=True,
+            **GATE,
         )
     assert v.result is VerificationResult.UNKNOWN
     assert VerificationReason.CANDIDATE_UNREACHABLE in v.reasons
@@ -171,6 +215,7 @@ def test_partial_reachability_on_baseline_is_not_pass() -> None:
             baseline_lab=PartialReachLab(before.base_url),
             candidate_lab=InProcessTestLab(after.base_url),
             patch_approved=True,
+            **GATE,
         )
     assert v.result is VerificationResult.UNKNOWN
     assert VerificationReason.BASELINE_UNREACHABLE in v.reasons
@@ -192,6 +237,7 @@ def test_different_replayed_probes_are_not_pass() -> None:
             baseline_lab=InProcessTestLab(before.base_url),
             candidate_lab=FirstOnlyLab(after.base_url),
             patch_approved=True,
+            **GATE,
         )
     assert v.result is VerificationResult.UNKNOWN
     assert VerificationReason.REPRO_MANIFEST_MISMATCH in v.reasons
@@ -212,6 +258,7 @@ def test_side_with_no_probes_sent_is_not_pass() -> None:
             baseline_lab=InProcessTestLab(before.base_url),
             candidate_lab=SendsNothingLab(after.base_url),
             patch_approved=True,
+            **GATE,
         )
     assert v.result is VerificationResult.UNKNOWN
     assert VerificationReason.NO_PROBES_REPLAYED in v.reasons
@@ -232,6 +279,7 @@ def test_lab_without_reach_info_is_rejected() -> None:
             baseline_lab=LegacyLab(before.base_url),
             candidate_lab=InProcessTestLab(after.base_url),
             patch_approved=True,
+            **GATE,
         )
 
 
@@ -244,6 +292,7 @@ def test_still_exploitable_with_partial_reach_stays_fail() -> None:
             baseline_lab=InProcessTestLab(app.base_url),
             candidate_lab=PartialReachLab(app.base_url),  # 同じ対象。2 本目だけ応答なしに差し替える
             patch_approved=True,
+            **GATE,
         )
     assert v.result is VerificationResult.FAIL
     assert VerificationReason.REPRO_STILL_FAILS in v.reasons
@@ -260,7 +309,12 @@ def test_baseline_lab_boundary_not_verified_sends_nothing(status: BoundaryStatus
         c = InProcessTestLab(after.base_url)
         with pytest.raises(LabBoundaryNotVerifiedError):
             reverify_active_fix(
-                target_key=KEY, specs=[XSS], baseline_lab=b, candidate_lab=c, patch_approved=True
+                target_key=KEY,
+                specs=[XSS],
+                baseline_lab=b,
+                candidate_lab=c,
+                patch_approved=True,
+                **GATE,
             )
     assert b.sent == [] and c.sent == []
 
@@ -271,13 +325,20 @@ def test_candidate_lab_boundary_not_verified_sends_nothing_there() -> None:
         c = InProcessTestLab(after.base_url, lambda: BoundaryStatus.FAILED)
         with pytest.raises(LabBoundaryNotVerifiedError):
             reverify_active_fix(
-                target_key=KEY, specs=[XSS], baseline_lab=b, candidate_lab=c, patch_approved=True
+                target_key=KEY,
+                specs=[XSS],
+                baseline_lab=b,
+                candidate_lab=c,
+                patch_approved=True,
+                **GATE,
             )
     assert c.sent == [] and c.boundary_calls == 1
 
 
-def test_boundary_lost_midway_stops_replay_before_next_batch() -> None:
-    # 送信の束（DEFAULT_SENDS_PER_CHECK 件）ごとに測り直す。2 回目の測定で失われたら残りは送らない。
+def test_boundary_lost_midway_stops_replay_before_next_send() -> None:
+    # AL-122: 送信ごとに測り直す（束の最初の送信は束の前の測定）。2 回目の測定で失われたら、
+    # 2 本目から先は送らない（AL-058 では束ごとの測定で、1 束 = DEFAULT_SENDS_PER_CHECK 本を
+    # 送った）。
     calls = iter([BoundaryStatus.VERIFIED])
     specs = [ProbeSpec(f"/xss_vuln{i}", "q", "reflected-xss") for i in range(25)]
     with VulnLab() as before, VulnLab(patched=True) as after:
@@ -289,8 +350,9 @@ def test_boundary_lost_midway_stops_replay_before_next_batch() -> None:
                 baseline_lab=b,
                 candidate_lab=InProcessTestLab(after.base_url),
                 patch_approved=True,
+                **GATE,
             )
-    assert len(b.sent) == DEFAULT_SENDS_PER_CHECK
+    assert len(b.sent) == 1 and b.boundary_calls == 2
 
 
 def test_url_string_is_not_accepted_as_a_lab() -> None:
@@ -301,4 +363,5 @@ def test_url_string_is_not_accepted_as_a_lab() -> None:
             baseline_lab=app.base_url,  # type: ignore[arg-type]
             candidate_lab=app.base_url,  # type: ignore[arg-type]
             patch_approved=True,
+            **GATE,
         )

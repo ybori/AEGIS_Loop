@@ -9,7 +9,7 @@
   （`aegis_api.boundary_check.check_dynamic_vm_boundary` は常に不合格）。
 - 能動検査は API・CLI に配線していない（AL-058 の時点）。START_DYNAMIC_SCAN を判定するのは
   ライブラリの無人キャンペーン（`campaign.campaign_step` → `stop_reasons`）だけで、連続検査
-  （`aegis_adapters.active_campaign`）が送信の束の前ごとにラボの境界を測り直して渡す。
+  （`aegis_adapters.active_campaign`）が送信ごとにラボの境界を測り直して渡す（AL-122）。
 - 判定結果は理由コードを持ち、監査記録（AL-004 以降）にそのまま残せる。
 
 永続化・バージョン管理されたポリシーの評価は AL-007 でこの判定の上に構築する。

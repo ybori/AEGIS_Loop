@@ -80,6 +80,11 @@ class Settings:
     # なしで連続実行する無人キャンペーンを許可する。隔離境界 VERIFIED・宛先固定・上限・停止要求は
     # 設定で無効化できない常時強制の壁として残る。既定は無効
     unattended_active_testing: bool = False
+    # AL-122 / AL-101 G6-F5: ホスト側で判定する再現テスト（AL-073、security_tests/*.repro.json）を
+    # 修正の確認の根拠に使う。外部の指摘が「確かめた」になる唯一の経路で、AL-073 の独立レビューが
+    # 終わるまで既定は無効。無効のときは仕様があっても実行せず（監査に denied）、判定は仕様が無い
+    # ときと同じ（外部の指摘は unknown のまま）。上のテスト実行の受け入れも必要
+    accept_host_judged_repro: bool = False
     # AL-043 / ADR-015: AI モデルの接続先（運用者設定のみ）。既定は mock（外部送信なし）
     model: ModelConfig = field(default_factory=ModelConfig)
     # AL-119（AL-101 G4-F8・F9、ADR-022 は差し戻し）: AI エージェント CLI（claude_code_cli /
@@ -255,6 +260,9 @@ def load_settings(data_dir: Path | None = None) -> Settings:
     unattended = raw.get("unattended_active_testing", False)
     if not isinstance(unattended, bool):
         raise ValueError("unattended_active_testing must be boolean")
+    host_repro = raw.get("accept_host_judged_repro", False)
+    if not isinstance(host_repro, bool):
+        raise ValueError("accept_host_judged_repro must be boolean")
     if "test_only_manual_verify" in raw:
         raise ValueError("test_only_manual_verify cannot be set from config (ADR-016)")
     if "test_only_agent_cli_isolation_verified" in raw:
@@ -284,6 +292,7 @@ def load_settings(data_dir: Path | None = None) -> Settings:
         enable_bandit=enable_bandit,
         enable_opengrep=enable_opengrep,
         unattended_active_testing=unattended,
+        accept_host_judged_repro=host_repro,
         model=model,
         accept_agent_cli_providers=accept_agent_cli,
         backup_key_path=Path(key_raw) if key_raw is not None else None,

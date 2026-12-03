@@ -8,6 +8,10 @@ AL-069: 停止要求・時間・ポリシー失効・リースは送信ごと（
 確かめるようになった。境界の再測定は束ごとのまま。束ごとの停止を前提にしていた 3 件
 （停止要求・ポリシー失効・リース喪失）は、次の送信の前に止まることを確かめる形に強めた。
 詳細は tests/unit/test_active_stop_granularity.py。
+
+AL-122（AL-101 G3-F2）: 境界の再測定も送信ごとになった。束ごとの測定を前提にしていた 3 件
+（境界喪失 2 件・測定の回数 1 件）は、境界を失った後の次の送信の前に止まること・各送信の前に
+測ることを確かめる形に強めた。
 """
 
 from __future__ import annotations
@@ -23,7 +27,6 @@ from aegis_adapters.active_campaign import run_active_campaign
 from aegis_adapters.active_lab import LabContractError
 from aegis_adapters.active_tester import ActiveRunResult, ProbeSend, ProbeSpec
 from aegis_core.campaign import (
-    DEFAULT_SENDS_PER_CHECK,
     MAX_SENDS_PER_CHECK,
     CampaignLimits,
 )
@@ -127,22 +130,23 @@ def test_never_exceeds_max_total_requests(n_specs: int, limit: int, per_check: i
     assert Reason.REQUEST_LIMIT in res.stop_reasons
 
 
-def test_boundary_lost_mid_iteration_stops_before_next_batch() -> None:
-    # 1 回目の測定だけ VERIFIED。100 spec の反復の途中（1 束目の後）で止まり、残り 90 は送らない。
+def test_boundary_lost_mid_iteration_stops_before_next_send() -> None:
+    # 1 回目の測定だけ VERIFIED。100 spec の反復の途中で止まり、残りは送らない。
+    # AL-122: 2 本目の前に測り直すので、送るのは 1 本目だけ（AL-058 では 1 束 = 10 本）。
     calls = itertools.count()
     lab = CountingLab(
         boundary=lambda: BoundaryStatus.VERIFIED if next(calls) == 0 else BoundaryStatus.FAILED
     )
     res = _run(lab, _specs(100), CampaignLimits(max_iterations=10, max_total_requests=10_000))
-    assert len(lab.sent) == DEFAULT_SENDS_PER_CHECK
+    assert len(lab.sent) == 1
     assert lab.boundary_calls == 2
     assert Reason.BOUNDARY_NOT_VERIFIED in res.stop_reasons
     assert res.iterations == 0
 
 
 def test_boundary_lost_during_a_batch_bounds_sends_after_loss() -> None:
-    # 束の送信中（5 本目の直前）に境界を失う。測定は束の前なので、失ってから送るのは
-    # その束の残り（高々 sends_per_check - 1 = 5 本）だけで、次の束の前に止まる。
+    # 束の送信中（6 本目の送信の直前、測定の後）に境界を失う。AL-122: 失ってから送るのは、その時点で
+    # 送り出していた 6 本目だけで、7 本目の前の測定で止まる（AL-058・AL-069 では束の残り 5 本）。
     state = {"lost_at": None}
 
     def on_send(n: int) -> None:
@@ -158,8 +162,8 @@ def test_boundary_lost_during_a_batch_bounds_sends_after_loss() -> None:
     res = _run(lab, _specs(100), CampaignLimits(max_iterations=10, max_total_requests=10_000))
     assert state["lost_at"] == 5
     sent_after_loss = len(lab.sent) - 5
-    assert sent_after_loss == DEFAULT_SENDS_PER_CHECK - 5
-    assert sent_after_loss < DEFAULT_SENDS_PER_CHECK
+    assert sent_after_loss == 1
+    assert lab.boundary_calls == 7  # 7 本目の前の測定で喪失を知った
     assert Reason.BOUNDARY_NOT_VERIFIED in res.stop_reasons
 
 
@@ -232,11 +236,12 @@ def test_sends_per_check_is_clamped(asked: int, effective: int) -> None:
     assert lab.boundary_calls >= 100 // effective  # 束ごとに測る
 
 
-def test_boundary_measured_before_every_batch() -> None:
+def test_boundary_measured_before_every_send() -> None:
     lab = CountingLab()
     res = _run(lab, _specs(35), CampaignLimits(max_iterations=2, max_total_requests=10_000))
-    # 35 spec = 4 束/反復 × 2 反復 = 8 束。測定は各束の前 + 停止判定の 1 回。
-    assert len(lab.batches) == 8 and lab.boundary_calls == 9 == res.boundary_checks
+    # 35 spec = 4 束/反復 × 2 反復 = 8 束。AL-122: 測定は各送信の前に 1 回（束の最初の送信は
+    # 束の前の測定）+ 停止判定の 1 回（AL-058 では各束の前 + 1 回 = 9 回）。
+    assert len(lab.batches) == 8 and lab.boundary_calls == 71 == res.boundary_checks
     assert res.iterations == 2 and len(lab.sent) == 70
 
 
