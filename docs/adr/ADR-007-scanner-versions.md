@@ -1,6 +1,6 @@
 # ADR-007 検査ツールの固定版と取り込み方式
 
-- 状態: 提案（レビュー待ち）
+- 状態: 修正つきで採用（2026-12-03、ADR-034 の AI レビュー）
 - 日付: 2026-11-30
 - 関連: AL-001, NFR08, T22, FR04〜FR07, ADR-003
 - 機械可読版: [config/scanners.lock.json](../../config/scanners.lock.json)
@@ -44,3 +44,25 @@
 - ZAP の受動検査のみで通信範囲を固定できるか（AL-015）。
 - macOS / Windows / arm64 での動作。
 - 1 万行規模での所要時間（NFR09, AL-029）。今回の検証は小規模合成ファイルのみで、性能値は未計測。
+
+## 決定（2026-12-03、ADR-034 の AI レビュー。人間のレビューではない）
+P0 の AI レビュー（[記録](../review/P0-ai-review-2026-12-03.md) §3、[ADR-034](ADR-034-ai-review-for-p0.md) 条件 7）の推奨に従い、次の修正をつけて採用する。番号つきの項目は規範（守るべき決まり）で、元の決定と食い違う所はこちらが優先する。各項目に、2026-12-03 にコードで確かめた状態と、直す Issue を書く。
+
+1. **決定 5 を置き換える**: ZAP の受動検査の結果は、動的検査の境界（`dynamic_vm` または ADR-024 のコンテナラボ `dynamic_container`）が
+   VERIFIED のときだけ取り込む。今の版は ZAP を起動するコードを持たず、取り込み（`aegis_adapters.passive_http`）は API・CLI から呼ばれない。
+   - 状態: 満たしている（`config/scanners.lock.json` の ZAP の `notes`、`packages/adapters/src/aegis_adapters/passive_http.py`。AL-078）。
+2. **2026-11-30 の後に足した検査器の引数を必須とする**。外すときは、この ADR か関係する ADR への追記が要る。
+   - Semgrep: `--x-ignore-semgrepignore-files`、`--max-target-bytes=1000000`（ADR-030 案 C。`semgrep.py`）。
+   - Gitleaks: `--ignore-gitleaks-allow`、`--gitleaks-ignore-path /aegis-no-ignore`、固定の設定 `rules/gitleaks-aegis-v1.toml` を
+     環境変数 `GITLEAKS_CONFIG_TOML` で渡す（AL-092。`gitleaks.py`）。
+   - Trivy: 依存ファイルと結果の照合（AL-092。lock の `notes`）。
+   - Bandit・Opengrep: ADR-017・ADR-019 と lock の `required_flags` を正とする。
+   - 状態: コードは満たしている。Semgrep・Bandit・Opengrep は lock の `required_flags` とコードの一致を契約試験で確かめる
+     （`tests/contract/test_semgrep_adapter.py`・`test_bandit_adapter.py`・`test_opengrep_adapter.py`）。
+     **未達**: lock の Gitleaks の `required_flags` に上の 2 つの引数が無く（`notes` に固定の設定だけがある）、Gitleaks には lock と引数を
+     照合する契約試験が無い。AL-123 は文書だけを直す範囲のため lock を変えていない。直す Issue は **AL-125**（TODO）。
+3. 検査器は非 root・検査器ごとの資源の上限・`--pull never` で動かす（ADR-009 の決定に記す）。
+4. 「未確認事項」のライセンスの法務確認と Trivy の脆弱性 DB のデータライセンスは、未解決のままリリースを止める条件として残す
+   （T22、`license_status`）。この採用は配布してよいという判断ではない。
+
+採否の判断はレビュー用エージェントの推奨を AI が記録したもので、人間のレビューではない（ADR-034 条件 6）。修正の Issue が統合された後も、別の新しい文脈のエージェントの再レビュー（ADR-034 条件 4）が済むまで、その項目を「満たした」とは確定しない。
