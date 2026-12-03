@@ -481,6 +481,14 @@ def test_trivy_recognized_file_not_reported_is_not_parsed(tmp_path: Path, rel: s
     assert r.status is ScannerRunStatus.PARTIAL
     assert r.coverage_gaps == (("not_parsed", 1),)
     ok = _tv_scan(tmp_path, root, [rel])
+    if rel.endswith("requirements.txt"):
+        # AL-121 再レビュー（R4-N2）: 読んだと報告されても、照合できる依存の行（名前==版）が
+        # 無い行は照合されていない（以前は success・欠けなし。厳しくする向きの変更）
+        assert (ok.status, ok.coverage_gaps) == (
+            ScannerRunStatus.PARTIAL,
+            (("unpinned_dependency", 1),),
+        )
+        return
     assert (ok.status, ok.coverage_gaps) == (ScannerRunStatus.SUCCESS, ())
 
 

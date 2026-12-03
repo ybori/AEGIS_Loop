@@ -195,8 +195,17 @@ _SCANNER_GAP_LABELS = {
         "（.gitleaksignore・.semgrepignore・trivy.yaml 等。どの階層でも。中身の秘密情報は未確認）"
     ),
     "no_lockfile": (
-        "依存を定義しているが、検査器が読むロックファイルが同じ場所に無いファイル"
+        "依存を定義しているが、その依存が同じ場所の検査器が読むロックファイルに無いファイル"
         "（pyproject.toml・setup.py・Pipfile・package.json 等。依存の脆弱性は未確認）"
+    ),
+    # AL-121 再レビュー（R4-N2）
+    "unpinned_dependency": (
+        "版を == で固定していないため、検査器が脆弱性と照合しなかった依存の指定"
+        "（requirements.txt の範囲・URL・VCS・-e 等の行。件数は行の数）"
+    ),
+    "dev_dependency": (
+        "開発用等の依存（devDependencies・require-dev・dev グループ・dev-dependencies 等）を"
+        "定義しているファイル。ロックファイルにあっても検査器の固定の設定では照合しない"
     ),
 }
 

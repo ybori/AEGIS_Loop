@@ -45,6 +45,12 @@ REASON_WITHHELD_CONTROL_FILE = "withheld_control_file"
 # ファイル（pyproject.toml・setup.py・setup.cfg・Pipfile・package.json 等。
 # Trivy は単独では読まない）
 REASON_NO_LOCKFILE = "no_lockfile"
+# AL-121 再レビュー（R4-N2）Trivy: Trivy が読んだ requirements.txt の中で、版を == で固定していない
+# ため照合されない依存の指定（範囲・URL・VCS・-e 等。件数は指定の数）
+REASON_UNPINNED_DEPENDENCY = "unpinned_dependency"
+# AL-121 再レビュー（R4-N2）Trivy: 固定の引数（--include-dev-deps なし）では、ロックファイルに
+# あっても照合しない開発用等の依存（devDependencies・require-dev・dev グループ等）がある定義
+REASON_DEV_DEPENDENCY = "dev_dependency"
 REASONS: tuple[str, ...] = (
     REASON_DEFAULT_IGNORE,
     REASON_TOO_LARGE,
@@ -60,6 +66,8 @@ REASONS: tuple[str, ...] = (
     REASON_NONSTANDARD_PYTHON_NAME,
     REASON_WITHHELD_CONTROL_FILE,
     REASON_NO_LOCKFILE,
+    REASON_UNPINNED_DEPENDENCY,
+    REASON_DEV_DEPENDENCY,
 )
 
 # Semgrep 1.187.0（固定イメージ）が既定で検査しないディレクトリ名（どの深さでも。
