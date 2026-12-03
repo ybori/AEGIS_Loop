@@ -170,11 +170,14 @@ def _unsafe_tree(top: str) -> bool:
 def _unsafe_config_key(key: str, value: str | None) -> bool:
     section, _, rest = key.partition(".")
     section = section.lower()
+    # サブセクションの有無は `.` の数で決める（空のサブセクション `[remote ""]` は
+    # `remote..promisor` になり、サブセクション無しではない。AL-114 再々レビュー N-1）
+    has_subsection = "." in rest
     subsection, _, var = rest.rpartition(".")
     var = var.lower()
     if section in _DENY_SECTIONS:
         return True
-    if not subsection:
+    if not has_subsection:
         if f"{section}.{var}" in _DENY_KEYS:
             return True
         if section == "extensions" and var not in _ALLOWED_EXTENSIONS:

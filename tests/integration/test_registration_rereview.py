@@ -314,6 +314,28 @@ def test_registration_rejects_unsafe_config(layout: Layout, case: str) -> None:
     assert e.value.code is RegistrationError.UNSAFE_GIT_CONFIG
 
 
+# AL-114 再々レビュー N-1（low）: 空のサブセクション（``[remote ""]``）をサブセクション無しと
+# 読み違えない。Git はこれを ``remote..promisor`` のキーとして返す
+EMPTY_SUBSECTION_CASES = {
+    "remote_promisor": '[remote ""]\n\tpromisor = true\n',
+    "remote_vcs": '[remote ""]\n\tvcs = aegis-none\n',
+    "filter_process": '[filter ""]\n\tprocess = true\n',
+    "diff_textconv": '[diff ""]\n\ttextconv = true\n',
+}
+
+
+@pytest.mark.parametrize("case", sorted(EMPTY_SUBSECTION_CASES))
+def test_registration_rejects_unsafe_config_in_empty_subsection(layout: Layout, case: str) -> None:
+    target = layout.allowed / f"empty_{case}"
+    make_repo(target)
+    with (target / ".git" / "config").open("a", encoding="utf-8") as f:
+        f.write(EMPTY_SUBSECTION_CASES[case])
+    assert git_indirection(str(target))
+    with pytest.raises(RegistrationRejected) as e:
+        verify_target(str(target), (layout.allowed,))
+    assert e.value.code is RegistrationError.UNSAFE_GIT_CONFIG
+
+
 def test_registration_rejects_unsafe_config_worktree(layout: Layout) -> None:
     """``config.worktree`` に書いた設定も読む（extensions.worktreeConfig）。"""
 
