@@ -50,6 +50,9 @@ DATA_EXTERNAL: Final = "external"  # それ以外: 端末外へ送る
 
 PROMPT_VERSION: Final = "aegis-repair-prompt-v1"
 
+# AL-119 / G4-F11: 端末外の HTTP 提供元で単価が 0（未設定）
+PRICE_UNKNOWN: Final = "ai_price_unknown"
+
 MAX_RESPONSE_BYTES: Final = 1_048_576
 MAX_RATIONALE_CHARS: Final = 4000
 MAX_DIFF_CHARS: Final = 20000
@@ -98,21 +101,29 @@ class ModelCallFailed(Exception):
 
 @dataclass(frozen=True)
 class ModelDestination:
-    """送信先。送信承認のダイジェストに含め、変われば承認を失効させる。"""
+    """送信先。送信承認のダイジェストに含め、変われば承認を失効させる。
+
+    endpoint（AL-119 / G4-F15）: HTTP の提供方式では接続先の全体（scheme・host・port・path）。
+    host だけでは base_url のパスや scheme の変更で承認が失効しなかった。CLI・mock は空。
+    """
 
     provider: str
     host: str
     model: str
     data_location: str
+    endpoint: str = ""
 
     def as_dict(self) -> dict[str, str]:
-        return {
+        d = {
             "provider": self.provider,
             "host": self.host,
             "model": self.model,
             "data_location": self.data_location,
             "prompt_version": PROMPT_VERSION,
         }
+        if self.endpoint:
+            d["endpoint"] = self.endpoint
+        return d
 
 
 def _is_loopback(host: str) -> bool:
@@ -229,7 +240,33 @@ class ModelConfig:
         if parts.port is not None:
             netloc = f"{netloc}:{parts.port}"
         location = DATA_LOCAL if self.is_loopback else DATA_EXTERNAL
-        return ModelDestination(self.provider, netloc, self.model, location)
+        # 資格情報・クエリ・フラグメントは validate で拒否済み。endpoint() と同じく末尾の / は除く
+        endpoint = f"{parts.scheme}://{parts.netloc.lower()}{parts.path.rstrip('/')}"
+        return ModelDestination(self.provider, netloc, self.model, location, endpoint)
+
+    @property
+    def price_required(self) -> bool:
+        """単価の設定が必須か（AL-119 / G4-F11, NFR05）。
+
+        端末外（external）へ送る HTTP の提供方式だけ。単価 0 では送信ごとの見積もり・計上が
+        0 になり、金額の予算が減らず「超過時停止」が働かない。
+        ループバック（この端末内）は 0 でよい。
+        AI エージェント CLI は料金が分からないため回数予算（max_ai_calls）を必須にしている。
+        """
+
+        return (
+            self.provider in (PROVIDER_OPENAI_COMPATIBLE, PROVIDER_ANTHROPIC)
+            and bool(self.base_url)
+            and not self.is_loopback
+        )
+
+    @property
+    def price_missing(self) -> bool:
+        """単価が必須なのに、入力・出力のどちらかが 0（未設定）か。"""
+
+        return self.price_required and (
+            self.input_micros_per_1k <= 0 or self.output_micros_per_1k <= 0
+        )
 
     def endpoint(self, path: str) -> str:
         return self.base_url.rstrip("/") + path
@@ -349,6 +386,9 @@ def post_json(
     url = config.endpoint(path)
     # 送信直前にも宛先を再検証する（設定オブジェクトの改変に対する多重防御）
     config.validate()
+    if config.price_missing:
+        # AL-119 / G4-F11: 端末外の単価 0 は予算が減らないため、接続する前に拒否する
+        raise ModelCallFailed(PRICE_UNKNOWN, sent=False)
     if urlsplit(url).hostname != config.host:
         raise ModelCallFailed("destination_mismatch", sent=False)
     data = json.dumps(body, ensure_ascii=False).encode("utf-8")
