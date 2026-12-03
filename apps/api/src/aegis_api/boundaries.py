@@ -7,7 +7,7 @@
 
 `current_boundaries` が返すのは静的コンテナ境界と動的 VM 境界だけ。動的 VM 境界は VM 方式が
 未提供のため常に UNVERIFIED（AL-009）。能動検査コンテナラボの境界（DYNAMIC_CONTAINER、ADR-024）は
-ここでは扱わない: ラボ（`boundary_check.AppLab`）を使う連続検査・再検証が送信の束の前ごとに測る。
+ここでは扱わない: ラボ（`boundary_check.AppLab`）を使う連続検査・再検証が送信ごとに測る（AL-122）。
 能動検査は API・CLI に配線していない（AL-058 の時点）ため、API の判定に START_DYNAMIC_SCAN は無い。
 
 設定 `accept_static_container_boundary` が false（既定）なら静的境界を測らず UNVERIFIED のまま

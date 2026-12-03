@@ -169,8 +169,8 @@ def test_orchestrated_unattended_audit_in_isolated_lab(tmp_path: Path) -> None:
     assert out.acquired and out.campaign is not None and out.sarif is not None
     assert out.campaign.iterations == 1
     assert out.campaign.all_sends_reached
-    # 束（既定 10 件）の前ごとに、実ラボで境界を測っている。
-    assert out.campaign.boundary_checks >= 2
+    # AL-122: 送信ごとに（束の最初は束の前の測定）、実ラボで境界を測っている。
+    assert out.campaign.boundary_checks >= out.campaign.requests_sent >= 2
     parsed = parse_sarif(out.sarif, source_name="active-test")
     found = {o.rule_id.removeprefix("active-test/") for o in parsed.observations}
     assert found == {v["class"] for v in data["vulnerable"]}
@@ -200,9 +200,18 @@ def test_netns_probes_report_reach_and_reverify_is_not_pass_when_unreached(
 ) -> None:
     """AL-056: netns 内の検査器が送信ごとの到達を返し、届かない側の再検証は PASS にならない。"""
 
+    from datetime import UTC, datetime, timedelta
+
     from aegis_adapters.active_reverify import reverify_active_fix
     from aegis_adapters.active_tester import ActiveRunResult
     from aegis_api.active_netns import run_active_probes_in_netns
+    from aegis_core.safety import (
+        BoundaryKind,
+        Operation,
+        PolicySnapshot,
+        PolicyState,
+        SafetyContext,
+    )
     from aegis_core.states import VerificationResult
     from aegis_core.verification import VerificationReason
 
@@ -234,13 +243,35 @@ def test_netns_probes_report_reach_and_reverify_is_not_pass_when_unreached(
                 )
                 return out
 
-        # 修正前は実ラボ、修正後は届かない対象。
+        now = datetime(2026, 12, 3, 12, 0, tzinfo=UTC)
+
+        def make_ctx(boundary: BoundaryStatus, at: datetime) -> SafetyContext:
+            return SafetyContext(
+                target_registered=True,
+                owner_attested=True,
+                policy=PolicySnapshot(
+                    state=PolicyState.VALID,
+                    allowed_profile="dyn",
+                    allowed_operations=frozenset(Operation),
+                    expires_at=now + timedelta(days=1),
+                ),
+                requested_profile="dyn",
+                boundaries={BoundaryKind.DYNAMIC_CONTAINER: boundary},
+                human_approved=False,
+                now=at,
+            )
+
+        # 修正前は実ラボ、修正後は届かない対象。AL-122: 再検証も連続検査と同じ壁を通す。
         v = reverify_active_fix(
             target_key=("/xss_vuln", "q", "reflected-xss"),
             specs=[xss],
             baseline_lab=lab,
             candidate_lab=DiedAfterMeasureLab(),
             patch_approved=True,
+            make_ctx=make_ctx,
+            clock=lambda: now,
+            unattended_enabled=True,
+            lease_held=lambda: True,
         )
     assert [s.reached for s in live.sends] == [True] and live.findings
     assert [s.reached for s in dead.sends] == [False] and dead.findings == ()
@@ -374,8 +405,8 @@ def test_app_lab_refuses_mounts_outside_snapshot(tmp_path: Path) -> None:
 def test_real_lab_stops_before_next_send_mid_batch(tmp_path: Path) -> None:
     """AL-069: 実ラボ（netns 内の検査器）でも、束の途中の停止要求で次の送信の前に止まる。
 
-    束（既定 10 件）は 1 つのコンテナで送り、送信ごとにコンテナを起動しない。境界の測定は束の前の
-    1 回だけ。
+    束（既定 10 件）は 1 つのコンテナで送り、送信ごとにコンテナを起動しない。
+    AL-122: 境界は束の前と、束の 2 本目以降の各送信の前に測る（3 本送って止まれば 3 回）。
     """
 
     from datetime import UTC, datetime, timedelta
@@ -459,4 +490,4 @@ def test_real_lab_stops_before_next_send_mid_batch(tmp_path: Path) -> None:
     assert rec.granted == specs[:3]
     assert res.requests_sent == 3 == res.sends_reached and res.sends_unreached == 0
     assert res.stop_reasons == (Reason.CANCEL_REQUESTED,)
-    assert rec.measures == 1 and rec.batches == 1
+    assert rec.measures == 3 and rec.batches == 1

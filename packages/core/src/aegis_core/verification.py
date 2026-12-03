@@ -19,7 +19,8 @@ AL-045 / ADR-020 §3（再現テスト）: 対象リポジトリに security_tes
 消えた場合は、検査の結果も根拠になるため従来どおり。
 
 AL-073 / ADR-026 案 G（ホスト側で判定する再現テスト）: 対象リポジトリに
-`security_tests/*.repro.json` があれば（host_repro_present）、
+`security_tests/*.repro.json` があり（host_repro_present）、設定で受け入れていれば
+（host_repro_accepted。AL-122 / AL-101 G6-F5 で追加、既定は偽で使わない）、
 - 仕様のダイジェストが元・候補の両方にあり（片側だけ・空は unknown）、一致すること（不一致は fail）
 - 元で期待と不一致（FAILED）、候補で全件一致（PASSED）であること
 を追加で求める。判定はコンテナの中の申告ではなく、ホストの固定コードが観測した戻り値・例外の型を
@@ -63,6 +64,11 @@ class VerificationReason(StrEnum):
     BASELINE_UNREACHABLE = "baseline_unreachable"  # 修正前の対象に応答の無い送信があった
     CANDIDATE_UNREACHABLE = "candidate_unreachable"  # 修正後の対象に応答の無い送信があった
     NO_PROBES_REPLAYED = "no_probes_replayed"  # どちらかの側でプローブを 1 本も送っていない
+    # 能動検査の再検証（AL-122 / AL-054 H-1 の残り）: 修正後が修正前と同じ到達の振る舞いを示せない。
+    # どれも判断不能（応答が来ても、検査器が対象のコードを通ったと言えない）
+    CONTROL_NOT_COMPARABLE = "control_not_comparable"  # 無害な対照の要求が両側で揃っていない
+    CANDIDATE_CONTROL_MISMATCH = "candidate_control_mismatch"  # 対照の応答の種類が修正前と違う
+    CANDIDATE_TARGET_ERROR = "candidate_target_error"  # 対象の入口への確認が 5xx・新たな 404
     # AL-072 / ADR-026 Q2: 対象が元の検査に無く、同じプロセスで動く再現テストの失敗→合格だけが
     # 「直った」の根拠。テストの報告は偽装できるため判断不能（unknown）とする
     REPRO_ONLY_IN_PROCESS = "repro_only_in_process"
@@ -119,6 +125,9 @@ class VerificationInput:
     repro_present: bool = False
     # 元または候補のスナップショットにホスト判定の再現テストの仕様があるか（AL-073）
     host_repro_present: bool = False
+    # ホスト判定の再現テストを根拠に使うことを設定で受け入れたか（AL-122 / AL-101 G6-F5）。
+    # 既定は偽で、偽ならホスト判定の結果は判定にも根拠にも使わない（仕様が無いときと同じ）
+    host_repro_accepted: bool = False
 
 
 def _repro_reasons(vin: VerificationInput) -> tuple[list[VerificationReason], bool]:
@@ -136,6 +145,12 @@ def _repro_reasons(vin: VerificationInput) -> tuple[list[VerificationReason], bo
         reasons.append(VerificationReason.REPRO_STILL_FAILS)
     fixed = base.repro is TestOutcome.FAILED and cand.repro is TestOutcome.PASSED
     return reasons, fixed
+
+
+def _host_repro_used(vin: VerificationInput) -> bool:
+    """ホスト判定の再現テストを判定に使うか（仕様があり、かつ設定で受け入れた。AL-122）。"""
+
+    return vin.host_repro_present and vin.host_repro_accepted
 
 
 def _host_repro_reasons(vin: VerificationInput) -> tuple[list[VerificationReason], bool]:
@@ -181,6 +196,54 @@ class ActiveFixInput:
     baseline_probes_reached: int = 0
     candidate_probes_sent: int = 0
     candidate_probes_reached: int = 0
+    # AL-122（AL-054 H-1 の残り）: 各側の、無害な対照の要求（入口 (path, param) ごとに 1 本）の
+    # 応答の状態コード（届かなければ None）と、対象の入口への確認（target_key の spec）の応答の
+    # 状態コード。既定の空は「対照を送っていない」で、PASS にはならない。
+    baseline_control_statuses: tuple[tuple[tuple[str, str], int | None], ...] = ()
+    candidate_control_statuses: tuple[tuple[tuple[str, str], int | None], ...] = ()
+    baseline_target_statuses: tuple[int | None, ...] = ()
+    candidate_target_statuses: tuple[int | None, ...] = ()
+
+
+def _status_class(status: int) -> int:
+    return status // 100
+
+
+def _liveness_reasons(vin: ActiveFixInput) -> list[VerificationReason]:
+    """修正後が修正前と同じ到達の振る舞いを示したか（AL-122 / AL-054 H-1 の残り）。
+
+    PASS の追加条件（満たさなければ判断不能）:
+    1. 無害な対照の要求（固定の値）を、両側で同じ入口の集合に送り、全て応答があった。入口の集合は
+       対象の入口（target_key の path・param）を含む。満たさなければ CONTROL_NOT_COMPARABLE。
+    2. 入口ごとに、修正後の対照の応答の種類（状態コードの百の位: 2xx・3xx・4xx・5xx）が修正前と
+       同じ。入口が消えた（200→404）・全要求が 5xx（200→500）などは CANDIDATE_CONTROL_MISMATCH。
+    3. 修正後の、対象の入口への確認の応答が全てあり、5xx でなく、修正前に無かった 404 でもない。
+       満たさなければ CANDIDATE_TARGET_ERROR（検査器の要求が対象のコードを通ったと言えない）。
+       4xx（404 を除く）・2xx・3xx は「入力を拒んだ・無害に扱った」修正として認める。
+    """
+
+    reasons: list[VerificationReason] = []
+    base = dict(vin.baseline_control_statuses)
+    cand = dict(vin.candidate_control_statuses)
+    entry = (vin.target_key[0], vin.target_key[1])
+    if (
+        len(base) != len(vin.baseline_control_statuses)
+        or len(cand) != len(vin.candidate_control_statuses)
+        or not base
+        or set(base) != set(cand)
+        or entry not in base
+        or any(v is None for v in (*base.values(), *cand.values()))
+    ):
+        reasons.append(VerificationReason.CONTROL_NOT_COMPARABLE)
+    elif any(_status_class(b or 0) != _status_class(cand[k] or 0) for k, b in base.items()):
+        reasons.append(VerificationReason.CANDIDATE_CONTROL_MISMATCH)
+    target = vin.candidate_target_statuses
+    if not target or any(
+        s is None or s >= 500 or (s == 404 and 404 not in vin.baseline_target_statuses)
+        for s in target
+    ):
+        reasons.append(VerificationReason.CANDIDATE_TARGET_ERROR)
+    return reasons
 
 
 def verify_active_fix(vin: ActiveFixInput) -> Verdict:
@@ -193,6 +256,10 @@ def verify_active_fix(vin: ActiveFixInput) -> Verdict:
     AL-056: 確認済み所見が無いことは、対象に届いて初めて「悪用が成立しない」の根拠になる。
     どちらかの側でプローブを 1 本も送っていない・応答を受け取れなかった送信があるなら UNKNOWN
     （検査不能を合格にしない）。確定的な不合格理由（まだ悪用可・新たな悪用・未承認）は従来どおり優先。
+
+    AL-122: 応答があっただけでは足りない。修正後が修正前と同じ到達の振る舞い（無害な対照の要求に
+    同じ種類の応答、対象の入口への確認が 5xx・新たな 404 でない）を示さなければ UNKNOWN
+    （`_liveness_reasons`）。全要求に 5xx・404 を返す修正後は PASS にならない。
     """
 
     reasons: list[VerificationReason] = []
@@ -221,6 +288,8 @@ def verify_active_fix(vin: ActiveFixInput) -> Verdict:
     new_confirmed = vin.candidate_confirmed - vin.baseline_confirmed - {vin.target_key}
     if new_confirmed:
         reasons.append(VerificationReason.NEW_FINDINGS)
+    # 修正後が修正前と同じ到達の振る舞いを示したか（AL-122）。
+    reasons.extend(_liveness_reasons(vin))
 
     if reasons:
         indeterminate = {
@@ -229,6 +298,9 @@ def verify_active_fix(vin: ActiveFixInput) -> Verdict:
             VerificationReason.NO_PROBES_REPLAYED,
             VerificationReason.BASELINE_UNREACHABLE,
             VerificationReason.CANDIDATE_UNREACHABLE,
+            VerificationReason.CONTROL_NOT_COMPARABLE,
+            VerificationReason.CANDIDATE_CONTROL_MISMATCH,
+            VerificationReason.CANDIDATE_TARGET_ERROR,
         }
         definite = [r for r in reasons if r not in indeterminate]
         result = VerificationResult.FAIL if definite else VerificationResult.UNKNOWN
@@ -271,7 +343,7 @@ def verify(vin: VerificationInput) -> Verdict:
         reasons.extend(repro_reasons)
     # ホスト判定の再現テスト（AL-073）: 元で不一致・候補で全件一致なら「直った」根拠になる
     host_fixed = False
-    if vin.host_repro_present:
+    if _host_repro_used(vin):
         host_reasons, host_fixed = _host_repro_reasons(vin)
         reasons.extend(host_reasons)
 
@@ -347,7 +419,7 @@ def result_basis(vin: VerificationInput) -> ResultBasis:
     使っていない。
     """
 
-    if vin.host_repro_present and any(
+    if _host_repro_used(vin) and any(
         o is not TestOutcome.UNKNOWN for o in (vin.baseline.host_repro, vin.candidate.host_repro)
     ):
         return ResultBasis.HOST_JUDGED

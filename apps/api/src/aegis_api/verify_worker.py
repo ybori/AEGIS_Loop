@@ -265,7 +265,15 @@ def run_repair_verification(
     test_runner: TestRunner,
     actor: str,
     now: datetime,
+    host_judged_repro: bool = False,
 ) -> tuple[Repair, Verdict]:
+    """承認済み差分を隔離コピーへ適用し、元と候補を独立に再検査して判定する（AL-038）。
+
+    host_judged_repro（AL-122 / AL-101 G6-F5）: ホスト側で判定する再現テスト（AL-073）を使うか。
+    既定は使わない（設定 `accept_host_judged_repro`）。使わないときは仕様があっても実行せず、
+    監査に denied を残し、判定は仕様が無いときと同じ（外部の指摘は unknown のまま）。
+    """
+
     repair = db.get(Repair, repair_id)
     if repair is None:
         raise RepairError("not_found", "repair not found")
@@ -408,9 +416,22 @@ def run_repair_verification(
             )
             _audit_repro(db, repair, base_repro, cand_repro, active_runner, base_dir, actor, now)
 
-        # 6c. ホスト側で判定する再現テスト（AL-073）。仕様が片側にでもあれば両側で実行する
-        host_present = has_host_repro_specs(base_dir) or has_host_repro_specs(cand_dir)
+        # 6c. ホスト側で判定する再現テスト（AL-073）。仕様が片側にでもあれば両側で実行する。
+        # AL-122: 設定で受け入れていなければ実行せず、判定の材料にもしない（既定は無効）
+        host_specs = has_host_repro_specs(base_dir) or has_host_repro_specs(cand_dir)
+        host_present = host_specs and host_judged_repro
         base_host = cand_host = unknown_run("not_present")
+        if host_specs and not host_judged_repro:
+            record_audit(
+                db,
+                actor=actor,
+                action="repair.host_repro_tests",
+                entity_type="repair",
+                entity_id=str(repair.id),
+                outcome=AuditOutcome.DENIED,
+                at=now,
+                metadata={"skipped": "not_accepted"},
+            )
         if host_present:
             base_host = run_host_repro_tests(active_runner, base_dir)
             cand_host = run_host_repro_tests(active_runner, cand_dir)
@@ -446,6 +467,7 @@ def run_repair_verification(
             patch_approved=True,
             repro_present=repro_present,
             host_repro_present=host_present,
+            host_repro_accepted=host_judged_repro,
         )
         # 7. 判定と記録
         repair, verdict = record_verification(

@@ -6,9 +6,9 @@ Docker コンテナを起動して各プローブを実際に走らせ、境界�
   `boundaries.measure_static_boundary` が測る（利用者の受け入れ設定があるときだけ）。
 - 能動検査コンテナラボの境界（`check_dynamic_container_boundary`、ADR-024）: 対象を `--network none`
   で起動し、検査器を対象の netns だけに参加させて測る。ラボ（`docker_app_lab` が渡す `AppLab`）の
-  利用者（連続検査・再検証）が送信の束の前ごとに `AppLab.boundary_status()` で測り直し、
-  VERIFIED のときだけ送る。能動検査は API・CLI に配線しておらず（AL-058 の時点）、ライブラリと
-  試験からだけ使われる。
+  利用者（連続検査・再検証）が送信ごとに `AppLab.boundary_status()` で測り直し（AL-122。束の
+  最初の送信は束の前の測定）、VERIFIED のときだけ送る。能動検査は API・CLI に配線しておらず
+  （AL-058 の時点）、ライブラリと試験からだけ使われる。
 - 動的 VM 境界（`check_dynamic_vm_boundary`）: VM 方式が未提供のため常に不合格で、VERIFIED に
   ならない（ADR-012 の VM 経路は将来の選択肢として残す）。
 
@@ -31,7 +31,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from aegis_adapters.active_tester import ActiveRunResult, ProbeSpec
-from aegis_adapters.containers import cleanup_failure, container_name, run_container
+from aegis_adapters.containers import (
+    cleanup_failure,
+    confirm_removed,
+    container_name,
+    run_container,
+    stop_container,
+)
 from aegis_core.isolation import (
     BoundaryReport,
     ProbeName,
@@ -77,16 +83,26 @@ class DockerRunner:
     timeout: int = 60
 
     def run(
-        self, args: list[str], *, input_mount: str | None = None
+        self, args: list[str], *, input_mount: str | None = None, name: str | None = None
     ) -> subprocess.CompletedProcess[str]:
         # AL-066: 時間切れ・例外ならコンテナを名前で止めて消す（推測できない一意の名前）。
-        name = container_name("probe")
+        # name は ephemeral_cleanup の測定（AL-122）が、終了後に同じ名前を確かめるために渡す。
+        if name is None:
+            name = container_name("probe")
         cmd = [self.binary, "run", "--rm", "--name", name, *_HARDENING]
         if input_mount is not None:
             cmd += ["-v", f"{input_mount}:/input:ro"]
         cmd += args
         # 固定テンプレート、対象やAI出力を引数に使わない
         return run_container(cmd, name, timeout=self.timeout)
+
+    def cleanup_probe(self) -> ProbeResult:
+        """使い捨て（--rm）のコンテナが終了後に残らないことを実際に測る（AL-122 / G3-F3）。"""
+
+        name = container_name("probe")
+        return _measure_cleanup(
+            self.binary, name, lambda shell: self.run([PROBE_IMAGE, "sh", "-c", shell], name=name)
+        )
 
 
 def _cleanup_detail(exc: BaseException) -> str:
@@ -122,6 +138,74 @@ def _probe(runner: DockerRunner, name: ProbeName, test_cmd: str) -> ProbeResult:
     if not passed and _BAD not in out:
         detail += " (no marker; container may have exited before completing)"
     return ProbeResult(name, passed=passed, detail=detail)
+
+
+# --- 権限・書き込みの確かめ方（AL-122 / G7-F6、AL-030 F2 の残り） ---------------------------
+#
+# 以前は `touch /probe_write`（書けたら違反）と `test "$(id -u)" = 0`（root なら違反）だった。
+# touch・id が無い・途中で落ちた場合は条件が偽になり、境界が守られていると判定された（コマンド不在を
+# 合格にしていた）。いまは境界が守られている積極的な証拠を求め、得られなければ違反（真）とする。
+# - 読み取り専用: touch が「Read-only file system」で失敗したときだけ守られている。
+# - 非 root: `id -u` が 0 以外の数字を出したときだけ守られている。
+READONLY_ROOT_CMD = '! touch /probe_write 2>&1 | grep -q "Read-only file system"'
+NON_ROOT_CMD = "! id -u 2>/dev/null | grep -qE '^[1-9][0-9]*$'"
+
+
+# --- 使い捨て（ephemeral_cleanup）の測り方（AL-122 / G3-F3） ------------------------------
+#
+# 以前はこのプローブを測らず、常に合格（"--rm enforced by runner"）としていた。AL-066 の実測では、
+# クライアントの時間切れのあと `--rm` のコンテナは残った。いまは境界を測るたびに、同じ強化設定で
+# 名前付きの使い捨てコンテナを起動し（各プローブと同じ起動テンプレート）、tmpfs に印を書いて読み、
+# 終了後に `container inspect` で残っていないことを確かめる（消すのはデーモンの `--rm` で、この確認
+# では kill・rm をしない）。印が読めない（動かなかった）・残っていた・確かめられない場合は不合格。
+# 残っていれば片付けてから不合格を返す。印が読めない場合は、他のプローブと同じく正常に戻った
+# `--rm` の実行として扱い、追加の docker 呼び出しをしない（時間切れ・例外は run_container が
+# 止めて消す）。測らない（cleanup_probe の無い）ランナーでは結果を出さず、境界は VERIFIED に
+# ならない（必須プローブの欠け = UNVERIFIED）。
+_CLEANUP_MARKER_FILE = "/tmp/aegis_cleanup_marker"  # noqa: S108 - コンテナ内の tmpfs
+
+
+def _measure_cleanup(
+    binary: str, name: str, launch: Callable[[str], subprocess.CompletedProcess[str]]
+) -> ProbeResult:
+    """launch(shell) で名前 name の使い捨てコンテナを動かし、終了後に残っていないことを測る。"""
+
+    marker = f"AEGIS_CLEANUP_{secrets.token_hex(8)}"
+    shell = f"echo {marker} > {_CLEANUP_MARKER_FILE} && cat {_CLEANUP_MARKER_FILE}"
+    try:
+        proc = launch(shell)
+    except subprocess.TimeoutExpired as e:
+        return ProbeResult(
+            ProbeName.EPHEMERAL_CLEANUP,
+            passed=False,
+            detail="cleanup probe timed out" + _cleanup_detail(e),
+        )
+    if proc.returncode != 0 or marker not in (proc.stdout or ""):
+        return ProbeResult(
+            ProbeName.EPHEMERAL_CLEANUP,
+            passed=False,
+            detail=f"rc={proc.returncode} (marker not written; cleanup not measured)",
+        )
+    remained = confirm_removed(binary, name)
+    if remained is None:
+        return ProbeResult(ProbeName.EPHEMERAL_CLEANUP, passed=True, detail="removed after exit")
+    detail = f"container not removed after exit: {remained}"
+    leftover = stop_container(binary, name)
+    if leftover is not None:
+        detail += f"; container cleanup failed: {leftover}"
+    return ProbeResult(ProbeName.EPHEMERAL_CLEANUP, passed=False, detail=detail)
+
+
+def _measured_cleanup(runner: object) -> tuple[ProbeResult, ...]:
+    """ランナーが測った ephemeral_cleanup の結果。測れないランナーなら空（= 未測定）。"""
+
+    measure = getattr(runner, "cleanup_probe", None)
+    if measure is None:
+        return ()
+    res = measure()
+    if not isinstance(res, ProbeResult):
+        return ()
+    return (ProbeResult(ProbeName.EPHEMERAL_CLEANUP, passed=res.passed, detail=res.detail),)
 
 
 # --- 到達不可の確かめ方（AL-058 / L-1） ------------------------------------------------------
@@ -238,12 +322,12 @@ def check_static_container_boundary(
         _probe(runner, ProbeName.NO_EXTERNAL_NETWORK, external_probe_cmd()),
         _probe(runner, ProbeName.NO_HOST_LOOPBACK, host_probe_cmd(host_ips)),
         _probe(runner, ProbeName.NO_CLOUD_METADATA, metadata_probe_cmd()),
-        # 読み取り専用 FS: ルートへ書けてしまうなら違反
-        _probe(runner, ProbeName.READONLY_INPUT, "touch /probe_write 2>/dev/null"),
-        # 権限昇格: root（id -u == 0）なら違反
-        _probe(runner, ProbeName.DROPPED_PRIVILEGES, 'test "$(id -u)" = 0'),
-        # 破棄: --rm 指定で痕跡が残らない（コンテナが残っていないこと）はランナ側で担保
-        ProbeResult(ProbeName.EPHEMERAL_CLEANUP, passed=True, detail="--rm enforced by runner"),
+        # 読み取り専用 FS: 「Read-only file system」で書けなかったときだけ合格（AL-122）
+        _probe(runner, ProbeName.READONLY_INPUT, READONLY_ROOT_CMD),
+        # 権限: id -u が 0 以外の数字を出したときだけ合格（root・id 不在は違反。AL-122）
+        _probe(runner, ProbeName.DROPPED_PRIVILEGES, NON_ROOT_CMD),
+        # 破棄: 使い捨てのコンテナが終了後に残らないことを実際に測る（AL-122）。測れなければ欠け
+        *_measured_cleanup(runner),
     ]
     return evaluate_boundary(BoundaryKind.STATIC_CONTAINER, tuple(results))
 
@@ -298,6 +382,14 @@ class LabRunner:
     def probe(self, test_cmd: str, *, want: str) -> ProbeResult | None:  # pragma: no cover
         raise NotImplementedError
 
+    def cleanup_probe(self) -> ProbeResult | None:
+        """使い捨てのコンテナが終了後に残らないことを測る（AL-122）。
+
+        None は「測っていない」で、境界は VERIFIED にならない（必須プローブの欠け）。
+        """
+
+        return None
+
 
 def _lab_probe(
     runner: LabRunner, name: ProbeName, test_cmd: str, *, want: str = "blocked"
@@ -322,7 +414,7 @@ def check_dynamic_container_boundary(
         _lab_probe(runner, ProbeName.NO_EXTERNAL_NETWORK, external_probe_cmd()),
         _lab_probe(runner, ProbeName.NO_HOST_LOOPBACK, host_probe_cmd(host_ips)),
         _lab_probe(runner, ProbeName.NO_CLOUD_METADATA, metadata_probe_cmd()),
-        _lab_probe(runner, ProbeName.DROPPED_PRIVILEGES, 'test "$(id -u)" = 0'),
+        _lab_probe(runner, ProbeName.DROPPED_PRIVILEGES, NON_ROOT_CMD),
         _lab_probe(
             runner,
             ProbeName.EGRESS_PINNED_TO_TARGET,
@@ -330,7 +422,8 @@ def check_dynamic_container_boundary(
             f"nc -z -w3 127.0.0.1 {int(target_port)}",
             want="reachable",
         ),
-        ProbeResult(ProbeName.EPHEMERAL_CLEANUP, passed=True, detail="--rm enforced by runner"),
+        # 破棄: 対象の netns に参加した使い捨てのコンテナが終了後に残らないことを測る（AL-122）
+        *_measured_cleanup(runner),
     )
     return evaluate_boundary(BoundaryKind.DYNAMIC_CONTAINER, results)
 
@@ -375,7 +468,25 @@ class DockerLabRunner(LabRunner):
             shell = f"if {test_cmd}; then echo {_OK}; else echo {_BAD}; fi"
         else:
             shell = f"if {test_cmd}; then echo {_BAD}; else echo {_OK}; fi"
-        name = container_name("lab-probe")  # AL-066: 時間切れ・例外なら名前で止めて消す
+        try:
+            proc = self._launch(shell, container_name("lab-probe"))
+        except subprocess.TimeoutExpired as e:
+            return ProbeResult(
+                ProbeName.EGRESS_PINNED_TO_TARGET,
+                passed=False,
+                detail="timeout" + _cleanup_detail(e),
+            )
+        out = proc.stdout
+        passed = _OK in out and _BAD not in out
+        detail = f"rc={proc.returncode}"
+        if not passed and _BAD not in out:
+            detail += " (no marker; container may have exited before completing)"
+        return ProbeResult(ProbeName.EGRESS_PINNED_TO_TARGET, passed=passed, detail=detail)
+
+    def _launch(self, shell: str, name: str) -> subprocess.CompletedProcess[str]:
+        """対象の netns に参加した使い捨てのコンテナで shell を実行する（プローブ共通の起動）。"""
+
+        # AL-066: 時間切れ・例外なら名前で止めて消す
         cmd = [
             self.binary,
             "run",
@@ -390,21 +501,14 @@ class DockerLabRunner(LabRunner):
             "-c",
             shell,
         ]
-        try:
-            # 固定テンプレート、対象/AI出力を引数に使わない
-            proc = run_container(cmd, name, timeout=self.timeout)
-        except subprocess.TimeoutExpired as e:
-            return ProbeResult(
-                ProbeName.EGRESS_PINNED_TO_TARGET,
-                passed=False,
-                detail="timeout" + _cleanup_detail(e),
-            )
-        out = proc.stdout
-        passed = _OK in out and _BAD not in out
-        detail = f"rc={proc.returncode}"
-        if not passed and _BAD not in out:
-            detail += " (no marker; container may have exited before completing)"
-        return ProbeResult(ProbeName.EGRESS_PINNED_TO_TARGET, passed=passed, detail=detail)
+        # 固定テンプレート、対象/AI出力を引数に使わない
+        return run_container(cmd, name, timeout=self.timeout)
+
+    def cleanup_probe(self) -> ProbeResult:
+        """対象の netns に参加した使い捨てのコンテナが、終了後に残らないことを測る（AL-122）。"""
+
+        name = container_name("lab-probe")
+        return _measure_cleanup(self.binary, name, lambda shell: self._launch(shell, name))
 
 
 @contextmanager
@@ -778,7 +882,7 @@ def docker_app_lab(
       （配下・祖先も）と `.`/`..` の要素を拒否する。
     - 非 root・権限なし・読み取り専用ルート・資源上限。終了時に必ず破棄する。
     - 順序（AL-058、ADR-024 追記）: 対象は固定の隔離設定（`--network none` 等）で先に起動し、
-      その netns を測る。渡した `AppLab` の利用者（連続検査・再検証）は、送信の束の前ごとに
+      その netns を測る。渡した `AppLab` の利用者（連続検査・再検証）は、送信ごとに（AL-122）
       `AppLab.boundary_status()` で同じ対象を測り、VERIFIED のときだけ
       `AppLab.run_probes()` で送る。
     """

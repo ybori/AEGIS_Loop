@@ -488,6 +488,7 @@ def run_verify_repair(
             test_runner=runner,
             actor=session.actor,
             now=now,
+            host_judged_repro=settings.accept_host_judged_repro,
         )
     except RepairError as e:
         db.rollback()

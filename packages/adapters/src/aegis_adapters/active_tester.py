@@ -33,6 +33,13 @@ ACTIVE_CLASSES = (
     "ssrf",
 )
 
+# AL-122（AL-054 H-1 の残り）: 無害な対照の要求。攻撃のペイロードではなく固定の無害な値（"1"）を
+# 送り、応答の状態コードだけを記録する（所見は出さない）。修正の再検証で、修正後の入口が修正前と
+# 同じ種類の応答を返すこと（入口が消えた・全要求が 5xx などでないこと）を確かめるために使う。
+# 攻撃のクラスではないので ACTIVE_CLASSES には含めない（AI の計画・カタログからは選べない）。
+CONTROL_CLASS = "control"
+CONTROL_VALUE = "1"
+
 # SSTI の判定に使う、偶然一致しにくい算術（評価されれば積が本文に出る）。
 _SSTI_A = 191
 _SSTI_B = 193
@@ -230,12 +237,16 @@ class LocalCanary(http.server.ThreadingHTTPServer):
 class ProbeSend:
     """1 回の送信の記録（AL-056）。reached は対象から HTTP 応答を受け取れたか。
 
-    応答の状態コードは問わない（404・500 でも対象には届いている）。接続拒否・タイムアウト・
-    接続の切断など、応答を受け取れなかった送信は reached=False。「所見なし」と区別するために使う。
+    reached は応答の状態コードを問わない（404・500 でも対象には届いている）。接続拒否・
+    タイムアウト・接続の切断など、応答を受け取れなかった送信は reached=False。「所見なし」と
+    区別するために使う。
+    AL-122: status は受け取った応答の状態コード（届かなければ None）。修正の再検証で、修正後の
+    応答の種類が修正前と比べられるか（全要求が 5xx・入口が 404 になった等でないか）に使う。
     """
 
     spec: ProbeSpec
     reached: bool
+    status: int | None = None
 
 
 @dataclass(frozen=True)
@@ -273,6 +284,9 @@ def run_active_probes(
     ssrf は確証できないため送らない（sends にも載せない。確認できないものを指摘にしない）。
     接続できない・応答が無い送信は reached=False として記録し、所見なしとは区別する。
 
+    AL-122: cls が CONTROL_CLASS の spec は、固定の無害な値（CONTROL_VALUE）を送り、状態コードだけを
+    記録する（所見は出さない）。
+
     AL-069: may_send があれば、各送信の直前（送る spec が決まった後、要求を出す前）に呼ぶ。
     偽なら、その spec も残りも送らずに、それまでの結果を返す（送っていない spec は sends にも
     所見にも載せない）。
@@ -281,23 +295,27 @@ def run_active_probes(
     out: list[ActiveFinding] = []
     sends: list[ProbeSend] = []
     for spec in specs:
-        if spec.cls not in ACTIVE_CLASSES:
+        if spec.cls not in ACTIVE_CLASSES and spec.cls != CONTROL_CLASS:
             continue
         if spec.cls == "ssrf" and canary is None:
             continue
         if may_send is not None and not may_send(spec):
             break
         marker = "AEGIS" + uuid.uuid4().hex[:12]
+        status: int | None
         if spec.cls == "ssrf" and canary is not None:
-            reached, ev = _probe_ssrf(base_url, spec, marker, canary)
+            reached, status, ev = _probe_ssrf(base_url, spec, marker, canary)
         else:
+            value = CONTROL_VALUE if spec.cls == CONTROL_CLASS else _payload(spec.cls, marker)
             try:
-                resp = _fetch(base_url, spec.path, spec.param, _payload(spec.cls, marker))
+                resp = _fetch(base_url, spec.path, spec.param, value)
             except (urllib.error.URLError, TimeoutError, OSError):
                 sends.append(ProbeSend(spec, reached=False))
                 continue
-            reached, ev = True, _hit(spec.cls, marker, resp)
-        sends.append(ProbeSend(spec, reached=reached))
+            reached, status = True, resp.status
+            # 対照の要求は所見を出さない（応答の種類だけを記録する）
+            ev = None if spec.cls == CONTROL_CLASS else _hit(spec.cls, marker, resp)
+        sends.append(ProbeSend(spec, reached=reached, status=status))
         if ev is not None:
             out.append(ActiveFinding(spec.path, spec.param, spec.cls, ev))
     return ActiveRunResult(findings=tuple(out), sends=tuple(sends))
@@ -320,13 +338,13 @@ def run_active_tester(
 
 def _probe_ssrf(
     base_url: str, spec: ProbeSpec, marker: str, canary: Canary
-) -> tuple[bool, str | None]:
-    """(対象に到達したか, evidence)。到達できなければおとりの被弾も判定材料にしない。"""
+) -> tuple[bool, int | None, str | None]:
+    """(対象に到達したか, 状態コード, evidence)。到達できなければおとりの被弾も判定材料にしない。"""
 
     try:
-        _fetch(base_url, spec.path, spec.param, canary.url_for(marker))
+        resp = _fetch(base_url, spec.path, spec.param, canary.url_for(marker))
     except (urllib.error.URLError, TimeoutError, OSError):
-        return False, None
+        return False, None, None
     if canary.saw(marker):
-        return True, "server fetched an attacker-controlled URL (SSRF canary was hit)"
-    return True, None
+        return True, resp.status, "server fetched an attacker-controlled URL (SSRF canary was hit)"
+    return True, resp.status, None

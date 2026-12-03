@@ -213,6 +213,11 @@ def test_app_lab_measures_and_sends_within_the_same_target(
             probes.append((self.target_name, test_cmd))
             return ProbeResult(ProbeName.EGRESS_PINNED_TO_TARGET, passed=True, detail="fake")
 
+        def cleanup_probe(self) -> ProbeResult:
+            # AL-122: 使い捨ての確認も、測った結果を注入する（この対象の netns で測ったとみなす）
+            probes.append((self.target_name, "cleanup"))
+            return ProbeResult(ProbeName.EPHEMERAL_CLEANUP, passed=True, detail="fake measured")
+
     calls: list[tuple[str, int]] = []
 
     def fake_netns(target_name: str, port: int, specs: Sequence[ProbeSpec], **kw: object):  # type: ignore[no-untyped-def]

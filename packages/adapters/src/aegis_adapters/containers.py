@@ -81,6 +81,36 @@ def stop_container(binary: str, name: str, *, timeout: float | None = None) -> s
         return f"docker_error:{type(e).__name__}"
 
 
+def confirm_removed(binary: str, name: str, *, timeout: float | None = None) -> str | None:
+    """名前のコンテナが残っていないことを、消さずに確かめる。
+
+    AL-122: 境界プローブ ephemeral_cleanup の実測に使う。
+
+    ``--rm`` で起動して終了したコンテナが、デーモンに削除されたかを ``container inspect`` で見る。
+    残っていない（"No such container"）なら None。``timeout`` 秒（既定 ``CLEANUP_TIMEOUT``）まで
+    確かめ直し、残っていれば理由（短い固定語）を返す。この関数は kill・rm をしない（片付けたかを測る
+    ため）。残っていた場合の片付けは呼び出し側が ``stop_container`` で行う。
+    """
+
+    if timeout is None:
+        timeout = CLEANUP_TIMEOUT
+    try:
+        deadline = time.monotonic() + timeout
+        while True:
+            r = _docker(
+                binary, ["container", "inspect", "--format", "{{.State.Status}}", name], timeout
+            )
+            if r.returncode != 0:
+                if _NO_SUCH in (r.stderr or "").lower():
+                    return None
+                return "inspect_failed"
+            if time.monotonic() >= deadline:
+                return f"still_present:{(r.stdout or '').strip()[:32]}"
+            time.sleep(_RECHECK_INTERVAL)
+    except (OSError, subprocess.SubprocessError) as e:
+        return f"docker_error:{type(e).__name__}"
+
+
 def cleanup_failure(exc: BaseException) -> str | None:
     """``run_container`` が例外に付けた停止失敗の理由。停止を確かめられていれば None。"""
 
