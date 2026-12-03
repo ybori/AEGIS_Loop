@@ -17,6 +17,7 @@ import http.server
 import re
 import secrets
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -71,6 +72,12 @@ _REDIRECT_EVIL = "aegis.invalid"
 _PASSWD_SIG = "root:x:0:0:"  # noqa: S105 - /etc/passwd signature, not a secret
 _TIMEOUT = 5
 _SSRF_EVIDENCE = "server fetched an attacker-controlled URL (SSRF canary was hit)"
+# AL-122 4 回目の再レビュー（R4-1）: 応答を返した後に URL を取得する対象（非同期の取得・
+# 遅らせるだけの修正後）を見落とさないよう、再生の最後に、まだ被弾していない ssrf の送信を
+# この秒数まで見直す。被弾しない（正しく直した）側は 1 回の再生でこの時間だけ長くなる。
+# 猶予より後の取得は検知しない（既知の制限）
+SSRF_GRACE_SECONDS = 2.0
+_SSRF_POLL_SECONDS = 0.05
 
 
 @dataclass(frozen=True)
@@ -409,6 +416,8 @@ def run_active_probes(
         raise ValueError("invalid probe value: only control specs carry a benign control value")
     out: list[ActiveFinding] = []
     sends: list[ProbeSend] = []
+    # 応答の直後には被弾していない ssrf の送信（spec, 印）。再生の最後に猶予の間だけ見直す（R4-1）
+    pending_ssrf: list[tuple[ProbeSpec, str]] = []
     for spec in specs:
         if spec.cls not in ACTIVE_CLASSES and spec.cls != CONTROL_CLASS:
             continue
@@ -436,13 +445,39 @@ def run_active_probes(
             continue
         if spec.cls == "ssrf" and canary is not None:
             ev = _SSRF_EVIDENCE if canary.saw(marker) else None
+            if ev is None:
+                pending_ssrf.append((spec, marker))
         else:
             ev = _hit(spec.cls, marker, resp)
         # 確認の応答も同じ形で要約する（AL-122 3 回目の再レビュー N-A）
         sends.append(ProbeSend(spec, reached=True, status=resp.status, response=summary))
         if ev is not None:
             out.append(ActiveFinding(spec.path, spec.param, spec.cls, ev))
+    if pending_ssrf and canary is not None:
+        out.extend(_late_ssrf_findings(canary, pending_ssrf))
     return ActiveRunResult(findings=tuple(out), sends=tuple(sends))
+
+
+def _late_ssrf_findings(
+    canary: Canary, pending: list[tuple[ProbeSpec, str]]
+) -> list[ActiveFinding]:
+    """猶予（SSRF_GRACE_SECONDS）の間、まだ被弾していない ssrf の送信の印を見直す（R4-1）。"""
+
+    deadline = time.monotonic() + SSRF_GRACE_SECONDS
+    remaining = list(pending)
+    found: list[ActiveFinding] = []
+    while remaining:
+        still: list[tuple[ProbeSpec, str]] = []
+        for spec, marker in remaining:
+            if canary.saw(marker):
+                found.append(ActiveFinding(spec.path, spec.param, spec.cls, _SSRF_EVIDENCE))
+            else:
+                still.append((spec, marker))
+        remaining = still
+        if not remaining or time.monotonic() >= deadline:
+            break
+        time.sleep(_SSRF_POLL_SECONDS)
+    return found
 
 
 def run_active_tester(
