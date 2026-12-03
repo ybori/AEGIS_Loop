@@ -183,19 +183,31 @@ def reap_orphans(
     対象は実行を始めた run（policy_check・running・normalizing）のうち、ワーカーの生存の印が
     `lease_ttl` より古い・無いものだけ。queued（まだ始まっていない run）と、生きているワーカーが
     印を更新し続けている run は倒さない（AL-117 / G2-F5）。
+    印の時刻が `now + lease_ttl` より未来のもの（時計が後ろへ跳んだ後に落ちたワーカーの印など）も
+    期限切れとみなす。未来の印を新しいとみなすと、その時刻まで run が実行中のまま残り、
+    バックアップも拒否され続ける（AL-101 再レビュー R2-N2）。
     孤児は正常な前進遷移の経路外なので、状態機械を介さず直接終端化する。更新は比較交換で、
     選んだ後に印が更新された・状態が変わった run は倒さない。
     """
 
     cutoff = now - lease_ttl
+    horizon = now + lease_ttl
     started = [s.value for s in STARTED]
-    fresh = exists().where(RunLease.run_id == Run.id, RunLease.heartbeat_at >= cutoff)
+    fresh = exists().where(
+        RunLease.run_id == Run.id,
+        RunLease.heartbeat_at >= cutoff,
+        RunLease.heartbeat_at <= horizon,
+    )
     rows = db.execute(
         select(Run.id, Run.status, Run.started_at, RunLease.heartbeat_at)
         .outerjoin(RunLease, RunLease.run_id == Run.id)
         .where(
             Run.status.in_(started),
-            or_(RunLease.heartbeat_at.is_(None), RunLease.heartbeat_at < cutoff),
+            or_(
+                RunLease.heartbeat_at.is_(None),
+                RunLease.heartbeat_at < cutoff,
+                RunLease.heartbeat_at > horizon,
+            ),
         )
         .order_by(Run.created_at, Run.id)
     ).all()
@@ -225,13 +237,19 @@ def reap_orphans(
             metadata={
                 "reason": "orphaned_on_restart",
                 "from": status,
-                "lease": "expired" if last_seen is not None else "missing",
+                "lease": _lease_state(last_seen, horizon),
             },
         )
         reaped.append(run_id)
     # 他の ORM オブジェクトに古い状態が残らないようにする
     db.expire_all()
     return reaped
+
+
+def _lease_state(last_seen: datetime | None, horizon: datetime) -> str:
+    if last_seen is None:
+        return "missing"
+    return "future" if last_seen > horizon else "expired"
 
 
 def cancel(db: Session, run: Run, *, actor: str, now: datetime, reason: str) -> None:

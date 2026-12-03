@@ -69,6 +69,7 @@ DB 内の `local_credentials`（scrypt ハッシュ）と `auth_sessions`（ハ�
 
 **推奨: B。** 取得は次の順で行う。
 1. 実行中（`policy_check` / `running` / `normalizing`）の run があれば**拒否**（「停止時」の担保。孤児 run 清掃は serve 起動時の責務で、バックアップは行わない）。
+   （注 2026-12-03、AL-117: 孤児 run 清掃は serve とワーカーの起動時とワーカーの巡回ごとに行い、対象は生存の印（`run_leases`）が期限切れ・無い実行中の run だけになった。queued の run は倒さない。バックアップが清掃をしないことは変わらない。AL-101 再レビュー R2-N5）
 2. 元 DB に `integrity_ok` を実行。失敗なら中止（壊れた DB をバックアップとして固定しない）。
 3. 元 DB で `BEGIN IMMEDIATE`（他の書き込みを止める）を取り、オンラインバックアップ API で一時ファイルへ複製。
 4. 複製に `integrity_ok` を実行し、Alembic 版・追記専用トリガーの存在を確認。失敗なら中止。

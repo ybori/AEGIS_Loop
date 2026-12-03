@@ -25,6 +25,7 @@ Trivy の脆弱性 DB は `<data_dir>/trivy-db` を読み取り専用で使う�
 
 CLI: `aegis worker [--once] [--interval 秒] [--limit 件数]`。境界はワーカープロセスで `measure_static_boundary` により実測
 （`accept_container_test_boundary=true` でなければ UNVERIFIED → すべて blocked）。孤児清掃はワーカーでは行わない（他ワーカーの実行中 run を壊さないため。serve 起動時のみ）。
+（注 2026-12-03、AL-117 で変更: ワーカーも起動時と巡回ごとに孤児清掃を行う。生存の印 `run_leases` が期限切れ・無い実行中の run だけを倒すので、生きている他のワーカーの run は壊さない。この記録は AL-039 時点のまま残す。AL-101 再レビュー R2-N5）
 
 ## 試験（すべて合成フィクスチャ・Docker 不要）
 `tests/integration/test_scan_worker.py` 21 件（safety マーカー）
@@ -64,5 +65,7 @@ CLI: `aegis worker [--once] [--interval 秒] [--limit 件数]`。境界はワー
 - ポリシーの `max_runtime_sec` による実行時間上限は未適用（各アダプターのタイムアウトのみ）。
 - ワーカーが途中で強制終了した run は policy_check / running / normalizing のまま残り、次の serve 起動時の孤児清掃で failed になる。
   ワーカー起動時には清掃しない。
+  （注 2026-12-03、AL-117 で変更: serve・ワーカーの起動時とワーカーの巡回ごとに、生存の印が 120 秒より古い・無い run だけを failed にする。
+  [AL-117](../issues/AL-117.md)。AL-101 再レビュー R2-N5）
 - スナップショットで書き出さなかったファイル（symlink・submodule・サイズ超過）は run の結果に記録しない（検査器の coverage のみ）。
 - API の run 作成時に指定した `profile` は run に保存されないため、実行時は run に紐付いたポリシー版の `allowed_profile` を使う。
