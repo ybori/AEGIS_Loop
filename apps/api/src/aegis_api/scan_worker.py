@@ -83,12 +83,13 @@ def scanners_for_profile(
         return []
     from aegis_adapters.gitleaks import GitleaksScanner
     from aegis_adapters.semgrep import SemgrepScanner
-    from aegis_adapters.trivy import TrivyScanner
+    from aegis_adapters.trivy import TRIVY_DB_MIN_BYTES, TrivyScanner
 
     scanners: list[ScannerAdapter] = [
         SemgrepScanner(),
         GitleaksScanner(),
-        TrivyScanner(db_cache_dir=trivy_db_dir),
+        # AL-121（G6-F9）: DB の本体が空・ほぼ空なら partial（metadata の鮮度だけで合格にしない）
+        TrivyScanner(db_cache_dir=trivy_db_dir, min_db_bytes=TRIVY_DB_MIN_BYTES),
     ]
     if enable_bandit:
         from aegis_adapters.bandit import BanditScanner
@@ -216,7 +217,12 @@ def _deny(db: Session, run: Run, reasons: list[str], *, actor: str, now: datetim
 
 
 def _authorize(
-    db: Session, run: Run, *, static_boundary: BoundaryStatus, now: datetime
+    db: Session,
+    run: Run,
+    *,
+    static_boundary: BoundaryStatus,
+    allowed_roots: tuple[Path, ...],
+    now: datetime,
 ) -> tuple[Project | None, list[str]]:
     """実行時点での既定拒否の再判定。戻り値の reasons が空なら許可。"""
 
@@ -248,20 +254,31 @@ def _authorize(
         reasons.append("policy_revoked")  # run に紐付いた版が取り消された
     if project.status != ProjectStatus.ACTIVE.value:
         reasons.append("project_not_active")
-    if not registered_root_intact(project.root_ref):
+    if not registered_root_intact(project.root_ref, allowed_roots):
         # 登録後に対象パスがシンボリックリンク等へすり替えられた（TOCTOU）
         reasons.append("target_path_changed")
     return project, list(dict.fromkeys(reasons))
 
 
 def _scan_all(
-    scanners: Sequence[ScannerAdapter], root: Path, *, profile: str, project_id: str
+    scanners: Sequence[ScannerAdapter],
+    root: Path,
+    *,
+    profile: str,
+    project_id: str,
+    withheld_control_files: tuple[str, ...] = (),
 ) -> list[ScannerResult]:
     results: list[ScannerResult] = []
     for scanner in scanners:
         try:
             res = scanner.scan(
-                ScanRequest(snapshot_dir=root, profile=profile, project_id=project_id)
+                ScanRequest(
+                    snapshot_dir=root,
+                    profile=profile,
+                    project_id=project_id,
+                    # AL-121: 書き出さなかった制御ファイル（秘密情報の検査器が欠けに数える）
+                    withheld_control_files=withheld_control_files,
+                )
             )
         except Exception as exc:  # 検査器の異常は「検査不能」（合格にしない）
             log.warning("scanner %s raised %s", getattr(scanner, "name", "?"), type(exc).__name__)
@@ -340,11 +357,14 @@ def _run_claimed(
     scanners: Sequence[ScannerAdapter],
     work_dir: Path,
     static_boundary: BoundaryStatus,
+    allowed_roots: tuple[Path, ...],
     actor: str,
     now: datetime,
 ) -> None:
     # 2. 実行時の再判定
-    project, reasons = _authorize(db, run, static_boundary=static_boundary, now=now)
+    project, reasons = _authorize(
+        db, run, static_boundary=static_boundary, allowed_roots=allowed_roots, now=now
+    )
     if reasons or project is None:
         _deny(db, run, reasons, actor=actor, now=now)
         return
@@ -368,7 +388,13 @@ def _run_claimed(
             _advance(db, run, RunStatus.FAILED, actor=actor, now=now, error_code="snapshot_failed")
             return
         # 4. 検査
-        results = _scan_all(scanners, snap, profile=profile, project_id=str(project.id))
+        results = _scan_all(
+            scanners,
+            snap,
+            profile=profile,
+            project_id=str(project.id),
+            withheld_control_files=snap_info.withheld_control_files,
+        )
         if not _advance(db, run, RunStatus.NORMALIZING, actor=actor, now=now):
             return  # 実行中に停止された
         # 5. 取り込みと終端化（同一トランザクション。停止されていたら取り込みも破棄）
@@ -399,6 +425,7 @@ def execute_run(
     scanners: Sequence[ScannerAdapter],
     work_dir: Path,
     static_boundary: BoundaryStatus,
+    allowed_roots: tuple[Path, ...],
     actor: str,
     now: datetime,
 ) -> Run:
@@ -410,6 +437,7 @@ def execute_run(
         scanners=scanners,
         work_dir=work_dir,
         static_boundary=static_boundary,
+        allowed_roots=allowed_roots,
         actor=actor,
         now=now,
     )
@@ -423,6 +451,7 @@ def _execute(
     scanners: Sequence[ScannerAdapter],
     work_dir: Path,
     static_boundary: BoundaryStatus,
+    allowed_roots: tuple[Path, ...],
     actor: str,
     now: datetime,
 ) -> tuple[Run, bool]:
@@ -439,6 +468,7 @@ def _execute(
             scanners=scanners,
             work_dir=work_dir,
             static_boundary=static_boundary,
+            allowed_roots=allowed_roots,
             actor=actor,
             now=now,
         )
@@ -465,6 +495,7 @@ def process_queued(
     scanner_factory: ScannerFactory,
     work_dir: Path,
     static_boundary: BoundaryStatus,
+    allowed_roots: tuple[Path, ...],
     actor: str,
     clock: Callable[[], datetime],
     limit: int = 10,
@@ -492,6 +523,7 @@ def process_queued(
                 scanners=scanner_factory(profile),
                 work_dir=work_dir,
                 static_boundary=static_boundary,
+                allowed_roots=allowed_roots,
                 actor=actor,
                 now=clock(),
             )

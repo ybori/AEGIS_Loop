@@ -7,7 +7,7 @@ AL-076 の f5: 直していない対象に「実行時に `security_tests/*.repr
 空の読み取り専用 tmpfs で覆う）ため、偽装には期待の値を差分に埋め込む必要がある
 （ADR-026 の「入力を見分ける修正と同じ力」）。
 
-docker または固定イメージが無ければ skip する。環境依存のため safety マーカーは付けない（マウントの
+docker または固定イメージが無ければ skip する。safety 付き（AL-115、SKIP 不可）。（マウントの
 組み立ては tests/unit/test_host_repro_spec_mount.py の safety テストで検証する）。
 合成プロジェクトのみ（tests/host_repro_support.py）。外部への接続はしない（--network none）。
 """
@@ -28,6 +28,9 @@ from aegis_core.states import VerificationResult
 from aegis_core.verification import SideResult, Verdict, VerificationInput, verify
 from aegis_core.verification import TestOutcome as Outcome
 from tests.host_repro_support import FIXED, VULNERABLE, write_project
+
+# AL-115: 実 Docker の安全試験。SKIP はリリース不可（CI が固定イメージを取得）
+pytestmark = pytest.mark.safety
 
 
 def _image_ready() -> bool:

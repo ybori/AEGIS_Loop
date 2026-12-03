@@ -364,10 +364,33 @@ def _head_is_wide(path: Path) -> bool:
         return wide_encoding(f.read(HEAD_BYTES))
 
 
-def gap_counts(root: Path) -> dict[str, int]:
-    """理由ごとの件数。"""
+def gap_counts(root: Path, classified: dict[str, str] | None = None) -> dict[str, int]:
+    """理由ごとの件数。classified（classify の結果）を渡せば判定し直さない。"""
 
     counts: dict[str, int] = {}
-    for reason in classify(root).values():
+    for reason in (classify(root) if classified is None else classified).values():
         counts[reason] = counts.get(reason, 0) + 1
     return counts
+
+
+# --- AL-121（G6-F2）: Gitleaks が実際に読んだバイト数の突き合わせ ---------------------------
+
+# 読み切るはずのファイルの理由（読み込みはするが検出できない分）。理由の無いファイルも読み切る
+_READ_REASONS = frozenset({coverage.REASON_LONG_LINE, coverage.REASON_WIDE_ENCODING})
+
+
+def expected_scanned_bytes(root: Path, classified: dict[str, str]) -> int:
+    """Gitleaks が少なくとも読むはずのバイト数（Gitleaks の記録「scanned ~N bytes」の下限）。
+
+    Gitleaks 8.30.1 は読んだ断片のバイト数を合計して記録する（固定イメージで実測: 圧縮ファイルと
+    binary のファイル以外は、ファイルの大きさの合計と一致した。
+    docs/evidence/AL-121-scanner-gaps.md）。
+    下限には、理由の無いファイルと、読み込みはする理由（long_line・wide_encoding）のファイルを数える。
+    圧縮ファイル・binary（途中まで読むことがある）・最上位の制御ファイルは数えない（既に欠け）。
+    """
+
+    return sum(
+        size
+        for rel, size in coverage.snapshot_files(root).items()
+        if classified.get(rel) is None or classified[rel] in _READ_REASONS
+    )

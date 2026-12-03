@@ -119,6 +119,7 @@ def _parse_body(raw: bytes) -> SarifImportIn:
 def import_sarif(
     project_id: uuid.UUID,
     raw: LimitedBody,
+    request: Request,
     session: CurrentSession,
     db: DB,
     now: Now,
@@ -147,7 +148,9 @@ def import_sarif(
         # 送られた名前そのものは残さず、該当した予約名だけを残す
         raise deny([e.code], {"reserved_name": e.reserved}) from e
 
-    policy, reasons = import_gate(db, project, now=now)
+    policy, reasons = import_gate(
+        db, project, allowed_roots=request.app.state.settings.allowed_roots, now=now
+    )
     if reasons or policy is None:
         raise deny(reasons, {"source_name": body.source_name})
 
