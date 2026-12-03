@@ -73,6 +73,18 @@ def run_git(repo: Path, *args: str, stdin: bytes | None = None, timeout: int = 6
     return proc.stdout
 
 
+def git_dirs(repo: Path) -> tuple[Path, Path]:
+    """Git が解決した ``--git-dir`` と ``--git-common-dir``（どちらも絶対パス）。"""
+
+    out = run_git(
+        repo, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"
+    ).decode("utf-8", "replace")
+    lines = out.splitlines()
+    if len(lines) != 2 or not all(os.path.isabs(x) for x in lines):
+        raise GitError("unexpected rev-parse output")
+    return Path(lines[0]), Path(lines[1])
+
+
 def show_toplevel(repo: Path) -> Path:
     out = run_git(repo, "rev-parse", "--show-toplevel").decode("utf-8", "replace").strip()
     return Path(out)

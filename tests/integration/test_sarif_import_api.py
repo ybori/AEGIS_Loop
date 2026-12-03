@@ -254,6 +254,7 @@ def test_import_run_is_terminal_and_not_picked_by_scan_worker(h: Harness) -> Non
             scanner_factory=lambda _p: [],
             work_dir=h.settings.data_dir,
             static_boundary=BoundaryStatus.VERIFIED,
+            allowed_roots=h.settings.allowed_roots,
             actor="worker",
             clock=lambda: h.clock.now,
         )

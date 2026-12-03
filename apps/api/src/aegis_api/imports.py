@@ -256,6 +256,7 @@ def import_gate(
     db: Session,
     project: Project,
     *,
+    allowed_roots: tuple[Path, ...],
     now: datetime,
 ) -> tuple[Policy | None, list[str]]:
     """取り込みの可否（API と内部経路で共通）。理由が空でポリシーがあるときだけ取り込める。
@@ -284,7 +285,7 @@ def import_gate(
         reasons.append("policy_missing")
     if project.status != ProjectStatus.ACTIVE.value:
         reasons.append("project_not_active")
-    if not registered_root_intact(project.root_ref):
+    if not registered_root_intact(project.root_ref, allowed_roots):
         reasons.append("target_path_changed")
     return policy, list(dict.fromkeys(reasons))
 
@@ -296,6 +297,7 @@ def import_internal_sarif(
     commit_sha: str,
     source_name: str,
     sarif: object,
+    allowed_roots: tuple[Path, ...],
     actor: str,
     now: datetime,
 ) -> tuple[Run, ImportCounts]:
@@ -311,7 +313,7 @@ def import_internal_sarif(
     project = db.get(Project, project_id)
     if project is None:
         raise ImportRejected("not_found", "project not found")
-    policy, reasons = import_gate(db, project, now=now)
+    policy, reasons = import_gate(db, project, allowed_roots=allowed_roots, now=now)
     if reasons or policy is None:
         record_audit(
             db,

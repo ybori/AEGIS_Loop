@@ -1,6 +1,6 @@
 """ADR-018: 実 Docker でのラッパー推定 + 生成規則（合成コード）。
 
-Docker が無ければ skip。環境依存のため safety マーカーは付けない（生成規則の検証・PARTIAL の扱いは
+Docker が無ければ skip。safety 付き（AL-115、SKIP 不可）。（生成規則の検証・PARTIAL の扱いは
 tests/unit/test_wrapper_sinks.py と tests/contract/test_semgrep_wrapper_sinks.py が保証する）。
 """
 
@@ -14,6 +14,9 @@ from aegis_adapters.base import ScanRequest
 from aegis_adapters.semgrep import DockerRunner, SemgrepScanner
 from aegis_core.states import ScannerRunStatus
 from tests.integration.test_semgrep_docker import IMAGE_PIN, docker
+
+# AL-115: 実 Docker の安全試験。SKIP はリリース不可（CI が固定イメージを取得）
+pytestmark = pytest.mark.safety
 
 FILES = {
     "core/__init__.py": "",

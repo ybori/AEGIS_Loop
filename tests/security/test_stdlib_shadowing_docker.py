@@ -2,7 +2,7 @@
 
 修正前は作業ディレクトリ /input が sys.path の先頭にあり、直下の `pprint.py` / `json.py` が
 実行スクリプトの標準ライブラリより先に読まれて、常に失敗するテストが passed になった。
-docker または固定イメージが無ければ skip する。環境依存のため safety マーカーは付けない
+docker または固定イメージが無ければ skip する。safety 付き（AL-115、SKIP 不可）。
 （同じ実行スクリプトの検証は tests/unit/test_test_runner_shadowing.py の safety テストで行う）。
 合成データのみ。
 """
@@ -25,6 +25,9 @@ from tests.shadowing_support import (
     make_snapshot,
     place_forgery,
 )
+
+# AL-115: 実 Docker の安全試験。SKIP はリリース不可（CI が固定イメージを取得）
+pytestmark = pytest.mark.safety
 
 
 def _image_ready() -> bool:

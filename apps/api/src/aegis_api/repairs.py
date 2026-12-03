@@ -12,9 +12,12 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from datetime import datetime
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from typing import Final
 
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
@@ -36,7 +39,22 @@ from aegis_core.states import AuditOutcome, FindingStatus, ModelRunStatus, Repai
 from aegis_core.verification import Verdict, VerificationInput, verify
 
 from .db.audit import Scalar, record_audit
-from .db.models import Artifact, Finding, ModelRun, Observation, Policy, Repair, Run
+from .db.models import (
+    Artifact,
+    Finding,
+    ModelRun,
+    Observation,
+    Policy,
+    Repair,
+    Run,
+    SendApproval,
+)
+
+# AL-119（G4-F10）: 下書き（送信プレビュー）を作ってから承認して送るまでの期限。過ぎたら
+# 下書きを作り直し、プレビューを確認し直す
+SEND_APPROVAL_TTL: Final = timedelta(minutes=30)
+SEND_APPROVAL_USED: Final = "send_approval_used"
+SEND_APPROVAL_EXPIRED: Final = "send_approval_expired"
 
 
 class RepairError(Exception):
@@ -180,12 +198,81 @@ def _destination_metadata(destination: ModelDestination | None) -> dict[str, Sca
 
     if destination is None or destination.provider == "mock":
         return {}
-    return {
+    meta: dict[str, Scalar] = {
         "provider": destination.provider,
         "host": destination.host,
         "model": destination.model,
         "data_location": destination.data_location,
     }
+    if destination.endpoint:  # AL-119 / G4-F15: HTTP は接続先の全体
+        meta["endpoint"] = destination.endpoint
+    return meta
+
+
+@dataclass(frozen=True)
+class SendLimits:
+    """送信の可否に使う予算（NFR05）。呼ぶたびに、その時点の DB から数え直した値を返す。
+
+    budget_remaining: 金額の残り（通貨単位、None は予算なし）。
+    calls_required / calls_remaining / call_units: AI エージェント CLI の回数予算（AL-050）。
+    """
+
+    budget_remaining: Decimal | None
+    calls_required: bool = False
+    calls_remaining: int | None = None
+    call_units: int = 1
+
+
+def record_send_denial(
+    db: Session,
+    repair: Repair,
+    reason: str,
+    destination: ModelDestination | None,
+    *,
+    actor: str,
+    now: datetime,
+) -> None:
+    """送信の拒否を監査に残して確定する（AL-119 / G4-F16: 拒否はすべて記録する）。"""
+
+    record_audit(
+        db,
+        actor=actor,
+        action="repair.send",
+        entity_type="repair",
+        entity_id=str(repair.id),
+        outcome=AuditOutcome.DENIED,
+        at=now,
+        metadata={"reason": reason, **_destination_metadata(destination)},
+    )
+    db.commit()
+
+
+def _check_limits(
+    limits: SendLimits,
+    expected: str,
+    approved_digest: str,
+    *,
+    ai_enabled: bool,
+    estimate: int,
+) -> None:
+    budget = limits.budget_remaining
+    check_send_approval(
+        expected,
+        approved_digest,
+        ai_enabled=ai_enabled,
+        budget_remaining_micros=int(budget * 1_000_000) if budget is not None else None,
+        estimated_cost_micros=estimate,
+        calls_required=limits.calls_required,
+        calls_remaining=limits.calls_remaining,
+        call_units=limits.call_units,
+    )
+
+
+def _approval_used(db: Session, repair: Repair) -> bool:
+    return (
+        db.scalar(select(func.count(SendApproval.id)).where(SendApproval.repair_id == repair.id))
+        or 0
+    ) > 0
 
 
 def send_to_model(
@@ -196,26 +283,31 @@ def send_to_model(
     model_input: ModelInput,
     approved_digest: str,
     ai_enabled: bool,
-    budget_remaining: Decimal | None,
+    limits: Callable[[], SendLimits],
+    policy_digest: str,
     actor: str,
     now: datetime,
     destination: ModelDestination | None = None,
     verify_content: bool = False,
-    calls_required: bool = False,
-    calls_remaining: int | None = None,
-    call_units: int = 1,
 ) -> tuple[Repair, ModelProposal]:
     """送信承認を検証してから model.propose を呼び、提案を保存する。差分は戻り値で返す。
 
     verify_content=True のとき、送る内容（model_input）と送信先から再計算したダイジェストが
     draft 時の send_digest と一致しなければ送らない（実モデルでは必須。AL-043）。
     呼び出しが失敗したら提案なしで ModelRun(failed) を記録し、RepairError("model_call_failed")。
-    calls_required=True（AL-050: サブスクリプションの CLI）では回数予算も判定する。
+
+    AL-119（AL-101 G4-F10・F14）:
+    - 承認は 1 回だけ使える。送るときに SendApproval（操作者・プレビューのダイジェスト・
+      ポリシー版・期限）を記録し、同じ下書きの 2 回目の送信（失敗のあとの再送を含む）は
+      ``send_approval_used`` で拒否する。再送には新しい下書き（プレビューの確認と承認）が要る。
+    - 下書き（プレビュー）の作成から SEND_APPROVAL_TTL を過ぎた承認は ``send_approval_expired``。
+    - 予算は書き込みロック（下書き → 承認待ちの遷移）を取ったあとに数え直し、承認の記録と同じ
+      トランザクションで見積もり額の ModelRun(pending) を予約してから送る。並行して送っても、
+      予約が数えられるため予算を超えない。
     """
 
     if repair.status != RepairStatus.DRAFT.value:
         raise RepairError("not_draft", "repair has already been sent")
-    budget_micros = int(budget_remaining * 1_000_000) if budget_remaining is not None else None
     estimate = model.estimate_cost_micros(model_input)
     expected = repair.send_digest or ""
     content_ok = True
@@ -226,35 +318,21 @@ def send_to_model(
             else model_input.digest()
         )
         content_ok = current == expected
+    expires_at = repair.created_at + SEND_APPROVAL_TTL
     try:
         if not content_ok:
             raise BudgetExceeded("send_approval_mismatch")
-        check_send_approval(
-            expected,
-            approved_digest,
-            ai_enabled=ai_enabled,
-            budget_remaining_micros=budget_micros,
-            estimated_cost_micros=estimate,
-            calls_required=calls_required,
-            calls_remaining=calls_remaining,
-            call_units=call_units,
-        )
+        _check_limits(limits(), expected, approved_digest, ai_enabled=ai_enabled, estimate=estimate)
+        if now >= expires_at:
+            raise BudgetExceeded(SEND_APPROVAL_EXPIRED)
+        if _approval_used(db, repair):
+            raise BudgetExceeded(SEND_APPROVAL_USED)
     except BudgetExceeded as e:
-        record_audit(
-            db,
-            actor=actor,
-            action="repair.send",
-            entity_type="repair",
-            entity_id=str(repair.id),
-            outcome=AuditOutcome.DENIED,
-            at=now,
-            metadata={"reason": str(e), **_destination_metadata(destination)},
-        )
-        db.commit()
+        record_send_denial(db, repair, str(e), destination, actor=actor, now=now)
         raise RepairError("send_not_allowed", f"external send not allowed: {e}") from e
 
     # 送信は下書きからの 1 回だけ（承認済み・検証済み・公開済みの repair を送り直して
-    # awaiting_approval へ巻き戻せないようにする）
+    # awaiting_approval へ巻き戻せないようにする）。この更新で書き込みロックを取る
     claim_status(
         db,
         repair,
@@ -264,26 +342,63 @@ def send_to_model(
         message="repair has already been sent",
     )
     try:
-        proposal = assert_proposal_safe(model.propose(model_input))
-    except ModelCallFailed as e:
-        repair.status = RepairStatus.DRAFT.value  # 失敗したら下書きに戻す（AL-043）
-        _record_failed_call(db, repair, e, estimate, destination, actor=actor, now=now)
-        db.commit()
-        raise RepairError("model_call_failed", f"model call failed: {e.code}") from e
-    repair.rationale = proposal.rationale
-    repair.model_ref = proposal.usage.model
+        # G4-F14: ロックを取ったあとに数え直す（並行する送信の予約を含む）
+        _check_limits(limits(), expected, approved_digest, ai_enabled=ai_enabled, estimate=estimate)
+    except BudgetExceeded as e:
+        db.rollback()  # 遷移を取り消す（下書きのまま。承認は使っていない）
+        record_send_denial(db, repair, str(e), destination, actor=actor, now=now)
+        raise RepairError("send_not_allowed", f"external send not allowed: {e}") from e
+    provider = destination.provider if destination is not None else "unknown"
+    model_name = destination.model if destination is not None else "unknown"
     db.add(
-        ModelRun(
+        SendApproval(
             repair_id=repair.id,
-            provider=proposal.usage.provider,
-            model=proposal.usage.model,
-            input_tokens=proposal.usage.input_tokens,
-            output_tokens=proposal.usage.output_tokens,
-            cost_estimate_micros=proposal.usage.cost_micros,
-            status=ModelRunStatus.SUCCEEDED.value,
+            actor=actor,
+            subject_digest=approved_digest,
+            policy_digest=policy_digest,
+            provider=provider,
+            model=model_name,
             created_at=now,
+            expires_at=expires_at,
         )
     )
+    run = ModelRun(
+        repair_id=repair.id,
+        provider=provider,
+        model=model_name,
+        input_tokens=0,
+        output_tokens=0,
+        cost_estimate_micros=estimate,  # 予約（上限側の見積もり）。結果で置き換える
+        status=ModelRunStatus.PENDING.value,
+        created_at=now,
+    )
+    db.add(run)
+    # 承認の使用と予約を確定してから送る（送信の間は書き込みロックを持たない）
+    db.commit()
+
+    try:
+        proposal = assert_proposal_safe(model.propose(model_input))
+    except ModelCallFailed as e:
+        repair.status = RepairStatus.DRAFT.value  # 失敗したら下書きに戻す（AL-043。承認は使用済み）
+        _record_failed_call(db, repair, run, e, estimate, destination, actor=actor, now=now)
+        db.commit()
+        raise RepairError("model_call_failed", f"model call failed: {e.code}") from e
+    except Exception:
+        # 想定外の失敗も、送った可能性があるものとして見積もりを計上し、下書きに戻してから伝える
+        db.rollback()
+        repair.status = RepairStatus.DRAFT.value
+        err = ModelCallFailed("adapter_error", sent=True)
+        _record_failed_call(db, repair, run, err, estimate, destination, actor=actor, now=now)
+        db.commit()
+        raise
+    repair.rationale = proposal.rationale
+    repair.model_ref = proposal.usage.model
+    run.provider = proposal.usage.provider
+    run.model = proposal.usage.model
+    run.input_tokens = proposal.usage.input_tokens
+    run.output_tokens = proposal.usage.output_tokens
+    run.cost_estimate_micros = proposal.usage.cost_micros
+    run.status = ModelRunStatus.SUCCEEDED.value
     record_audit(
         db,
         actor=actor,
@@ -319,6 +434,7 @@ def _cli_usage_metadata(usage: ModelUsage) -> dict[str, Scalar]:
 def _record_failed_call(
     db: Session,
     repair: Repair,
+    run: ModelRun,
     err: ModelCallFailed,
     estimate: int,
     destination: ModelDestination | None,
@@ -326,7 +442,9 @@ def _record_failed_call(
     actor: str,
     now: datetime,
 ) -> None:
-    """失敗した呼び出しを記録する。repair は draft のまま（提案なし）。
+    """失敗した呼び出しを記録する（予約した ModelRun を failed にする）。
+
+    repair は draft に戻る（提案なし。承認は使用済み）。
 
     使用額: 応答に使用量があればその値。要求を送出した可能性があれば見積もり（上限側）を計上し、
     送出していなければ 0。予算を実際より少なく数えない方向に倒す（NFR05）。
@@ -340,20 +458,11 @@ def _record_failed_call(
         )
     else:
         tokens_in, tokens_out, cost = 0, 0, (estimate if err.sent else 0)
-    provider = destination.provider if destination is not None else "unknown"
-    model_name = destination.model if destination is not None else "unknown"
-    db.add(
-        ModelRun(
-            repair_id=repair.id,
-            provider=provider,
-            model=model_name,
-            input_tokens=tokens_in,
-            output_tokens=tokens_out,
-            cost_estimate_micros=cost,
-            status=ModelRunStatus.FAILED.value,
-            created_at=now,
-        )
-    )
+    run.input_tokens = tokens_in
+    run.output_tokens = tokens_out
+    run.cost_estimate_micros = cost
+    run.status = ModelRunStatus.FAILED.value
+    db.add(run)
     record_audit(
         db,
         actor=actor,
@@ -376,8 +485,12 @@ def approve_patch(
     actor: str,
     now: datetime,
     artifacts_dir: Path | None = None,
+    expires_at: datetime | None = None,
 ) -> Repair:
     """差分を検証し、承認を対象コミット・差分ハッシュ・ポリシー版に紐付ける（AL-020）。
+
+    expires_at は承認の期限（AL-120: 承認時のポリシーの期限を渡し、承認がポリシーより長く
+    生きないようにする）。適用・確認・公開の前に `require_patch_approval` が読む。
 
     artifacts_dir が与えられたら、承認した差分本文を成果物として保存し（AL-038）、
     適用ワーカーが patch_digest と照合して使えるようにする。
@@ -427,6 +540,7 @@ def approve_patch(
             subject_digest=summary.digest,
             policy_digest=policy_digest,
             created_at=now,
+            expires_at=expires_at,
         )
     )
     record_audit(
@@ -444,6 +558,58 @@ def approve_patch(
         },
     )
     return repair
+
+
+def require_patch_approval(
+    db: Session,
+    repair: Repair,
+    *,
+    policy_digest: str | None,
+    action: str,
+    actor: str,
+    now: datetime,
+) -> None:
+    """差分の承認がまだ有効かを確かめる（AL-120 / G5-F3、02-design §4「変更で承認失効」）。
+
+    適用（verify-run）・確認・公開の前に呼ぶ。承認（kind=patch のうち最新）が無い・承認した差分の
+    ダイジェストが repair の差分と違う・承認時のポリシーのダイジェストが今のポリシーと違う
+    （ポリシーが変わった）・承認の期限が過ぎた、のどれかなら監査に denied と理由を残して拒否する
+    （`approval_stale`）。repair の状態は変えない（承認し直すには修正案を作り直す）。
+    """
+
+    from .db.models import Approval
+
+    approval = db.scalars(
+        select(Approval)
+        .where(Approval.repair_id == repair.id, Approval.kind == "patch")
+        .order_by(Approval.created_at.desc())
+        .limit(1)
+    ).first()
+    reason: str | None = None
+    if (
+        approval is None
+        or repair.patch_digest is None
+        or approval.subject_digest != repair.patch_digest
+    ):
+        reason = "approval_missing"
+    elif policy_digest is None or approval.policy_digest != policy_digest:
+        reason = "approval_policy_changed"
+    elif approval.expires_at is not None and approval.expires_at <= now:
+        reason = "approval_expired"
+    if reason is None:
+        return
+    record_audit(
+        db,
+        actor=actor,
+        action=action,
+        entity_type="repair",
+        entity_id=str(repair.id),
+        outcome=AuditOutcome.DENIED,
+        at=now,
+        metadata={"reason": reason},
+    )
+    db.commit()
+    raise RepairError("approval_stale", f"patch approval is no longer valid: {reason}")
 
 
 def record_verification(
@@ -557,8 +723,11 @@ def record_publish(
     actor: str,
     now: datetime,
     actual_head: str | None,
+    policy_digest: str | None,
 ) -> Repair:
     """公開（ブランチ/PR）の判定と記録（AL-022）。main 禁止・検証済み・SHA一致のみ。
+
+    policy_digest は今のポリシーのダイジェスト。差分の承認が今も有効でなければ拒否する（AL-120）。
 
     実際の push/PR 作成は公開アダプター（権限分離）が行う。ここは判定・状態遷移・監査。
     """
@@ -574,6 +743,9 @@ def record_publish(
 
     if repair.status not in (RepairStatus.VERIFIED.value, RepairStatus.AWAITING_PUBLISH.value):
         raise RepairError("not_verified", "repair must be verified before publishing")
+    require_patch_approval(
+        db, repair, policy_digest=policy_digest, action="repair.publish", actor=actor, now=now
+    )
     # 申告された head_sha だけでなく、対象リポジトリの実際の HEAD とも照合する
     # （レッドチーム: 申告値を承認時 SHA にするだけで「HEAD 一致」を通過できた）。
     # 実 HEAD が読めなければ空として扱い、不正 SHA で拒否する（fail-closed）。

@@ -78,6 +78,31 @@ _IMAGE_REF: Final = re.compile(
 )
 
 
+# -- 使ってよいかの判定（AL-119 / AL-101 G4-F8・F9。ADR-022 は差し戻し） -----------------------
+#
+# Codex のコンテナは宛先を制限しない網（bridge）と利用者の認証ファイルを持ち、シェル道具が本当に
+# 動かないかは未検証。Claude Code はホストで隔離なしに動き、道具の無効化を本物の CLI で
+# 確かめていない。
+# プロンプト注入で、承認していない宛先へ送られうる。そのため次の 2 つが揃うまで使わない:
+# 1. 運用者の了承（設定 accept_agent_cli_providers = true）
+# 2. 隔離の検証（外向き通信の許可リストと、本物の CLI での受入試験）。製品には実測の仕組みが
+#    まだ無く、常に未検証として扱う（試験だけが test_only_agent_cli_isolation_verified で開ける）
+AGENT_CLI_NOT_ACCEPTED: Final = "agent_cli_not_accepted"
+AGENT_CLI_ISOLATION_UNVERIFIED: Final = "agent_cli_unverified"
+
+
+def agent_cli_refusal(provider: str, *, accepted: bool, isolation_verified: bool) -> str | None:
+    """AI エージェント CLI を使えない理由（使えるとき・CLI でないときは None）。既定は拒否。"""
+
+    if provider not in CLI_PROVIDERS:
+        return None
+    if accepted is not True:
+        return AGENT_CLI_NOT_ACCEPTED
+    if isolation_verified is not True:
+        return AGENT_CLI_ISOLATION_UNVERIFIED
+    return None
+
+
 def _int_in(v: object, lo: int, hi: int) -> bool:
     return isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi
 

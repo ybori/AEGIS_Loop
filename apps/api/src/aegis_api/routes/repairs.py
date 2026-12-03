@@ -23,10 +23,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import and_, or_, select
 
 from aegis_adapters.base import ScannerAdapter
+from aegis_adapters.model import BudgetExceeded
 from aegis_adapters.model_factory import build_model_adapter, send_digest, send_preview
-from aegis_adapters.model_remote import CLI_PROVIDERS, ModelConfig
+from aegis_adapters.model_remote import CLI_PROVIDERS, PRICE_UNKNOWN, ModelConfig
 from aegis_core.safety import Operation, Reason, SafetyContext, evaluate
-from aegis_core.states import VerificationResult
+from aegis_core.states import RepairStatus, VerificationResult
 from aegis_core.verification import ResultBasis, SideResult, TestOutcome, VerificationInput
 from aegis_core.verification_texts import VerificationTexts
 
@@ -40,13 +41,16 @@ from ..policy import latest_policy, to_snapshot
 from ..registration import registered_root_intact
 from ..repairs import (
     RepairError,
+    SendLimits,
     ai_calls_used,
     approve_patch,
     build_model_input,
     create_draft,
     finding_path,
     record_publish,
+    record_send_denial,
     record_verification,
+    require_patch_approval,
     send_to_model,
     spent_ai_cost_micros,
 )
@@ -122,6 +126,32 @@ def _call_budget(
     return True, remaining, units
 
 
+def _send_limits(db: DB, project_id: uuid.UUID, policy: Policy, config: ModelConfig) -> SendLimits:
+    """送信の可否に使う予算を、その時点の DB から数え直す（NFR05、AL-119 / G4-F14）。
+
+    送信時の判定（ロックの前と後）の両方で呼ぶ。判定に使ったポリシー版が最新でなくなっていたり
+    取り消されていたりすれば送らない（判定から送信までの間の変更）。
+    """
+
+    current = latest_policy(db, project_id)
+    if current is None or current.id != policy.id:
+        raise BudgetExceeded("policy_changed")
+    if current.revoked_at is not None:
+        raise BudgetExceeded(Reason.POLICY_REVOKED.value)
+    # 現在のポリシー版の作成以降に使った額を差し引く（NFR05、赤チーム: 予算が累積されなかった）。
+    # 送信中の予約（ModelRun pending の見積もり額）も使った額に含まれる
+    budget = (
+        None
+        if policy.max_ai_cost_micros is None
+        else Decimal(
+            max(0, policy.max_ai_cost_micros - spent_ai_cost_micros(db, project_id, policy))
+        )
+        / Decimal(1_000_000)
+    )
+    calls_required, calls_remaining, call_units = _call_budget(db, project_id, policy, config)
+    return SendLimits(budget, calls_required, calls_remaining, call_units)
+
+
 def _policy_snapshot(db: DB, project_id: uuid.UUID):  # type: ignore[no-untyped-def]
     pol: Policy | None = latest_policy(db, project_id)
     return pol, to_snapshot(pol)
@@ -189,7 +219,12 @@ def request_repair(
         raise ApiError(403, "ai_disabled", "AI is not enabled by policy")
     # 下書きは費用を伴わないため期限・取消・登録のみ判定（送信時に操作・予算まで判定）
     _require_policy(db, finding.project_id, now, Operation.REQUEST_AI_REPAIR, full=False)
-    destination = request.app.state.settings.model.destination()
+    settings = request.app.state.settings
+    # AL-119（G4-F8・F9）: 隔離が未検証の AI エージェント CLI へは下書きも作らない
+    refusal = settings.agent_cli_refusal
+    if refusal is not None:
+        raise ApiError(403, "agent_cli_disabled", f"agent CLI provider is disabled: {refusal}")
+    destination = settings.model.destination()
     model_input = build_model_input(
         finding, body.code_excerpt, body.summary, finding_path(db, finding)
     )
@@ -239,9 +274,24 @@ def send_repair(
     _pol, snap = _policy_snapshot(db, finding.project_id)
     if snap is None or _pol is None:
         raise ApiError(403, "no_policy", "no policy")
-    _require_policy(db, finding.project_id, now, Operation.REQUEST_AI_REPAIR, full=True)
-    config = request.app.state.settings.model
+    settings = request.app.state.settings
+    config = settings.model
     destination = config.destination()
+    try:
+        _require_policy(db, finding.project_id, now, Operation.REQUEST_AI_REPAIR, full=True)
+    except ApiError as e:
+        # AL-119（G4-F16）: 下書きのあとに許可が取り消された等の拒否も監査に残す
+        db.rollback()
+        reason = e.message.split(": ", 1)[-1]
+        record_send_denial(db, repair, reason, destination, actor=session.actor, now=now)
+        raise
+    # AL-119（G4-F8・F9）: 隔離が未検証の AI エージェント CLI へは送らない。
+    # （G4-F11）端末外の HTTP 提供元で単価 0 なら送らない（設定の読み込みで拒否済みの多重防御）
+    refusal = settings.agent_cli_refusal or (PRICE_UNKNOWN if config.price_missing else None)
+    if refusal is not None:
+        db.rollback()
+        record_send_denial(db, repair, refusal, destination, actor=session.actor, now=now)
+        raise ApiError(403, "send_not_allowed", f"external send not allowed: {refusal}")
     path = finding_path(db, finding)
     # 承認は draft 時に保存した send_digest と照合する（内容・送信先が変われば承認失効）。
     if body.code_excerpt is None and body.summary is None:
@@ -253,32 +303,25 @@ def send_repair(
     else:
         model_input = build_model_input(finding, body.code_excerpt or "", body.summary or "", path)
         verify_content = True
-    # 現在のポリシー版の作成以降に使った額を差し引く（NFR05、赤チーム: 予算が累積されなかった）
-    budget = (
-        None
-        if _pol.max_ai_cost_micros is None
-        else Decimal(
-            max(0, _pol.max_ai_cost_micros - spent_ai_cost_micros(db, finding.project_id, _pol))
-        )
-        / Decimal(1_000_000)
-    )
-    calls_required, calls_remaining, call_units = _call_budget(db, finding.project_id, _pol, config)
+    policy, project_id = _pol, finding.project_id
     try:
         repair, proposal = send_to_model(
             db,
             repair,
-            model=build_model_adapter(config),
+            model=build_model_adapter(
+                config,
+                agent_cli_accepted=settings.accept_agent_cli_providers,
+                agent_cli_isolation_verified=settings.test_only_agent_cli_isolation_verified,
+            ),
             model_input=model_input,
             approved_digest=body.approved_digest,
             ai_enabled=snap.ai_enabled,
-            budget_remaining=budget,
+            limits=lambda: _send_limits(db, project_id, policy, config),
+            policy_digest=policy.digest,
             actor=session.actor,
             now=now,
             destination=destination,
             verify_content=verify_content,
-            calls_required=calls_required,
-            calls_remaining=calls_remaining,
-            call_units=call_units,
         )
     except RepairError as e:
         db.rollback()
@@ -330,6 +373,7 @@ def approve_repair(
             actor=session.actor,
             now=now,
             artifacts_dir=request.app.state.settings.artifacts_dir,
+            expires_at=pol.expires_at,  # AL-120: 承認はポリシーより長く生きない
         )
     except RepairError as e:
         db.rollback()
@@ -391,7 +435,19 @@ def verify_repair(
     finding = db.get(Finding, repair.finding_id)
     if finding is None:
         raise ApiError(404, "not_found", "finding not found")
-    _require_policy(db, finding.project_id, now, Operation.VERIFY_REPAIR, full=False)
+    pol = _require_policy(db, finding.project_id, now, Operation.VERIFY_REPAIR, full=False)
+    if repair.status == RepairStatus.APPROVED.value:
+        try:  # AL-120: ポリシーが変わった・期限が過ぎた承認では確認しない
+            require_patch_approval(
+                db,
+                repair,
+                policy_digest=pol.digest,
+                action="repair.verify",
+                actor=session.actor,
+                now=now,
+            )
+        except RepairError as e:
+            raise ApiError(409, e.code, e.message) from e
     vin = VerificationInput(
         baseline=SideResult(
             scan_succeeded=body.baseline_scan_succeeded,
@@ -486,12 +542,18 @@ def run_verify_repair(
             static_boundary=state.static_boundary,
             scanners=scanners,
             test_runner=runner,
+            allowed_roots=settings.allowed_roots,
             actor=session.actor,
             now=now,
         )
     except RepairError as e:
         db.rollback()
-        status = {"not_found": 404, "verify_not_allowed": 403, "not_approved": 409}.get(e.code, 422)
+        status = {
+            "not_found": 404,
+            "verify_not_allowed": 403,
+            "not_approved": 409,
+            "approval_stale": 409,
+        }.get(e.code, 422)
         raise ApiError(status, e.code, e.message) from e
     return VerifyOut(
         id=repair.id,
@@ -503,10 +565,10 @@ def run_verify_repair(
     )
 
 
-def _actual_head(project: Project) -> str | None:
-    """登録済みリポジトリの実 HEAD。すり替え検知・読み取り失敗は None（fail-closed）。"""
+def _actual_head(project: Project, allowed_roots: tuple[Path, ...]) -> str | None:
+    """登録済みリポジトリの実 HEAD。すり替え・許可ルート外・読み取り失敗は None（fail-closed）。"""
 
-    if not registered_root_intact(project.root_ref):
+    if not registered_root_intact(project.root_ref, allowed_roots):
         return None
     try:
         return resolve_commit(Path(project.root_ref), "HEAD")
@@ -525,6 +587,7 @@ class PublishRequestBody(BaseModel):
 def publish_repair(
     repair_id: uuid.UUID,
     body: PublishRequestBody,
+    request: Request,
     session: CurrentSession,
     db: DB,
     now: Now,
@@ -536,7 +599,7 @@ def publish_repair(
     project = db.get(Project, finding.project_id) if finding else None
     if finding is None or project is None:
         raise ApiError(404, "not_found", "finding not found")
-    _require_policy(db, project.id, now, Operation.PUBLISH_BRANCH, full=False)
+    pol = _require_policy(db, project.id, now, Operation.PUBLISH_BRANCH, full=False)
     try:
         record_publish(
             db,
@@ -546,7 +609,8 @@ def publish_repair(
             publish_approved=body.publish_approved,
             actor=session.actor,
             now=now,
-            actual_head=_actual_head(project),
+            actual_head=_actual_head(project, request.app.state.settings.allowed_roots),
+            policy_digest=pol.digest,
         )
     except RepairError as e:
         db.rollback()

@@ -1,6 +1,6 @@
 """AL-014 / T06: 実 Docker での Gitleaks アダプター検証。
 
-Docker が無ければ skip。環境依存のため safety マーカーは付けない（マスク・写像ロジック
+Docker が無ければ skip。safety 付き（AL-115、SKIP 不可）。（マスク・写像ロジック
 自体は Docker 非依存・safety の test_gitleaks_adapter.py で保証する）。
 
 合成ファイル（ダミー秘密値を含む）は実行時に tmp 配下へ生成し、リポジトリには入れない
@@ -18,6 +18,9 @@ import pytest
 
 from aegis_adapters.base import ScanRequest
 from aegis_adapters.gitleaks import GITLEAKS_IMAGE, GitleaksDockerRunner, GitleaksScanner
+
+# AL-115: 実 Docker の安全試験。SKIP はリリース不可（CI が固定イメージを取得）
+pytestmark = pytest.mark.safety
 
 DOCKER = shutil.which("docker")
 

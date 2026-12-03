@@ -72,11 +72,15 @@ _HKDF_INFO_DATA = b"AEGISBK1 data-key aes-256-gcm"
 
 # 「停止時」の担保（ADR-025 §2）。queued は実行前のため可
 BUSY_RUN_STATUSES = (RunStatus.POLICY_CHECK, RunStatus.RUNNING, RunStatus.NORMALIZING)
-# 追記専用・終端不変のトリガー（0001 / 0006）。定義がマイグレーションと一致することを確認する
+# 追記専用・終端不変のトリガー（0001 / 0006 / 0007）。定義がマイグレーションと一致することを確認する
 REQUIRED_TRIGGERS = (
     "trg_audit_events_no_update",
     "trg_audit_events_no_delete",
     "trg_runs_terminal_immutable",
+    "trg_audit_events_no_replace",
+    "trg_runs_no_replace_insert",
+    "trg_runs_no_replace_update",
+    "trg_runs_terminal_no_delete",
 )
 AUDIT_ACTOR = "cli"
 

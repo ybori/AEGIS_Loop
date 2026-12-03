@@ -40,7 +40,13 @@ def _setup(
     allowed = tmp_path / "work"
     allowed.mkdir()
     for h in make_harness(
-        tmp_path, allowed_roots=(allowed,), accept_static_container_boundary=True, model=cfg
+        tmp_path,
+        allowed_roots=(allowed,),
+        accept_static_container_boundary=True,
+        model=cfg,
+        # AL-119: CLI は了承と隔離の検証が無ければ使えない。隔離の実測は無いため、試験だけが開ける
+        accept_agent_cli_providers=True,
+        test_only_agent_cli_isolation_verified=True,
     ):
         csrf, _pid, fid = _seed(h, allowed, ai=True, budget_micros=budget)
         yield h, csrf, fid
@@ -133,7 +139,13 @@ def test_call_budget_exhausted_including_failed_calls(tmp_path: Path) -> None:
         assert repairs[0].status == "draft"
         assert json.loads(audits[-1].metadata_redacted)["reason"] == "cli_exit_nonzero"
         fake.path.write_text(fake.path.read_text().replace("sys.exit(2)", "sys.exit(0)"))
-        assert _send(h, csrf, draft).status_code == 202  # 2 回目（失敗も 1 回と数える）
+        # AL-119（G4-F10）: 同じ承認での再送は拒否（送らない）。再送には新しい下書きと承認が要る
+        r = _send(h, csrf, draft)
+        assert r.status_code == 403 and "send_approval_used" in r.json()["message"]
+        assert len(fake.calls()) == 1
+        assert (
+            _send(h, csrf, _draft(h, csrf, fid)).status_code == 202
+        )  # 2 回目（失敗も 1 回と数える）
         r = _send(h, csrf, _draft(h, csrf, fid))
         assert r.status_code == 403 and "ai_call_budget_exhausted" in r.json()["message"]
         assert len(fake.calls()) == 2
