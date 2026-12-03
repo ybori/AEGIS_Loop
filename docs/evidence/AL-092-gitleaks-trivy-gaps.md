@@ -183,7 +183,9 @@ scripts/check-python.sh -q -rs
   `@octokit/auth-token/README.md` を除外、`.bb`・`.bbappend`・`.bbclass`・`.inc` で特定の行（`LICENSE`・`SRC` 等の代入）を除外。
   ファイル全体を飛ばすものではない（他のルールは検査する）ので欠けには数えていない。global の内容の許可リスト（`regexes`・`stopwords`）も残す。
 - Trivy で数える依存定義ファイルは §3.2 の 13 種と pip の依存一覧の名前だけ。Java（`pom.xml`・`gradle.lockfile`・jar）・.NET・Dart・
-  Elixir・Swift・Conan・Julia・conda 等のファイルは数えていない（実測していないため）。`pyproject.toml`・`package.json`・`Pipfile`・
+  Elixir・Swift・Conan・Julia・conda 等のファイルは数えていない（実測していないため）。（後に AL-121 の再々レビューの対応で
+  conda の `environment.yml`・`pom.xml`・`packages.config`・`build.gradle`・`*.csproj`・`*.gemspec` 等を実測し、扱いを変えた。
+  `docs/evidence/AL-121-scanner-gaps.md` §10）`pyproject.toml`・`package.json`・`Pipfile`・
   `setup.py`・`requirements.in`・`constraints.txt` 等の入力側の定義も数えない。
 - `requirements.txt` の中の版の固定が無い行（`flask`・`requests>=2.0`）は、他の行に固定があれば Results に出るので欠けにならない
   （その行の依存は検査されない）。全行が固定なしまたはコメントだけの `requirements.txt` は `not_parsed` として partial になる（数えすぎる側）。

@@ -25,6 +25,13 @@
   （devDependencies・require-dev・Poetry と uv の dev グループ・Cargo の dev/build-dependencies 等）
   を照合しない。それらにだけ書いた依存のある定義は ``dev_dependency`` の欠けに数える
   （AL-121 再レビュー R4-N2。実測）。
+- AL-121 再々レビュー（2026-12-03）: conda の ``environment.yml``・``environment.yaml`` は、Trivy が
+  読んでも脆弱性と照合しない（SBOM にだけ使う。実測）ので、依存を定義していれば ``sbom_only``。
+  pip と行がずれる requirements.txt（CR・VT・FF・NEL・LS 等・utf-8 以外の符号化の宣言）、
+  変数の版・親の POM・test の scope 等のある ``pom.xml``、ローカルの ``replace`` のある
+  ``go.mod`` は、Trivy が読んでも全ての依存が照合されたかを確かめられないので
+  ``unverified_manifest``。
+  Trivy が読まない ``build.gradle``・``*.csproj``・``*.gemspec`` 等は ``no_lockfile``。
 - 運用の構成（scanners_for_profile）では、脆弱性 DB の本体（``db/trivy.db``）が下限より小さい・
   無いときも partial にする（AL-121 / G6-F9。中身の無い DB で「0 件」を合格にしない）。
 """
@@ -365,9 +372,11 @@ def _misconfig_observation(target: str, mis: dict[str, object]) -> Observation:
 # （Trivy が読んだファイル）と突き合わせる。版 0.76.2 の各解析器の Required() を読み、固定イメージで
 # 実測した（docs/evidence/AL-092-gitleaks-trivy-gaps.md）。ファイル名を変えて読ませることはしない。
 
-# Trivy 0.76.2 が名前の完全一致で読み、1 ファイルで 1 つの Target になるもの（実測した 13 種）。
+# Trivy 0.76.2 が名前の完全一致で読み、1 ファイルで 1 つの Target になるもの（実測した 13 種と、
+# AL-121 再々レビュー N3 で実測した pom.xml・packages.config。どれも壊れていると黙って飛ばす）。
 # pyproject.toml・package.json・Cargo.toml・composer.json・Pipfile・go.sum 等はロックファイルの補助
-# として読まれ、単独の Target にならないので数えない。
+# として読まれ、単独の Target にならないので数えない。conda の environment.yml は読まれるが脆弱性と
+# 照合しないので、ここではなく _conda_gaps で数える。
 TRIVY_LOCKFILE_NAMES: frozenset[str] = frozenset(
     {
         "requirements.txt",
@@ -383,6 +392,8 @@ TRIVY_LOCKFILE_NAMES: frozenset[str] = frozenset(
         "Cargo.lock",
         "Gemfile.lock",
         "composer.lock",
+        "pom.xml",
+        "packages.config",
     }
 )
 # PEP 751 の名前付きロックファイル（pylock.<name>.toml。name に "." を含まない）
@@ -556,12 +567,27 @@ _MANIFESTS: dict[str, tuple[frozenset[str], _NamesFn]] = {
 }
 
 
+# AL-121 再々レビュー（N3）: Trivy 0.76.2 が単独では読まない（実測: Results に出ない）他の生態系の
+# 定義。依存の名前は取り出さない（Gradle・MSBuild・Ruby のコードを解釈しない）ので、隣にロック
+# ファイルがあっても照合を確かめられず、常に no_lockfile（数えすぎの側）
+_UNREAD_MANIFEST_NAMES = frozenset({"build.gradle", "build.gradle.kts"})
+_UNREAD_MANIFEST_SUFFIXES = (".csproj", ".fsproj", ".vbproj", ".gemspec")
+
+
+def _names_unknown(_data: bytes, _rel: str, _reqs: frozenset[str]) -> trivy_deps.Declared | None:
+    return None
+
+
 def _manifest_spec(rel: str) -> tuple[frozenset[str], _NamesFn] | None:
     parts = rel.split("/")
     name, dirs = parts[-1], parts[:-1]
     spec = _MANIFESTS.get(name)
     if spec is not None:
         return spec
+    if name in _UNREAD_MANIFEST_NAMES or (
+        name.endswith(_UNREAD_MANIFEST_SUFFIXES) and name not in _UNREAD_MANIFEST_SUFFIXES
+    ):
+        return frozenset(), _names_unknown
     if _REQUIREMENTS_IN_LIKE.fullmatch(name) or (
         name.lower().endswith(".in") and dirs and dirs[-1].lower() == "requirements"
     ):
@@ -602,7 +628,10 @@ def _manifest_gaps(root: Path, recognized: set[str], reported: set[str]) -> tupl
         ):
             continue  # 入った後のパッケージの定義（ロックファイルと同じ扱い）
         lock_names, names_of = spec
-        declared = names_of((root / rel).read_bytes(), rel, requirements)
+        try:
+            declared = names_of((root / rel).read_bytes(), rel, requirements)
+        except RecursionError:
+            declared = None  # 解析できない定義は欠け（N5。例外を外に出さない）
         if declared is not None and not declared.names:
             continue  # 依存を定義していない
         locks = [
@@ -647,8 +676,49 @@ def _unpinned_gaps(recognized: set[str], reported: set[str], root: Path) -> int:
     count = 0
     for rel in sorted(recognized & reported):
         if rel.rsplit("/", 1)[-1] == "requirements.txt":
+            # Trivy の行（\n で区切る）で照合されない行。pip と行がずれうるファイルは、これに加えて
+            # ファイルごと unverified_manifest にも数える（N2）
             text = (root / rel).read_bytes().decode("utf-8", "replace")
             count += trivy_deps.analyze_requirements(text).unmatched
+    return count
+
+
+# AL-121 再々レビュー（N2・N3）: Trivy が読んだ（Results に出た）が、全ての依存を照合したかを確かめ
+# られないファイルの判定（ファイルの名前 → 中身で判定する関数）
+_UNVERIFIABLE: dict[str, Callable[[bytes], bool]] = {
+    "requirements.txt": trivy_deps.requirements_unverifiable,
+    "pom.xml": trivy_deps.pom_unverifiable,
+    "go.mod": trivy_deps.go_mod_unverifiable,
+}
+
+
+def _unverified_gaps(recognized: set[str], reported: set[str], root: Path) -> int:
+    """Trivy が読んだが照合を確かめられないファイルの数（unverified_manifest）。"""
+
+    count = 0
+    for rel in sorted(recognized & reported):
+        check = _UNVERIFIABLE.get(rel.rsplit("/", 1)[-1])
+        if check is not None and check((root / rel).read_bytes()):
+            count += 1
+    return count
+
+
+# AL-121 再々レビュー（N1）: conda の環境の定義。Trivy 0.76.2 は読むが、conda の依存を脆弱性と照合
+# しない（実測）。どの階層でも数える
+_CONDA_ENV_NAMES = frozenset({"environment.yml", "environment.yaml"})
+
+
+def _conda_gaps(root: Path) -> int:
+    """依存を定義していないと言い切れない conda の環境の定義の数（sbom_only）。"""
+
+    count = 0
+    for rel, size in coverage.snapshot_files(root).items():
+        if (
+            size
+            and rel.rsplit("/", 1)[-1] in _CONDA_ENV_NAMES
+            and not trivy_deps.conda_env_declares_nothing((root / rel).read_bytes())
+        ):
+            count += 1
     return count
 
 
@@ -674,6 +744,12 @@ def _dependency_gaps(report: dict[str, object], root: Path) -> dict[str, int]:
         counts[coverage.REASON_UNPINNED_DEPENDENCY] = unpinned
     if dev_only:
         counts[coverage.REASON_DEV_DEPENDENCY] = dev_only
+    conda = _conda_gaps(root)
+    if conda:
+        counts[coverage.REASON_SBOM_ONLY] = conda
+    unverified = _unverified_gaps(recognized, reported, root)
+    if unverified:
+        counts[coverage.REASON_UNVERIFIED_MANIFEST] = unverified
     return counts
 
 

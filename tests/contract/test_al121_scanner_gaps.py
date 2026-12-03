@@ -339,7 +339,13 @@ COVERED = {
 LOCKS_WITH_DEPENDENCY: dict[str, bytes] = {
     "requirements.txt": b"django==1.0\n",
     "poetry.lock": b'[[package]]\nname = "Django"\nversion = "1.0"\n',
-    "uv.lock": b'version = 1\n[[package]]\nname = "django"\nversion = "1.0"\n',
+    # AL-121 再々レビュー N7: root（source が virtual = "."）から辿れる形。root の無い以前の入力は
+    # 実 Trivy が読まない（test_al121_trivy_rereview.py の
+    # test_former_rootless_uv_lock_fixture_no_longer_covers）
+    "uv.lock": (
+        b'version = 1\n[[package]]\nname = "a"\nversion = "1"\nsource = { virtual = "." }\n'
+        b'dependencies = [{ name = "django" }]\n[[package]]\nname = "django"\nversion = "1.0"\n'
+    ),
     "pylock.toml": b'lock-version = "1.0"\n[[packages]]\nname = "django"\nversion = "1.0"\n',
     "pylock.dev.toml": b'lock-version = "1.0"\n[[packages]]\nname = "django"\nversion = "1.0"\n',
     "Pipfile.lock": b'{"_meta": {}, "default": {"django": {"version": "==1.0"}}, "develop": {}}',

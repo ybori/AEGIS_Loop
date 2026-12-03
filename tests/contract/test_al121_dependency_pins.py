@@ -93,13 +93,22 @@ UNMATCHED_LINES = {
 }
 
 
+# pip だけが行の区切りとみなす文字を含む形（AL-121 再々レビュー N2）
+PIP_SPLITS_LINE = frozenset({"vertical_tab"})
+
+
 @pytest.mark.parametrize("key", sorted(UNMATCHED_LINES))
 def test_unmatched_requirement_forms_are_counted(tmp_path: Path, key: str) -> None:
     body = ANCHOR + UNMATCHED_LINES[key] + b"\n"
     root = _write(tmp_path / "snap", {"requirements.txt": body})
     r = _tv(tmp_path, root, ["requirements.txt"])
     assert r.status is ScannerRunStatus.PARTIAL
-    assert r.coverage_gaps == (("unpinned_dependency", 1),)
+    expected: tuple[tuple[str, int], ...] = (("unpinned_dependency", 1),)
+    if key in PIP_SPLITS_LINE:
+        # AL-121 再々レビュー N2（厳しくする向きの変更）: pip は VT 等でも行を分けるので、Trivy と
+        # 依存の行がずれうる。行の数え方は変えず、ファイルも unverified_manifest に数える
+        expected += (("unverified_manifest", 1),)
+    assert r.coverage_gaps == expected
 
 
 # 実 Trivy 0.76.2 が照合した形（実測。§9）
@@ -535,8 +544,10 @@ def test_lockfile_in_another_directory_still_does_not_cover(tmp_path: Path) -> N
 def test_reasons_and_report_label() -> None:
     assert coverage.REASON_UNPINNED_DEPENDENCY == "unpinned_dependency"
     assert coverage.REASON_DEV_DEPENDENCY == "dev_dependency"
-    # 既存の理由の順は変えない（新しい理由は最後）
-    assert coverage.REASONS[-2:] == ("unpinned_dependency", "dev_dependency")
+    # 既存の理由の順は変えない（新しい理由は最後。AL-121 再々レビューで後ろに 2 つ足したので、
+    # 位置で確かめる）
+    assert coverage.REASONS[14:16] == ("unpinned_dependency", "dev_dependency")
+    assert coverage.REASONS[16:] == ("sbom_only", "unverified_manifest")
     assert "== で固定していない" in _SCANNER_GAP_LABELS["unpinned_dependency"]
     assert "照合しない" in _SCANNER_GAP_LABELS["dev_dependency"]
     assert "ロックファイルに無い" in _SCANNER_GAP_LABELS["no_lockfile"]
@@ -594,12 +605,21 @@ DEV_ONLY = {
         b'[project]\nname="app"\nversion="1"\ndependencies=["requests"]\n'
         b'[dependency-groups]\ndev=["pytest"]\n'
     ),
+    # AL-121 再々レビュー N7: Trivy は root（source が virtual = "."）の無い uv.lock を読まない
+    # （実測）ので、root と辺のある正しい形にした（期待は同じ）
     "uv/uv.lock": (
-        b'version = 1\n[[package]]\nname = "requests"\nversion = "2.19.0"\n'
+        b'version = 1\n[[package]]\nname = "app"\nversion = "1"\nsource = { virtual = "." }\n'
+        b'dependencies = [{ name = "requests" }]\n'
+        b'[package.dev-dependencies]\ndev = [{ name = "pytest" }]\n'
+        b'[[package]]\nname = "requests"\nversion = "2.19.0"\n'
         b'[[package]]\nname = "pytest"\nversion = "7.0.0"\n'
     ),
     "uvdev/pyproject.toml": b'[project]\nname="a"\n[tool.uv]\ndev-dependencies=["pytest==8.0"]\n',
-    "uvdev/uv.lock": b'version = 1\n[[package]]\nname = "pytest"\nversion = "8.0"\n',
+    "uvdev/uv.lock": (
+        b'version = 1\n[[package]]\nname = "a"\nversion = "0"\nsource = { virtual = "." }\n'
+        b'[package.dev-dependencies]\ndev = [{ name = "pytest" }]\n'
+        b'[[package]]\nname = "pytest"\nversion = "8.0"\n'
+    ),
     "rust/Cargo.toml": (
         b'[package]\nname="a"\n[dependencies]\nsmallvec="1"\n'
         b'[dev-dependencies]\nserde="1"\n[build-dependencies]\ncc="1"\n'

@@ -33,7 +33,12 @@ from aegis_adapters.gitleaks import (
     scanned_bytes,
 )
 from aegis_core.states import ScannerRunStatus
-from tests.contract.test_al121_dependency_pins import ANCHOR, MATCHED_LINES, UNMATCHED_LINES
+from tests.contract.test_al121_dependency_pins import (
+    ANCHOR,
+    MATCHED_LINES,
+    PIP_SPLITS_LINE,
+    UNMATCHED_LINES,
+)
 from tests.contract.test_al121_scanner_gaps import MANIFEST_ONLY
 from tests.contract.test_gitleaks_trivy_gaps import TOKEN_LINE
 from tests.integration.test_al099_gaps_docker import _trivy_packages
@@ -149,7 +154,12 @@ def test_real_trivy_matches_only_pinned_lines_and_adapter_never_undercounts(
     assert {k for k in UNMATCHED_LINES if matched[k]} == OVERCOUNTED
     r = _trivy(tmp_path, root)
     assert r.status is ScannerRunStatus.PARTIAL
-    assert r.coverage_gaps == (("unpinned_dependency", len(UNMATCHED_LINES)),)
+    # AL-121 再々レビュー N2（厳しくする向き）: VT の形のファイルは pip と行がずれうるので、
+    # ファイルも unverified_manifest に数える（行の数え方は変えない）
+    assert r.coverage_gaps == (
+        ("unpinned_dependency", len(UNMATCHED_LINES)),
+        ("unverified_manifest", len(PIP_SPLITS_LINE)),
+    )
 
 
 @needs_trivy

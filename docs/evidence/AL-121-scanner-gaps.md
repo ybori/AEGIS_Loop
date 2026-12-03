@@ -163,6 +163,7 @@ uv run pytest -q -rs tests/integration/test_al121_gaps_docker.py tests/integrati
 `docs/issues/AL-121.md` の「既知の制限」のとおり。要点: 書き出さなかった制御ファイルの中身は今も検査しない（欠けとして示すだけ）。
 読んだ量の照合は合計だけ。`no_lockfile` は同じディレクトリだけで照合する（workspace のメンバーは数えすぎる）。DB の下限は実測していない。
 依存の照合は名前と形の静的な判定で、Trivy が実際に照合したパッケージの一覧とは突き合わせていない（§9.4・AL-121.md）。
+conda の環境・推移的な依存・他の生態系の扱いは §10 と AL-121.md の「再々レビューの対応の制限」。
 
 ## 9. 再レビュー（2026-12-03、R4）の指摘への対応
 
@@ -320,3 +321,98 @@ uv run pytest -q tests/contract/test_al121_dependency_pins.py tests/contract/tes
 uv run pytest -q -rs tests/integration/test_al121_gaps_docker.py   # Docker と固定イメージが必要（取得しない）
 ```
 
+
+## 10. 再々レビュー（2026-12-03、ADR-034 条件 4）の指摘への対応
+
+対象: 独立した再々レビュー（AI のレビュー用エージェント、人間のレビューではない。報告はリポジトリの外）の N1（medium）・
+N2・N3・N4・N6・N7（low）・N5・N8・N9（info）。判定は FAIL（N1 が未解決）だった。ブランチ `claude/al-121-rereview-fixes`
+（基点 `501210f`）。依存の追加なし（Python 標準の `tokenize`・`unicodedata`・`io` を足しただけ）。ライセンスの変更なし。
+固定の引数（ADR-007 §3）は変えていない。
+
+### 10.1 実測（固定イメージ Trivy 0.76.2、`--pull never`・`--network none`・中身の無い DB、2026-12-03）
+
+製品の引数に `--list-all-pkgs` だけを足した Packages（版の無いものは `==None`）と、`--quiet` だけを外した記録（標準エラー）を見た。
+試験 `tests/integration/test_al121_trivy_rereview_docker.py` がこれらを毎回確かめる。
+
+| 対象 | 実測 |
+|---|---|
+| conda の `environment.yml`（版を固定した `numpy=1.21.0`・`pip:` の下の `flask==1.0`） | Packages には版つきで出るが、記録に `[conda-environment] Scanning packages for vulnerabilities` の直後に `WARN Conda package is supported for SBOM, not for vulnerability scanning`。**版があっても脆弱性と照合しない**（同じ実行の requirements.txt の `flask==1.0` は `[pip] Scanning packages` で照合の対象） |
+| conda の形 | `=`・`==`・空白区切り・build 文字列・`v`・`rc`・大文字は版つき、`>=`・`<`・`*`・`.post1`・`[version=…]` は版なし、`conda-forge::numpy` は名前に channel が残る。どれも照合しないので、アダプターは形を見ない |
+| conda の依存の無いファイル | `name:` だけ・`channels:` だけ・`dependencies: []`・別用途の YAML は Results に出ない。壊れた YAML・重複したキー・`pip:` の値が空のもの（他の依存があっても）も出ない |
+| requirements.txt の CR・VT・FF・NEL・LS・PS・FS・GS・RS・utf-7 と latin-1・cp1252 と未知の符号化の宣言 | どれも `gunicorn==21.2.0` だけを照合（pip 24.0 は再々レビューの `pip_parse.py` のとおり `django==1.11.0` も入れる）。CR の後に CRLF（`\r\r\n`）の形は django も照合した（アダプターは数えすぎる） |
+| `pom.xml` | `${lib.version}` は `com.example:lib==None`、版の無い依存は `a:b==None`、scope が test・provided の依存は出ない、壊れたものは Results に出ない。依存の無い POM も自身（`x:x==1`）で Results に出る |
+| `packages.config` | 正しいものは `Newtonsoft.Json==12.0.1`。壊れたもの・中身の空のものは Results に出ない |
+| `go.mod` | `replace … => ./third_party/text` の依存は照合されない。`replace … => example.com/fork/text v0.3.5` は置き換え先が版つきで出る。壊れたものは Results に出ない |
+| `build.gradle`・`build.gradle.kts`・`*.csproj`・`*.fsproj`・`*.vbproj`・`*.gemspec` だけ | Results に出ない |
+| uv.lock | root（`source` が `virtual = "."` か `editable = "."`）が無い・2 つあるものは Results に出ない。root の `dependencies` と `optional-dependencies` から辿れるものだけが出る。`dev-dependencies` だけの辺・名前の大文字小文字の違う辺（`Django` → `django`）は辿らない |
+
+### 10.2 変更
+
+| 指摘 | 以前（`501210f`） | 以後 | 場所 |
+|---|---|---|---|
+| N1 | `environment.y*ml` は数えない（success） | 依存を定義していないと言い切れなければ `sbom_only`（新しい理由。読んだと報告されても・壊れていても） | `trivy.py` の `_conda_gaps`、`trivy_deps.conda_env_declares_nothing` |
+| N2 | `\n` だけで行を分けて数える | pip とずれうるファイルは `unverified_manifest`（新しい理由。ファイルの数。行は従来どおり `unpinned_dependency` にも数える）。ロックファイルとして使わない | `trivy_deps.requirements_unverifiable`、`trivy.py` の `_unverified_gaps` |
+| N3 | `pom.xml`・`packages.config` は数えない。`go.mod` は読まれれば照合済み。`build.gradle` 等は数えない | 壊れた `pom.xml`・`packages.config` は `not_parsed`。確かめられない `pom.xml`・ローカルの `replace` の `go.mod` は `unverified_manifest`。`build.gradle`・`*.csproj` 等・`*.gemspec` は `no_lockfile` | `TRIVY_LOCKFILE_NAMES`、`trivy_deps.pom_unverifiable`・`go_mod_unverifiable`、`trivy.py` の `_manifest_spec` |
+| N5 | 入れ子の深い package-lock.json（v1）で `RecursionError` がアダプターの外に出る | 読めないロックファイル（`no_lockfile`） | `trivy_deps.lock_names`、`trivy.py` の `_manifest_gaps` |
+| N6 | `setup` の呼び出しが 1 つでもあり、バイト列 `requires` が無ければ「依存なし」 | 単純な setup.py（AL-121.md の条件）以外は名前を取り出せない（`no_lockfile`）。語は NFKC の後で探す | `trivy_deps._setup_source`・`_simple_setup_call`・`setup_py_names` |
+| N7 | uv.lock は名前があるかだけ | root から辿れる名前だけを照合済み。root が 1 つに決まらない・形の分からない辺は読めない | `trivy_deps._uv_lock` |
+| 表示 | — | `sbom_only`・`unverified_manifest` の表示を足し、`no_lockfile` の表示に `build.gradle`・`*.csproj`・`*.gemspec` を足した | `apps/api/src/aegis_api/reporting.py` の `_SCANNER_GAP_LABELS` |
+
+N4・N8・N9 は既知の制限に記録した（AL-121.md）。
+
+### 10.3 試験を先に書いた結果（`501210f` の `packages/`・`apps/` に、新しい・変えた試験を当てて実行。Docker を含む）
+
+| 試験 | 501210f | 以後 |
+|---|---|---|
+| `tests/contract/test_al121_trivy_rereview.py`（新規、safety） | 123 failed / 26 passed | 149 passed |
+| `tests/integration/test_al121_trivy_rereview_docker.py`（新規、safety、実 Trivy） | 6 failed / 2 passed | 8 passed（skip 0） |
+| `tests/contract/test_al121_dependency_pins.py`（既存の 2 件を厳しく、uv の入力を正しい形に） | 2 failed / 171 passed | 173 passed |
+| `tests/integration/test_al121_gaps_docker.py`（既存の 1 件を厳しく） | 1 failed / 7 passed | 8 passed（skip 0） |
+| `tests/contract/test_al121_scanner_gaps.py`（uv の入力を正しい形に。期待は同じ） | 84 passed | 84 passed |
+
+変更前に通った新しい試験は、従来どおりを求める対照（照合される `pom.xml`・遠くの `replace`・root から辿れる uv.lock・
+単純な setup.py・依存の無い conda のファイル・読める `packages.config` 等）。
+
+### 10.4 製品のアダプターでの前後（実 Trivy、`DockerTrivyRunner`・固定の引数。N5 だけは差し替えランナー）
+
+再々レビューの探り（`harness.py`・`p2_parsers.py`。パスだけをこの worktree に替えた）と、同じフィクスチャの比較の探り
+（リポジトリの外）で、`501210f` の `packages/`・`apps/` と以後を比べた。
+
+| フィクスチャ | 501210f | 以後 |
+|---|---|---|
+| N1: `environment.yml` の版なし・混在・**版を固定**・`environment.yaml`・`envs/dev/`・壊れた YAML（6 つ） | success・欠けなし | partial・`sbom_only` 1 |
+| N2: CR（コメント・マーカー）・VT・FF・NEL・LS・utf-7 の宣言（7 つ） | success・欠けなし | partial・`unverified_manifest` 1 |
+| N3: `pom.xml` の `${…}`・版なし・test の scope | success・欠けなし | partial・`unverified_manifest` 1 |
+| N3: 壊れた `pom.xml`・壊れた `packages.config` | success・欠けなし | partial・`not_parsed` 1 |
+| N3: ローカルの `replace` の `go.mod` | success・欠けなし | partial・`unverified_manifest` 1 |
+| N3: `build.gradle`・`app.csproj`・`x.gemspec` だけ | success・欠けなし | partial・`no_lockfile` 1 |
+| N6: おとりの setup と全角の別名・`__dict__` の呼び出し | success・欠けなし | partial・`no_lockfile` 1 |
+| N7: root から辿れない django の uv.lock | success・欠けなし | partial・`no_lockfile` 1 |
+| N5: 3,000 段の package-lock.json（v1） | `RecursionError` がアダプターの外に出る | partial・`no_lockfile` 1 |
+| 対照: 改行が `\n` の requirements.txt・照合される `pom.xml`・遠くの `replace`・root から辿れる uv.lock・依存の無い conda のファイル | success | success（変わらない） |
+
+再々レビューの `harness.py` の以後: success のまま残ったのは `gem_git_section`・`npm_devoptional`・`npm_nested_only`・
+`packages_config`・`poetry2_project_only`（どれも実 Trivy が定義の依存を版つきで照合した）、`go_116_no_sum`（N4。既知の制限）、
+`poetry2_mixed`（N8。既知の制限）。`req_utf8_bom` は従来どおり `unpinned_dependency` 1（数えすぎ）。`p2_parsers.py` の以後: 深い入れ子・
+10 MiB の入力はどれも欠けで 1.1 秒以内、`setup_py_not_executed` は success のまま（印のファイルは作られない）、
+`setup_py_decoy_*` は `no_lockfile`。
+
+### 10.5 結果（2026-12-03、この worktree）
+
+- `uv run ruff check .`: All checks passed（終了コード 0）
+- `uv run ruff format --check .`: 698 files already formatted（終了コード 0）
+- `uv run mypy`: Success: no issues found in 131 source files（終了コード 0）
+- `scripts/check-python.sh -q -rs` に AL-121・AL-099・Trivy・Gitleaks の試験 18 ファイル（Docker の試験を含む。下の再現手順）:
+  **688 passed, 1 skipped**、`safety tests: no skips`（終了コード 0）。skip は `test_trivy_docker.py`（safety なし）の本物の脆弱性 DB の
+  取得の失敗（この環境のネットワーク。§9.8 と同じ）。変更前の同じ 16 ファイル（新しい 2 ファイルを除く）は 531 passed, 1 skipped。
+- `tests/unit`・`tests/contract`・`tests/security`: 4811 passed（skip 0）
+- `scripts/check-python.sh` の全体（ADR-034 条件 3）は実行していない。
+
+### 10.6 再現手順
+
+```
+uv run pytest -q tests/contract/test_al121_trivy_rereview.py
+scripts/check-python.sh -q -rs tests/integration/test_al121_trivy_rereview_docker.py   # Docker と固定イメージが必要（取得しない）
+FILES="$(ls tests/*/*.py | grep -iE 'al121|trivy|gitleaks|al099' | tr '\n' ' ') tests/unit/test_al072_false_reject.py"
+scripts/check-python.sh -q -rs $FILES
+```
