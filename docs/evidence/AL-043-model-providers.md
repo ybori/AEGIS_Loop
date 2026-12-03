@@ -74,6 +74,7 @@ api_key_env = "AEGIS_OPENAI_API_KEY"
 input_micros_per_1k = 0      # 料金表から設定
 output_micros_per_1k = 0     # 料金表から設定
 ```
+（AL-119 追記: 端末外の宛先で単価が 0 のままだと、起動時に拒否する。料金表の値（1 以上）を入れること。）
 
 Anthropic（外部）:
 ```toml
