@@ -332,13 +332,49 @@ COVERED = {
 }
 
 
+# AL-121 再レビュー（R4-N2）: ロックファイルは定義の依存の名前を全て含むときだけ照合済み。以前の入力
+# （どのロックファイルも中身 x==1）は照合済みにしない（tests/contract/test_al121_dependency_pins.py
+# ::test_former_unrelated_lock_fixture_no_longer_covers）。
+# 定義（MANIFEST_ONLY の中身）の依存を含む、正しい形の合成のロックファイル
+LOCKS_WITH_DEPENDENCY: dict[str, bytes] = {
+    "requirements.txt": b"django==1.0\n",
+    "poetry.lock": b'[[package]]\nname = "Django"\nversion = "1.0"\n',
+    # AL-121 再々レビュー N7: root（source が virtual = "."）から辿れる形。root の無い以前の入力は
+    # 実 Trivy が読まない（test_al121_trivy_rereview.py の
+    # test_former_rootless_uv_lock_fixture_no_longer_covers）
+    "uv.lock": (
+        b'version = 1\n[[package]]\nname = "a"\nversion = "1"\nsource = { virtual = "." }\n'
+        b'dependencies = [{ name = "django" }]\n[[package]]\nname = "django"\nversion = "1.0"\n'
+    ),
+    "pylock.toml": b'lock-version = "1.0"\n[[packages]]\nname = "django"\nversion = "1.0"\n',
+    "pylock.dev.toml": b'lock-version = "1.0"\n[[packages]]\nname = "django"\nversion = "1.0"\n',
+    "Pipfile.lock": b'{"_meta": {}, "default": {"django": {"version": "==1.0"}}, "develop": {}}',
+    "package-lock.json": (
+        b'{"lockfileVersion": 3, "packages": {"": {},'
+        b' "node_modules/lodash": {"version": "4.17.4"}}}'
+    ),
+    "yarn.lock": b'# yarn lockfile v1\n\n\nlodash@4.17.4:\n  version "4.17.4"\n',
+    "pnpm-lock.yaml": (
+        b"lockfileVersion: '9.0'\n\npackages:\n\n  lodash@4.17.4:\n    resolution: {integrity: x}\n"
+    ),
+    "bun.lock": (
+        b'{\n  "lockfileVersion": 1,\n  "packages": {\n'
+        b'    "lodash": ["lodash@4.17.4", "", {}, "sha512-x"],\n  },\n}\n'
+    ),
+    "Cargo.lock": b'version = 3\n[[package]]\nname = "smallvec"\nversion = "1.6.0"\n',
+    "Gemfile.lock": b"GEM\n  remote: https://rubygems.org/\n  specs:\n    rack (2.0.1)\n",
+    "composer.lock": b'{"packages": [{"name": "guzzlehttp/guzzle", "version": "6.0.0"}]}',
+}
+
+
 @pytest.mark.parametrize("manifest", sorted(COVERED))
 def test_trivy_manifest_with_lockfile_in_same_dir_is_unchanged(
     tmp_path: Path, manifest: str
 ) -> None:
     lock = COVERED[manifest]
     content = MANIFEST_ONLY[manifest.rsplit("/", 1)[-1]]
-    root = _write(tmp_path / "snap", {manifest: content, lock: b"x==1\n"})
+    lock_content = LOCKS_WITH_DEPENDENCY[lock.rsplit("/", 1)[-1]]
+    root = _write(tmp_path / "snap", {manifest: content, lock: lock_content})
     r = _tv(tmp_path, root, [lock])
     assert (r.status, r.coverage_gaps, r.notes) == (ScannerRunStatus.SUCCESS, (), ())
 
