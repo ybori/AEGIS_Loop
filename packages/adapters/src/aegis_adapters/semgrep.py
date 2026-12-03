@@ -76,6 +76,12 @@ _TARGET_SUFFIXES: tuple[str, ...] = (".py", ".pyi", ".html", ".htm", ".jinja", "
 _NONSTANDARD_PY_SUFFIXES: tuple[str, ...] = (".pyw", ".py3")
 _SHEBANG_HEAD_BYTES = 256
 
+# AL-121（G6-F6）: 正常とみなす Semgrep の終了コード。Semgrep の文書の定義では、0 = 正常
+# （--error を付けなければ指摘があっても 0。1.187.0 の固定イメージで、指摘 1 件・構文エラー 1 件
+# でも 0 を実測）、1 = --error 指定時の指摘あり。2 以上（2 = 失敗、4 = 不正なパターン、7 = 全ルール
+# 不正 等）とシグナルでの終了は、JSON が読めても検査不能として扱う。
+_OK_EXIT_CODES = frozenset({0, 1})
+
 # 固定の semgrep 引数テンプレート（ADR-007 の必須フラグを含む）。対象パスは含めない。
 _SEMGREP_ARGS: tuple[str, ...] = (
     "semgrep",
@@ -541,6 +547,15 @@ class SemgrepScanner:
                 (),
                 duration_ms=duration_ms,
                 error_code="unparseable_output",
+                notes=(f"semgrep exited with code {proc.returncode}", *problems),
+            )
+        if proc.returncode not in _OK_EXIT_CODES:
+            # AL-121（G6-F6）: JSON が読めても、想定外の終了コードは検査不能（合格にしない）
+            return self._result(
+                ScannerRunStatus.ERROR,
+                (),
+                duration_ms=duration_ms,
+                error_code=f"nonzero_exit:{proc.returncode}",
                 notes=(f"semgrep exited with code {proc.returncode}", *problems),
             )
 

@@ -27,6 +27,7 @@ from aegis_adapters.gitleaks import GitleaksScanner
 from aegis_adapters.trivy import TrivyScanner
 from aegis_core.redaction import redact_text
 from aegis_core.states import ScannerRunStatus
+from tests.gitleaks_support import all_bytes, stats_stderr
 
 pytestmark = pytest.mark.safety
 
@@ -280,7 +281,10 @@ class JsonGitleaksRunner:
         self, args: list[str], *, input_mount: str | None = None
     ) -> subprocess.CompletedProcess[str]:
         return subprocess.CompletedProcess(
-            args=["docker"], returncode=self.returncode, stdout=self.stdout, stderr=""
+            args=["docker"],
+            returncode=self.returncode,
+            stdout=self.stdout,
+            stderr=stats_stderr(all_bytes(input_mount)),  # 全て読んだという記録（AL-121）
         )
 
 

@@ -3,6 +3,9 @@
 AI が提案した差分を適用する前に検証する。方針:
 - unified diff のみ受け付け、変更対象ファイルを抽出する。
 - 禁止パス（テスト・CI・設定・秘密・ロックファイル・固定テストマニフェスト等）の変更を拒否。
+  テスト・CI の定義・コンテナの定義・環境と依存のファイルは、木のどこにあっても拒否する（AL-120 /
+  G5-F1。直下の `tests/` 等だけでなく `src/pkg/tests/`・`app/test_x.py`・`.gitea/workflows/`・
+  `Dockerfile.dev`・`compose.yaml`・`.envrc`・`requirements-dev.txt` 等）。
 - リポジトリ直下の標準ライブラリ名のファイル（`pprint.py`・`json/__init__.py` 等）の
   変更を拒否（AL-057）。
 - サイズ上限（変更行数・ファイル数）を超える差分を拒否。
@@ -99,7 +102,78 @@ FORBIDDEN_NAMES: frozenset[str] = frozenset(
         "trivy.yaml",
         "sitecustomize.py",
         "usercustomize.py",
+        # AL-120（G5-F1）: 環境・依存・ビルドとテストの設定（木のどこでも）
+        ".envrc",  # direnv がディレクトリに入ると実行する
+        ".npmrc",
+        ".pypirc",
+        "pip.conf",
+        "pipfile",
+        "noxfile.py",
+        "gnumakefile",
+        ".coveragerc",
+        ".dockerignore",
+        ".python-version",
+        ".gitattributes",
+        ".gitmodules",
+        "pnpm-lock.yaml",
+        "go.sum",
     }
+)
+# AL-120（G5-F1）: 木のどこにあっても、この名前のディレクトリの中は禁止する（パスの途中の要素を
+# 小文字で比較）。テスト（入れ子のテストの階層も、固定テストと同じく修正の差分で変えさせない）・
+# CI の定義・開発コンテナ・エディタの自動実行の設定・依存の一覧。
+FORBIDDEN_DIR_NAMES: frozenset[str] = frozenset(
+    {
+        # `testing/` は含めない（AL-086 の試験が `Testing/helpers.py` を普通のパスとして受け付ける
+        # ことを求める。中のテストのファイルは名前の形で拒否する）
+        "tests",
+        "test",
+        "security_tests",
+        ".git",
+        ".github",
+        ".gitea",
+        ".forgejo",
+        ".gitlab",
+        ".circleci",
+        ".buildkite",
+        ".azure-pipelines",
+        ".woodpecker",
+        ".semaphore",
+        ".tekton",
+        ".devcontainer",
+        ".vscode",
+        "requirements",
+    }
+)
+# AL-120（G5-F1）: CI・コンテナの YAML の定義。拡張子は `.yml`・`.yaml` のどちらも禁止する
+# （木のどこでも）
+FORBIDDEN_YAML_STEMS: frozenset[str] = frozenset(
+    {
+        ".travis",
+        "bitbucket-pipelines",
+        ".drone",
+        "appveyor",
+        ".appveyor",
+        ".cirrus",
+        ".woodpecker",
+        "buildspec",
+        "cloudbuild",
+        ".gitlab-ci",
+        "azure-pipelines",
+        ".pre-commit-config",
+        "compose",
+        "docker-compose",
+    }
+)
+# AL-120（G5-F1）: 名前の形で禁止するファイル（小文字にした名前全体に一致させる。木のどこでも）
+_FORBIDDEN_NAME_SHAPES = re.compile(
+    r"(?:docker|container)file(?:\..*)?"  # Dockerfile・Dockerfile.dev・Containerfile.ci
+    r"|.+\.(?:docker|container)file"  # app.Dockerfile
+    r"|(?:docker-)?compose[.-].*\.ya?ml"  # docker-compose.override.yml・compose.prod.yaml
+    r"|\.env\..+"  # .env.local・.env.production
+    r"|(?:requirements|constraints).*\.txt"  # requirements-dev.txt・constraints.txt
+    # テストのファイル（pytest の既定の探索: test_*.py・*_test.py。Django の tests.py）
+    r"|test_.*\.py|tests?\.py|.+_tests?\.py"
 )
 # 標準ライブラリのモジュール名（小文字）。リポジトリ直下の `<名前>.py` と `<名前>/__init__.py` は
 # 隔離テスト実行の sys.path で標準ライブラリと同じ名前空間に並ぶ。実行スクリプトは標準ライブラリを
@@ -255,7 +329,16 @@ def _is_forbidden(path: str) -> bool:
     name = norm.rsplit("/", 1)[-1]
     if norm.startswith("/") or ".." in norm.split("/"):
         return True
-    if name.lower() in FORBIDDEN_NAMES:
+    lname = name.lower()
+    if lname in FORBIDDEN_NAMES:
+        return True
+    # AL-120（G5-F1）: テスト・CI・コンテナ・環境と依存のファイルは木のどこでも禁止する
+    if any(part.lower() in FORBIDDEN_DIR_NAMES for part in norm.split("/")[:-1]):
+        return True
+    stem, dot, ext = lname.rpartition(".")
+    if dot and ext in ("yml", "yaml") and stem in FORBIDDEN_YAML_STEMS:
+        return True
+    if _FORBIDDEN_NAME_SHAPES.fullmatch(lname):
         return True
     if _shadows_stdlib(norm):
         return True

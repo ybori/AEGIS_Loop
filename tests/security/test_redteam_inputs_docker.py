@@ -1,6 +1,6 @@
 """赤チーム検証（テスト偽装・検査器の抑制）のうち、実コンテナが必要な回帰テスト。
 
-docker または固定イメージが無ければ skip する。環境依存のため safety マーカーは付けない
+docker または固定イメージが無ければ skip する。safety 付き（AL-115、SKIP 不可）。
 （判定ロジック自体は tests/security/test_redteam_inputs.py の safety テストで検証する）。
 """
 
@@ -16,6 +16,9 @@ from aegis_adapters.base import ScanRequest
 from aegis_api.test_runner import TEST_IMAGE, ContainerUnittestRunner
 from aegis_core.states import ScannerRunStatus
 from aegis_core.verification import TestOutcome as Outcome
+
+# AL-115: 実 Docker の安全試験。SKIP はリリース不可（CI が固定イメージを取得）
+pytestmark = pytest.mark.safety
 
 
 def _image_ready() -> bool:

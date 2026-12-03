@@ -38,6 +38,13 @@ REASON_WIDE_ENCODING = "wide_encoding"
 REASON_INCLUDE_NOT_FOLLOWED = "include_not_followed"
 # Semgrep: Python のコードだが Python の対象と見なされない名前（.pyw・.py3・.PY・シバンのみ等）
 REASON_NONSTANDARD_PYTHON_NAME = "nonstandard_python_name"
+# AL-121（G6-F1・G7-F7）Gitleaks: 検査器の制御ファイルの名前（どの階層でも・正規化の後の名前でも）
+# のため、スナップショットに書き出さなかった（＝秘密情報を検査していない）ファイル
+REASON_WITHHELD_CONTROL_FILE = "withheld_control_file"
+# AL-121（G6-F3）Trivy: 依存を定義しているが、Trivy が読むロックファイルが同じディレクトリに無い
+# ファイル（pyproject.toml・setup.py・setup.cfg・Pipfile・package.json 等。
+# Trivy は単独では読まない）
+REASON_NO_LOCKFILE = "no_lockfile"
 REASONS: tuple[str, ...] = (
     REASON_DEFAULT_IGNORE,
     REASON_TOO_LARGE,
@@ -51,6 +58,8 @@ REASONS: tuple[str, ...] = (
     REASON_WIDE_ENCODING,
     REASON_INCLUDE_NOT_FOLLOWED,
     REASON_NONSTANDARD_PYTHON_NAME,
+    REASON_WITHHELD_CONTROL_FILE,
+    REASON_NO_LOCKFILE,
 )
 
 # Semgrep 1.187.0（固定イメージ）が既定で検査しないディレクトリ名（どの深さでも。

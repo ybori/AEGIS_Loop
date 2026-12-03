@@ -51,8 +51,15 @@ class SnapshotError(RuntimeError):
     pass
 
 
-# 設計上意図して書き出さないもの（検査範囲の欠けではない）。それ以外の除外は「未検査」。
-BY_DESIGN_SKIPS = frozenset({"symlink", "scanner_control_file"})
+# 制御ファイルの名前のため書き出さなかったファイルの理由。
+# AL-121（G6-F1・G7-F7）: どの階層でも・正規化の後の名前でも書き出さない（多重防御は緩めない）。
+# 書き出さないこと自体は設計上の除外だが、中身はどの検査器にも渡らない。秘密情報の検査器
+# （Gitleaks）は ScanRequest.withheld_control_files（= SnapshotInfo.withheld_control_files）を
+# 自分の検査範囲の欠け（withheld_control_file）に数え、run を completed にしない。
+SCANNER_CONTROL_FILE = "scanner_control_file"
+
+# 設計上意図して書き出さないもの（スナップショットの欠けではない）。それ以外の除外は「未検査」。
+BY_DESIGN_SKIPS = frozenset({"symlink", SCANNER_CONTROL_FILE})
 
 
 @dataclass
@@ -80,6 +87,12 @@ class SnapshotInfo:
         for _, reason in self.coverage_gaps:
             counts[reason] = counts.get(reason, 0) + 1
         return dict(sorted(counts.items()))
+
+    @property
+    def withheld_control_files(self) -> tuple[str, ...]:
+        """制御ファイルの名前のため書き出さなかったファイル（AL-121。中身は検査されていない）。"""
+
+        return tuple(p for p, r in self.skipped if r == SCANNER_CONTROL_FILE)
 
 
 # 名前を UTF-8 として復号できないファイルの理由（AL-081）。設計上の除外ではない＝検査範囲の欠け
@@ -281,7 +294,7 @@ def export_snapshot(repo: Path, rev: str, dest: Path) -> SnapshotInfo:
         elif mode == "160000" or typ == "commit":
             info.skipped.append((path, "submodule"))
         elif _is_control_file(path):
-            info.skipped.append((path, "scanner_control_file"))
+            info.skipped.append((path, SCANNER_CONTROL_FILE))
         elif not ent.decodable:
             info.skipped.append((path, UNREPRESENTABLE_FILENAME))
         elif typ == "blob" and mode in ("100644", "100755"):

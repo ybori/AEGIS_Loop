@@ -27,7 +27,7 @@ from aegis_adapters.model import BudgetExceeded
 from aegis_adapters.model_factory import build_model_adapter, send_digest, send_preview
 from aegis_adapters.model_remote import CLI_PROVIDERS, PRICE_UNKNOWN, ModelConfig
 from aegis_core.safety import Operation, Reason, SafetyContext, evaluate
-from aegis_core.states import VerificationResult
+from aegis_core.states import RepairStatus, VerificationResult
 from aegis_core.verification import ResultBasis, SideResult, TestOutcome, VerificationInput
 from aegis_core.verification_texts import VerificationTexts
 
@@ -50,6 +50,7 @@ from ..repairs import (
     record_publish,
     record_send_denial,
     record_verification,
+    require_patch_approval,
     send_to_model,
     spent_ai_cost_micros,
 )
@@ -372,6 +373,7 @@ def approve_repair(
             actor=session.actor,
             now=now,
             artifacts_dir=request.app.state.settings.artifacts_dir,
+            expires_at=pol.expires_at,  # AL-120: 承認はポリシーより長く生きない
         )
     except RepairError as e:
         db.rollback()
@@ -433,7 +435,19 @@ def verify_repair(
     finding = db.get(Finding, repair.finding_id)
     if finding is None:
         raise ApiError(404, "not_found", "finding not found")
-    _require_policy(db, finding.project_id, now, Operation.VERIFY_REPAIR, full=False)
+    pol = _require_policy(db, finding.project_id, now, Operation.VERIFY_REPAIR, full=False)
+    if repair.status == RepairStatus.APPROVED.value:
+        try:  # AL-120: ポリシーが変わった・期限が過ぎた承認では確認しない
+            require_patch_approval(
+                db,
+                repair,
+                policy_digest=pol.digest,
+                action="repair.verify",
+                actor=session.actor,
+                now=now,
+            )
+        except RepairError as e:
+            raise ApiError(409, e.code, e.message) from e
     vin = VerificationInput(
         baseline=SideResult(
             scan_succeeded=body.baseline_scan_succeeded,
@@ -534,7 +548,12 @@ def run_verify_repair(
         )
     except RepairError as e:
         db.rollback()
-        status = {"not_found": 404, "verify_not_allowed": 403, "not_approved": 409}.get(e.code, 422)
+        status = {
+            "not_found": 404,
+            "verify_not_allowed": 403,
+            "not_approved": 409,
+            "approval_stale": 409,
+        }.get(e.code, 422)
         raise ApiError(status, e.code, e.message) from e
     return VerifyOut(
         id=repair.id,
@@ -580,7 +599,7 @@ def publish_repair(
     project = db.get(Project, finding.project_id) if finding else None
     if finding is None or project is None:
         raise ApiError(404, "not_found", "finding not found")
-    _require_policy(db, project.id, now, Operation.PUBLISH_BRANCH, full=False)
+    pol = _require_policy(db, project.id, now, Operation.PUBLISH_BRANCH, full=False)
     try:
         record_publish(
             db,
@@ -591,6 +610,7 @@ def publish_repair(
             actor=session.actor,
             now=now,
             actual_head=_actual_head(project, request.app.state.settings.allowed_roots),
+            policy_digest=pol.digest,
         )
     except RepairError as e:
         db.rollback()
