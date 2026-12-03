@@ -105,12 +105,99 @@ Python は 2 行目の宣言に従う。レビューの探り（`cr_cookie.py`�
   欠けの判定（`non_utf8_python_source`）はこの形も欠けにするが、その関数を直接確かめる既存の試験は無い。
 
 ## 5. 既知の制限
-- 禁止パスは拒否の一覧（deny-list）のまま。一覧に無い自動実行・ビルドの設定（`MANIFEST.in`・`codecov.yml`・
-  `.pre-commit-hooks.yaml`・`setup.py` 以外のビルドスクリプト等）は受け付ける。許可の一覧（ソースの拡張子だけ）への切り替えは
-  別の判断（ADR）が要る。
-- 大文字小文字の比較は `.lower()` のまま（`ſ`・`K` 等。G5-F4、low は範囲外）。入れ子の標準ライブラリ名（`json/decoder.py`）は AL-057 の
-  範囲の外のまま。
+- （§6 で更新）禁止パスは許可の一覧（拡張子）と拒否の一覧の両方で判定する。残りは §6.4。
+- 拒否の規則は `.lower()` の形に加えて NFKC・casefold・末尾の点と空白を取り除いた形でも比べる（§6）。見た目の似た別の文字
+  （`ᴛ`・`é`）は畳み込まない。入れ子の標準ライブラリ名（`json/decoder.py`）は AL-057 の範囲の外のまま。
 - 失効した承認の repair は approved・verified のまま止まる（承認し直すには修正案を作り直す）。
 - ポリシーのダイジェストは内容から作り、版の番号を含めない。同じ内容で保存し直した新しい版では承認は失効しない。
 - 宣言の無い単独の `\r` を含む Python のファイル（G5 Q1）は欠けにしない。Semgrep の行の扱いは未確認。
 - 長い 1 行目は全体を読む（従来の `readline` と同じく行の長さに上限を設けない）。
+
+## 6. 再レビュー（2026-12-03、R4）の指摘への対応（R4-N1 medium・R4-N3 low・R4-N4 low）
+- 実施日: 2026-12-03 / ブランチ: `claude/al-120-rereview-fixes`（元: 統合のコミット `8bf62f8`）
+- 実装: `packages/core/src/aegis_core/patching.py`（`ALLOWED_SOURCE_EXTENSIONS`・`_FORBIDDEN_SOURCE_NAME_SHAPES`・
+  `_FORBIDDEN_DIR_SHAPES`・`_DOC_DIR_NAMES`・`FORBIDDEN_NAMES` への追加、`_fold`・`_outside_allow_list`・`_is_denied`・
+  `_outside_allowed_kinds`・`_check_allowed_kinds`、`validate_patch`・`parse_patch` からの呼び出し）
+- 試験: `tests/unit/test_patching_forbidden_allowlist.py`（新規、`safety`）。既存の試験は変えていない。依存の追加・変更なし。
+
+### 6.1 欠陥（再レビューの探りを 8bf62f8 で再実行）
+再レビューの探り `p1_paths.py`（300 通りの別々のパス、既存のファイルの 1 行の変更）を 8bf62f8 で実行すると、**154 件を受け付けた**。
+R4-N1 が挙げた `Jenkinsfile.groovy`・`jenkins/Jenkinsfile.release`・`.jenkins/pipeline.groovy`・`.gitlab-ci/x.yml`・`gitlab-ci.yml`・
+`action.yml`・`action.yaml`・`sub/action.yml`・`.husky/pre-commit`・`.githooks/pre-commit`・`Dockerfile-dev`・`Dockerfile_dev`・
+`docker-bake.hcl`・`podman-compose.yml`・`dev-requirements.txt`・`requirements.in`・`requirements-dev.in`・`go.mod`（`go.sum` は拒否）・
+`Gemfile`・`Cargo.toml`・`composer.json`・`environment.yml` と、R4-N4 の `MANIFEST.in`・`codecov.yml`・`mypy.ini`・`.flake8`・`ruff.toml`・
+`.flaskenv`・`.env-dev`・`BSDmakefile`・`build.mk`・`.semgrep/rules.yml`・`.bandit`・`ſecurity_tests/x.py`・`app/tests./x.py`・`.travis.yml.` 等を含む。
+
+### 6.2 変更（規則の設計）
+拒否の一覧に名前を足す方式では同じ種類が残る（R4-N1）。そこで「差分で変えてよいファイルの種類」を許可の一覧にし、従来の拒否の規則と
+**両方**を満たすものだけを受け付ける（従来の規則は 1 つも外していない）。
+
+| 規則 | 内容 |
+|---|---|
+| 許可の一覧 `ALLOWED_SOURCE_EXTENSIONS` | 名前の最後の拡張子（小文字・畳み込み後の両方）が `py`・`pyi`・`html`・`htm`・`jinja`・`jinja2`・`md`・`txt` のどれか。拡張子の無い名前・`.` で始まる要素（隠しファイル・隠しディレクトリ）・畳み込みで空になる要素は拒否 |
+| `_FORBIDDEN_SOURCE_NAME_SHAPES`（一覧の中の拡張子でも拒否する名前） | `test_*.py[i]`・`test[s].py[i]`・`*_test[s].py[i]`・`tests_*.py[i]`・`*_spec.py[i]`・`conftest.py[i]`・`*.conf.py`・`*requirements*.txt`・`*constraints*.txt`・`reqs*.txt`・`test*.txt`（pytest の doctest の既定）・`runtime.txt`・`cmakelists.txt` |
+| `_FORBIDDEN_DIR_SHAPES`（途中の要素） | `[*_/-]test[s][_/-*]`（`unit_tests`・`integration-test`・`my_test_utils` 等）・`__test[s]__`・`spec[s]`・`testcase[s]`・`testsuite[s]`・`fixtures`・`jenkins`・`githooks`・`git-hooks`・`*requirements*`・`*constraints*`・`req[s]`。`testing` は含めない（R4-N3、§4） |
+| `FORBIDDEN_NAMES` に追加 | `fabfile.py`・`dodo.py`・`pavement.py`・`hatch_build.py`・`agents.md`・`claude.md`・`claude.local.md`・`gemini.md` |
+| `docs/conf.py` | `doc`・`docs` の直下の `conf.py`（Sphinx の構築で実行される） |
+| 畳み込み `_fold`（R4-N4） | 拒否の規則・許可の一覧を、要素ごとに NFKC・casefold し末尾の `.`・空白を取り除いた形にも当てる |
+
+- 拒否の規則は従来どおり解析のときに見て `forbidden_path` を返す。許可の一覧は解析と内容の検査の後の最後の関門
+  （`_check_allowed_kinds`）で見て、`validate_patch` と `parse_patch` の両方で呼ぶ。後に置いたのは、既存の
+  `test_patch_encoding_cookie.py::test_any_file_type_is_covered`（`bin/tool`・`app/gui.pyw` に宣言を足す差分が `encoding_declaration`
+  で拒否されること）を変えずに満たすため（拒否されることはどちらの順でも同じ）。
+- `txt` は既存の試験が普通のファイルとして求める（`lib/core.txt`・`app/m.txt`・`email/templates/welcome.txt`）ため一覧に入れ、
+  依存の一覧・doctest の名前の形を拒否した。
+- 許可の一覧の候補を決めるため、実装の途中で「従来の拒否の規則は通り、許可の一覧だけで拒否されるパス」を記録する一時的な計測を入れ、
+  Docker を使わない試験（unit・integration・security・contract。Docker の試験ファイルを除く）を実行した。記録されたのは
+  `lib/core.txt`（126 回）・`app/m.txt`（6）・`e.txt`（3）・`email/templates/welcome.txt`（1）・`bin/tool`（1）だけで、これに合わせて
+  `txt` と関門の位置を決めた（計測は取り除いた）。
+
+### 6.3 試験と結果
+| ファイル | 件数 | マーカー | 内容 |
+|---|---|---|---|
+| tests/unit/test_patching_forbidden_allowlist.py | 1431 | safety | R4-N1 の 32 パス・R4-N4 の 24 パス・探りで受け付けていた 125 パス・探りで拒否していた 142 パス（拒否のままであること）、大文字・swapcase・title の変形（543）・3 通りの入れ子（147）・区切りと家族の変形（`Dockerfile`/`Containerfile`/`Jenkinsfile`/`Makefile`/`Gemfile` × `.`/`-`/`_`、`requirements`/`constraints` × 前後の語 × `txt`/`in`、フックの置き場 × フックの名前、`action.y*ml` × 階層、`.gitlab-ci*`。298）、環境・ビルド・静的検査の設定 47、一覧の中の拡張子で規約で実行・収集される名前 35、本物の修正に混ぜた CI の定義、`parse_patch` も拒否すること、普通のソース 32 通りは受け付けること、一覧に設定・スクリプトの拡張子が無いこと |
+
+**修正前（8bf62f8 の `patching.py` に戻して実行。`git show 8bf62f8:packages/core/src/aegis_core/patching.py` で置き換え）**:
+`1185 failed, 246 passed`。内訳（失敗）: R4-N1 32・R4-N4 24・探りで受け付けていた 125・大文字小文字の変形 533・入れ子 147・
+区切りと家族の変形 250・設定 34・規約の名前 34・混ぜた CI 1・`parse_patch` 4・一覧の定数 1。合格した 246 件は、探りで以前から拒否していた
+142・普通のソース 32・以前から拒否していた形の変形（大文字小文字 10・家族 48・設定 13・規約の名前 1）。
+
+**修正後**: `1431 passed`。探り `p1_paths.py`: 修正前 ACCEPT 154 / reject 146 → 修正後 ACCEPT 28 / reject 272。修正後に受け付ける 28 件は、
+対照の普通のソース 6 件（`app/views.py`・`src/pkg/mod.py`・`app/x.py`・`README.md`・`docs/index.md`・`app/templates/index.html`）と、§6.4 の残り
+（`testing/` の中の 5 件、`app/check_test_.py`・`app/test-x.py`・`app/testx.py`・`app/doctest_x.txt`・`app/__main__.py`、入れ子の標準ライブラリ名と
+直下のサードパーティの名前 9 件、見た目の似た別の文字 3 件）。
+
+再現の手順（このワークツリーで）:
+```
+uv run pytest tests/unit/test_patching_forbidden_allowlist.py -q -p no:cacheprovider
+# 修正前: 実装だけを 8bf62f8 に戻して同じ試験を実行し、元に戻す
+git show 8bf62f8:packages/core/src/aegis_core/patching.py > packages/core/src/aegis_core/patching.py
+uv run pytest tests/unit/test_patching_forbidden_allowlist.py -q -p no:cacheprovider   # 1185 failed, 246 passed
+git checkout packages/core/src/aegis_core/patching.py
+# 探り（再レビューの p1_paths.py。リポジトリの外のファイル）
+uv run python <scratchpad>/p0rereview/R4/p1_paths.py | grep -c ACCEPT                    # 修正前 154 / 修正後 28
+```
+
+実行したもの（このワークツリー、2026-12-03）:
+- `uv run ruff check .`: All checks passed / `uv run ruff format --check .`: 687 files already formatted / `uv run mypy`: no issues (130 files)
+- `uv run pytest tests/unit tests/integration -q -p no:cacheprovider -k "patch or repair or forbidden or approval or encoding"`: 2663 passed
+- 禁止パスと差分の試験（`test_patching_forbidden_allowlist.py`・`test_patching_forbidden_case.py`・`test_patching_forbidden_tree.py`・
+  `test_patch_encoding_cookie.py`・`test_patch_line_breaks.py`・`test_patch_line_endings_property.py`・`test_patching_shadowing.py`）: 2044 passed
+- Docker を使わない試験（unit・integration・security・contract。`tests/integration/*docker*.py`・`test_external_finding_e2e.py`・
+  `test_test_deps_container.py` と名前に docker を含む試験を除く）: 6629 passed（SKIP なし）
+- Docker を使う試験・全体の試験は実行していない（他の作業と機械を共有するため。調整役が実行する）
+
+### 6.4 残り（既知の制限）
+- （R4-N1 の残り、low）許可の一覧の拡張子（`.py`・`.txt`・`.md`・`.html`）で、名前に規約の無いファイルを外の設定が実行・読み込む場合は
+  パスで見分けられない（CI が呼ぶ `scripts/deploy.py`、`requirements.txt` の `-r other.txt` が読む任意の名前の依存の一覧、
+  `pytest.ini` の `python_files` で決めたテストの名前 `check_*.py`・`testx.py`）。役割が外の設定で決まる種類で、どれも既存のファイルの
+  変更だけ（追加は拒否）、`.py` は検査器の対象、人の承認の差分に見え、公開アダプターは未実装。R4-N1 が挙げた種類（拡張子の無いもの・
+  設定の拡張子の CI・フック・コンテナ・依存の定義）は閉じた。
+- （R4-N3、low）`testing/` の中のテストの名前でないファイル（`testing/helpers.py`・`testing/fixtures.py`）は受け付ける。AL-086 の試験
+  `Testing/helpers.py` の期待（§4）を変えないため。期待を厳しくする向きに変えるかはレビューで判断してほしい。
+- （info）見た目の似た別の文字（`app/ᴛests/`・`app/tésts/`・`app/testś/`）は畳み込んでも `tests` にならず、どのファイルシステムでも別の
+  名前。直下以外の標準ライブラリ名（`json/decoder.py`）・直下のサードパーティの名前（`six.py`・`pytest.py`・`pip/__init__.py`）は
+  AL-057 の範囲の外のまま。
+- （機能の制限）設定のファイル（yaml・json・toml・ini 等）と拡張子の無いスクリプトの指摘は差分で直せない（`forbidden_path`。安全側）。
+- 許可の一覧の外のファイルの差分は、内容の検査に先に当たればその理由で拒否される（拒否は同じ）。
+
