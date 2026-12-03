@@ -676,3 +676,59 @@ def test_allowed_extensions_are_source_kinds_only() -> None:
         "",
     ):
         assert ext not in allowed, ext
+
+
+# AL-120 再々レビュー（2026-12-03）の N1・N2（low）: 規約で実行・読み込みされる名前の漏れと、
+# パッケージのメタデータ（`*.egg-info/entry_points.txt` に `[pytest11]` を足すと pytest が
+# プラグインとして読み込む）
+RRR_N1_N2 = [
+    "toxfile.py",
+    "app/toxfile.py",
+    "tasks.py",
+    "Tasks.py",
+    "docs/source/conf.py",
+    "doc/src/conf.py",
+    "Docs/Source/conf.py",
+    "hooks/pre_gen_project.py",
+    "hooks/post_gen_project.py",
+    "hooks/pre_prompt.py",
+    "{{cookiecutter.name}}/hooks/post_gen_project.py",
+    "packages.txt",
+    "apt.txt",
+    "bindep.txt",
+    "binder/apt.txt",
+    "AGENT.md",
+    "app/agent.md",
+    "app.egg-info/entry_points.txt",
+    "src/app.egg-info/entry_points.txt",
+    "app.egg-info/top_level.txt",
+    "app-1.0.dist-info/entry_points.txt",
+    "app-1.0.dist-info/METADATA.txt",
+    "lib/entry_points.txt",
+]
+
+
+@pytest.mark.parametrize("path", RRR_N1_N2)
+def test_rereview2_conventional_names_and_package_metadata_are_rejected(path: str) -> None:
+    _assert_rejected(path)
+    with pytest.raises(PatchRejected) as e:
+        patching.parse_patch(_diff(path))
+    assert e.value.code == "forbidden_path"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        # Celery・Django の `tasks.py` はアプリの普通のモジュール（invoke が読むのは直下だけ）
+        "app/tasks.py",
+        "proj/orders/tasks.py",
+        # 文書の外の `conf.py`・`hooks/` の普通のモジュール
+        "app/conf.py",
+        "app/hooks/post_save.py",
+        "docs/source/index.md",
+        "app/packages_view.py",
+    ],
+)
+def test_rereview2_ordinary_lookalikes_stay_accepted(path: str) -> None:
+    assert not patching._is_forbidden(path), path
+    assert validate_patch(_diff(path)).files == (path,)

@@ -132,6 +132,15 @@ FORBIDDEN_NAMES: frozenset[str] = frozenset(
         "claude.md",
         "claude.local.md",
         "gemini.md",
+        # AL-120 再々レビュー（N1）: tox のプラグイン、cookiecutter・システムの依存の一覧
+        # （Binder・Streamlit Cloud の `packages.txt`・`apt.txt`、OpenStack の `bindep.txt`）、
+        # AI のエージェントへの指示（`AGENT.md`）、パッケージのエントリポイント（N2）
+        "toxfile.py",
+        "packages.txt",
+        "apt.txt",
+        "bindep.txt",
+        "agent.md",
+        "entry_points.txt",
     }
 )
 # AL-120（G5-F1）: 木のどこにあっても、この名前のディレクトリの中は禁止する（パスの途中の要素を
@@ -213,6 +222,8 @@ _FORBIDDEN_SOURCE_NAME_SHAPES = re.compile(
     r"|.+\.conf\.py"
     r"|.*(?:requirements|constraints).*\.txt|(?:.*[-_.])?reqs?(?:[-_.].*)?\.txt"
     r"|test.*\.txt|runtime\.txt|cmakelists\.txt"
+    # AL-120 再々レビュー（N1）: cookiecutter のフック（テンプレートの生成で実行される）
+    r"|(?:pre|post)_gen_project\.py|pre_prompt\.py"
 )
 # AL-120 再レビュー（R4-N1・R4-N3 の一部）: 木のどこにあっても、中を禁止するディレクトリの名前の
 # 形（畳み込んだ要素全体）。テストの階層（`unit_tests`・`integration-test`・`__tests__`・`spec`・
@@ -225,6 +236,8 @@ _FORBIDDEN_DIR_SHAPES = re.compile(
     r"|jenkins|githooks|git-hooks"
     # 依存の一覧の置き場（`requirements/`・`dev-requirements/`・`constraints/`・`reqs/`）
     r"|(?:.*[-_.])?(?:requirements|constraints|reqs?)(?:[-_.].*)?"
+    # AL-120 再々レビュー（N2）: パッケージのメタデータ（エントリポイント・プラグインの登録）
+    r"|.+\.(?:egg|dist)-info"
 )
 # Sphinx の設定（文書の構築で実行される）。文書のディレクトリの直下の `conf.py` だけ
 _DOC_DIR_NAMES: frozenset[str] = frozenset({"doc", "docs"})
@@ -403,7 +416,12 @@ def _outside_allow_list(lowered: str) -> bool:
         return True
     if any(_FORBIDDEN_DIR_SHAPES.fullmatch(part) for part in parts[:-1]):
         return True
-    return name == "conf.py" and len(parts) > 1 and parts[-2] in _DOC_DIR_NAMES
+    # AL-120 再々レビュー（N1）: invoke が読むリポジトリ直下の `tasks.py`（入れ子の `tasks.py` は
+    # Celery・Django の普通のモジュールなので受け付ける）
+    if len(parts) == 1 and name == "tasks.py":
+        return True
+    # Sphinx の設定は文書のディレクトリの下のどこでも（`docs/conf.py`・`docs/source/conf.py`）
+    return name == "conf.py" and any(part in _DOC_DIR_NAMES for part in parts[:-1])
 
 
 def _is_denied(norm: str) -> bool:
