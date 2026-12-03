@@ -2,7 +2,7 @@
 
 固定イメージを使い、取得しない（--pull never）。
 
-Docker か固定イメージが無ければ skip する（環境依存のため safety マーカーは付けない。判定の論理は
+Docker か固定イメージが無ければ skip する（safety 付き（AL-115、SKIP 不可）。判定の論理は
 tests/integration/test_snapshot_collisions.py と tests/contract/test_al099_scanner_gaps.py が
 Docker なし・safety で保証する）。
 
@@ -58,6 +58,9 @@ from tests.integration.test_scan_worker import Ctx, _setup
 from tests.integration.test_semgrep_skips_docker import needs_image as needs_semgrep
 from tests.repo_support import commit_raw_paths
 from tests.trivy_fake_db import write_empty_db
+
+# AL-115: 実 Docker の安全試験。SKIP はリリース不可（CI が固定イメージを取得）
+pytestmark = pytest.mark.safety
 
 REAL = b"import os\n\n\ndef run(cmd):\n    os.system(cmd)\n"
 DECOY = b"def run(cmd):\n    return cmd\n"
@@ -122,6 +125,9 @@ def test_real_scan_run_control_without_decoy_completes(ctx: Ctx) -> None:
 def test_real_scan_run_control_file_with_trailing_space_is_not_exported(ctx: Ctx) -> None:
     """AL-094 F2 の 3: `.gitleaksignore `・`.semgrepignore ` は書き出されない（以前は最上位に
     `.gitleaksignore`・`.semgrepignore` として書き出され、Gitleaks は control_file の欠けだった）。
+
+    AL-121（G7-F7）: 書き出さなかったファイルの中身は秘密情報の検査を受けていないので、Gitleaks の
+    withheld_control_file の欠けになり、run は completed にならない（以前は completed・欠けなし）。
     """
 
     run, report, final = _scan_run(
@@ -133,8 +139,9 @@ def test_real_scan_run_control_file_with_trailing_space_is_not_exported(ctx: Ctx
         },
         "idem-control-file-1",
     )
-    assert (run.status, run.error_code) == (RunStatus.COMPLETED.value, None)
-    assert "scanner_coverage_gaps" not in final  # Gitleaks の control_file の欠けも無い
+    assert (run.status, run.error_code) == (RunStatus.PARTIAL.value, "scan_incomplete")
+    assert "coverage_gaps" not in final  # スナップショットの欠けではない（設計上の除外）
+    assert final["scanner_coverage_gaps"] == ["gitleaks:withheld_control_file:2"]  # AL-121
     assert [(f["severity"], f["category"]) for f in report["findings"]] == [("high", "input")]
 
 

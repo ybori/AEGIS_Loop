@@ -74,7 +74,7 @@ from .host_repro import HostReproRun, has_host_repro_specs, host_repro_digest, u
 from .lifecycle import workspace as lifecycle_workspace
 from .policy import latest_policy, to_snapshot
 from .registration import registered_root_intact
-from .repairs import RepairError, load_patch_text, record_verification
+from .repairs import RepairError, load_patch_text, record_verification, require_patch_approval
 from .runs import STOP_POLICY, STOP_TIMEOUT, create_run, transition
 from .snapshot import SnapshotError, export_snapshot
 from .test_runner import (
@@ -142,6 +142,7 @@ def _scan_side(
     line_map: Mapping[str, LineMap] | None = None,
     snapshot_complete: bool = True,
     check: Callable[[], list[str]] | None = None,
+    withheld_control_files: tuple[str, ...] = (),
 ) -> SideScan:
     """片側を検査する。結果は ScannerRun に記録するが、指摘一覧には取り込まない。
 
@@ -159,7 +160,13 @@ def _scan_side(
             raise VerifyStopped(stop)
         try:
             res = scanner.scan(
-                ScanRequest(snapshot_dir=root, profile="verify", project_id=str(project_id))
+                ScanRequest(
+                    snapshot_dir=root,
+                    profile="verify",
+                    project_id=str(project_id),
+                    # AL-121: 書き出さなかった制御ファイル（秘密情報の検査器が欠けに数える）
+                    withheld_control_files=withheld_control_files,
+                )
             )
         except Exception:  # 検査器の異常は「検査不能」として扱う（合格にしない）
             res = ScannerResult(
@@ -353,6 +360,11 @@ def run_repair_verification(
         db.commit()
         raise RepairError("verify_not_allowed", ", ".join(reasons))
 
+    # 1b. 差分の承認がまだ有効か（AL-120: ポリシーが変わった・期限が過ぎた承認では適用しない）
+    require_patch_approval(
+        db, repair, policy_digest=policy.digest, action="repair.verify", actor=actor, now=now
+    )
+
     # 2. 承認済み差分（改ざん検出つき）
     patch_text = load_patch_text(db, artifacts_dir, repair)
 
@@ -428,6 +440,7 @@ def run_repair_verification(
             now=now,
             snapshot_complete=not base_info.coverage_gaps,
             check=check,
+            withheld_control_files=base_info.withheld_control_files,
         )
         cand_scan = _scan_side(
             db,
@@ -440,6 +453,7 @@ def run_repair_verification(
             line_map=line_maps(patch_text),
             snapshot_complete=not cand_info.coverage_gaps,
             check=check,
+            withheld_control_files=cand_info.withheld_control_files,
         )
 
         # 6. 固定テスト（受け入れ時のみ実行。既定 unknown）。依存は元から 1 回だけ導入

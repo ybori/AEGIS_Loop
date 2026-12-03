@@ -1,6 +1,6 @@
 """AL-050 / ADR-022: Codex 用の強化コンテナ設定が実際の Docker で成り立つことの確認。
 
-safety マーカーではない（Docker が必要）。
+safety 付き（AL-115、SKIP 不可）。
 
 本物の codex は使わない。ローカルにある python:3.13-slim（ADR-017 と同じダイジェスト固定の基底）に
 偽の ``codex``（受け取った引数と環境の観察結果を最終メッセージとして返す）を入れたイメージを作り、
@@ -19,6 +19,9 @@ import pytest
 from aegis_adapters.model import ModelInput
 from aegis_adapters.model_agent_cli import CodexCliModel, container_user
 from aegis_adapters.model_remote import ModelConfig
+
+# AL-115: 実 Docker の安全試験。SKIP はリリース不可（CI が固定イメージを取得）
+pytestmark = pytest.mark.safety
 
 BASE = "python@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7"
 

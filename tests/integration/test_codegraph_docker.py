@@ -34,7 +34,11 @@ def _image_present() -> bool:
     )
 
 
-pytestmark = pytest.mark.skipif(not _image_present(), reason="docker or pinned image unavailable")
+# AL-115: 実 Docker の安全試験。SKIP はリリース不可（CI が固定イメージを取得）
+pytestmark = [
+    pytest.mark.safety,
+    pytest.mark.skipif(not _image_present(), reason="docker or pinned image unavailable"),
+]
 
 
 def test_codegraph_in_container_matches_host(tmp_path: Path) -> None:

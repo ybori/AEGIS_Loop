@@ -108,12 +108,13 @@ def scanners_for_profile(
         return []
     from aegis_adapters.gitleaks import GitleaksScanner
     from aegis_adapters.semgrep import SemgrepScanner
-    from aegis_adapters.trivy import TrivyScanner
+    from aegis_adapters.trivy import TRIVY_DB_MIN_BYTES, TrivyScanner
 
     scanners: list[ScannerAdapter] = [
         SemgrepScanner(),
         GitleaksScanner(),
-        TrivyScanner(db_cache_dir=trivy_db_dir),
+        # AL-121（G6-F9）: DB の本体が空・ほぼ空なら partial（metadata の鮮度だけで合格にしない）
+        TrivyScanner(db_cache_dir=trivy_db_dir, min_db_bytes=TRIVY_DB_MIN_BYTES),
     ]
     if enable_bandit:
         from aegis_adapters.bandit import BanditScanner
@@ -392,6 +393,7 @@ def _scan_all(
     profile: str,
     project_id: str,
     check: Callable[[], list[str]] | None = None,
+    withheld_control_files: tuple[str, ...] = (),
 ) -> tuple[list[ScannerResult], list[str]]:
     """検査器を順に実行する。check（停止条件）が理由を返したら、次の検査器を動かさず止める。
 
@@ -405,7 +407,13 @@ def _scan_all(
             return results, stop
         try:
             res = scanner.scan(
-                ScanRequest(snapshot_dir=root, profile=profile, project_id=project_id)
+                ScanRequest(
+                    snapshot_dir=root,
+                    profile=profile,
+                    project_id=project_id,
+                    # AL-121: 書き出さなかった制御ファイル（秘密情報の検査器が欠けに数える）
+                    withheld_control_files=withheld_control_files,
+                )
             )
         except Exception as exc:  # 検査器の異常は「検査不能」（合格にしない）
             log.warning("scanner %s raised %s", getattr(scanner, "name", "?"), type(exc).__name__)
@@ -539,7 +547,12 @@ def _run_claimed(
             return
         # 4. 検査（検査器の前ごとに停止条件を確かめる）
         results, stop = _scan_all(
-            scanners, snap, profile=profile, project_id=str(project.id), check=check
+            scanners,
+            snap,
+            profile=profile,
+            project_id=str(project.id),
+            check=check,
+            withheld_control_files=snap_info.withheld_control_files,
         )
         if stop:
             cscope.stop_all()
