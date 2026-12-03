@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from aegis_core.redaction import redact_text
 from aegis_core.states import (
     DECISIONS_REQUIRING_REASON,
     FINDING_DECISION_TRANSITIONS,
@@ -56,7 +57,9 @@ def decide(
     else:
         finding.risk_expires_at = None
     finding.status = decision.value
-    finding.decision_reason = reason.strip()[:1000]
+    # AL-118（G4-F6）: 理由は利用者が書く自由な文。秘密らしい値を伏せてから保存する
+    # （切り詰めは伏せた後。切り詰めで秘密の一部だけが残って規則に当たらなくなるのを防ぐ）
+    finding.decision_reason = redact_text(reason.strip())[:1000]
     finding.decided_by = actor
     finding.decided_at = now
     record_audit(
