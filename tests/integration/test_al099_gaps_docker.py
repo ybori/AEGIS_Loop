@@ -122,6 +122,9 @@ def test_real_scan_run_control_without_decoy_completes(ctx: Ctx) -> None:
 def test_real_scan_run_control_file_with_trailing_space_is_not_exported(ctx: Ctx) -> None:
     """AL-094 F2 の 3: `.gitleaksignore `・`.semgrepignore ` は書き出されない（以前は最上位に
     `.gitleaksignore`・`.semgrepignore` として書き出され、Gitleaks は control_file の欠けだった）。
+
+    AL-121（G7-F7）: 書き出さなかったファイルの中身は秘密情報の検査を受けていないので、Gitleaks の
+    withheld_control_file の欠けになり、run は completed にならない（以前は completed・欠けなし）。
     """
 
     run, report, final = _scan_run(
@@ -133,8 +136,9 @@ def test_real_scan_run_control_file_with_trailing_space_is_not_exported(ctx: Ctx
         },
         "idem-control-file-1",
     )
-    assert (run.status, run.error_code) == (RunStatus.COMPLETED.value, None)
-    assert "scanner_coverage_gaps" not in final  # Gitleaks の control_file の欠けも無い
+    assert (run.status, run.error_code) == (RunStatus.PARTIAL.value, "scan_incomplete")
+    assert "coverage_gaps" not in final  # スナップショットの欠けではない（設計上の除外）
+    assert final["scanner_coverage_gaps"] == ["gitleaks:withheld_control_file:2"]  # AL-121
     assert [(f["severity"], f["category"]) for f in report["findings"]] == [("high", "input")]
 
 

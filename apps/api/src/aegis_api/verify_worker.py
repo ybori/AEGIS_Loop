@@ -113,6 +113,7 @@ def _scan_side(
     now: datetime,
     line_map: Mapping[str, LineMap] | None = None,
     snapshot_complete: bool = True,
+    withheld_control_files: tuple[str, ...] = (),
 ) -> SideScan:
     """片側を検査する。結果は ScannerRun に記録するが、指摘一覧には取り込まない。
 
@@ -126,7 +127,13 @@ def _scan_side(
     for scanner in scanners:
         try:
             res = scanner.scan(
-                ScanRequest(snapshot_dir=root, profile="verify", project_id=str(project_id))
+                ScanRequest(
+                    snapshot_dir=root,
+                    profile="verify",
+                    project_id=str(project_id),
+                    # AL-121: 書き出さなかった制御ファイル（秘密情報の検査器が欠けに数える）
+                    withheld_control_files=withheld_control_files,
+                )
             )
         except Exception:  # 検査器の異常は「検査不能」として扱う（合格にしない）
             res = ScannerResult(
@@ -360,6 +367,7 @@ def run_repair_verification(
             actor=actor,
             now=now,
             snapshot_complete=not base_info.coverage_gaps,
+            withheld_control_files=base_info.withheld_control_files,
         )
         cand_scan = _scan_side(
             db,
@@ -371,6 +379,7 @@ def run_repair_verification(
             now=now,
             line_map=line_maps(patch_text),
             snapshot_complete=not cand_info.coverage_gaps,
+            withheld_control_files=cand_info.withheld_control_files,
         )
 
         # 6. 固定テスト（受け入れ時のみ実行。既定 unknown）。依存は元から 1 回だけ導入

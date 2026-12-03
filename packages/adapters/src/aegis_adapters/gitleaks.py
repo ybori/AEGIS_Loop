@@ -13,12 +13,23 @@ Gitleaks（固定版 8.30.1、`zricethezav/gitleaks@sha256:c00b6bd0…`）を隔
 
 検査範囲（AL-092）: 既定の許可リスト（パス）を含まない固定設定で検査し、それでも Gitleaks が黙って
 検査しないファイル（gitleaks_skips）を ``coverage_gaps`` に数えて partial にする。
+
+AL-121（G6-F1・G6-F2・G7-F7）:
+- 検査した証拠を求める。標準出力は JSON の配列に限る（空・空白・``null`` は parse_error）。
+  標準エラーの Gitleaks の記録「scanned ~N bytes」がちょうど 1 行無ければ error（no_scan_stats）。
+  N が、読み切るはずのファイルの大きさの合計（gitleaks_skips.expected_scanned_bytes）より小さければ
+  error（incomplete_read。読めなかったファイルがある。実測: 検査コンテナがマウントを読めないとき
+  Gitleaks は rc 0・``[]``・``scanned ~0 bytes`` を返す）。
+- 制御ファイルの名前のためスナップショットに書き出さなかったファイル
+  （``ScanRequest.withheld_control_files``）は中身を検査していないので、
+  ``withheld_control_file`` の欠けに数えて partial にする。
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import re
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -197,15 +208,34 @@ def _to_observation(leak: dict[str, object]) -> Observation:
 
 
 def _parse_leaks(stdout: str) -> list[dict[str, object]]:
-    text = stdout.strip()
-    if not text:
-        return []
-    data = json.loads(text)
-    if data is None:
-        return []
+    """Gitleaks の JSON 報告（配列）。
+
+    空・空白・``null`` は検査した証拠が無いので拒否する（AL-121）。
+    """
+
+    data = json.loads(stdout)  # 空・空白だけなら JSONDecodeError
     if not isinstance(data, list):
         raise ValueError("gitleaks JSON must be a list")
     return [leak for leak in data if isinstance(leak, dict)]
+
+
+# AL-121（G6-F2）: Gitleaks 8.30.1 が標準エラーに出す記録（固定イメージで実測。端末でなくても色の
+# エスケープが付く）: ``3:33AM INF scanned ~6 bytes (6 bytes) in 4.57ms``。N は読んだ断片の
+# バイト数の合計（丸めない整数）。対象由来の値（パス等）は引用符付きの別の項目に出るので、
+# 行全体が一致するものだけを数える。
+_ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
+_SCANNED_LINE = re.compile(r"\S+ INF scanned ~(\d+) bytes \([^()]*\) in \S+")
+
+
+def scanned_bytes(stderr: str) -> int | None:
+    """Gitleaks の記録から読んだバイト数を取り出す。ちょうど 1 行でなければ None。"""
+
+    found = [
+        m
+        for line in stderr.splitlines()
+        if (m := _SCANNED_LINE.fullmatch(_ANSI_ESCAPE.sub("", line).strip()))
+    ]
+    return int(found[0].group(1)) if len(found) == 1 else None
 
 
 @dataclass(frozen=True)
@@ -240,11 +270,23 @@ class GitleaksScanner:
         except (ValueError, json.JSONDecodeError):
             return self._error("parse_error")
 
-        observations = tuple(_to_observation(leak) for leak in leaks)
+        root = Path(request.snapshot_dir)
         # AL-092: Gitleaks は検査したファイルを報告しない。固定版の判定を写して、なお検査されない
         # ファイル（名前で圧縮ファイル扱い・先頭で binary 扱い・最上位の制御ファイル）を数える。
         # 欠けがあれば partial（検査不能を合格にしない）。パスは残さず、理由ごとの件数だけ。
-        gap_counts = gitleaks_skips.gap_counts(Path(request.snapshot_dir))
+        classified = gitleaks_skips.classify(root)
+        # AL-121（G6-F2）: 読んだバイト数の記録が無い・読み切るはずの分より少なければ検査不能
+        scanned = scanned_bytes(proc.stderr or "")
+        if scanned is None:
+            return self._error("no_scan_stats")
+        if scanned < gitleaks_skips.expected_scanned_bytes(root, classified):
+            return self._error("incomplete_read")
+
+        observations = tuple(_to_observation(leak) for leak in leaks)
+        gap_counts = gitleaks_skips.gap_counts(root, classified)
+        if request.withheld_control_files:
+            # AL-121（G6-F1・G7-F7）: 書き出さなかった制御ファイルの中身は検査していない
+            gap_counts[coverage.REASON_WITHHELD_CONTROL_FILE] = len(request.withheld_control_files)
         return validate_result(
             ScannerResult(
                 scanner=self.name,

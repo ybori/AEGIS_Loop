@@ -23,6 +23,7 @@ from aegis_adapters.gitleaks import GitleaksScanner
 from aegis_adapters.trivy import TrivyScanner
 from aegis_api.db.models import AuditEvent
 from aegis_core.states import RunStatus
+from tests.gitleaks_support import all_bytes, stats_stderr
 from tests.integration.test_scan_worker import FILES, Ctx, _setup
 from tests.repo_support import commit_raw_paths
 
@@ -47,7 +48,10 @@ class FixedGitleaks:
         self.mounts.append(input_mount)
         leak = {"RuleID": "github-pat", "File": "/input/app/secret.py", "StartLine": 1}
         return subprocess.CompletedProcess(
-            args=["docker"], returncode=0, stdout=json.dumps([leak]), stderr=""
+            args=["docker"],
+            returncode=0,
+            stdout=json.dumps([leak]),
+            stderr=stats_stderr(all_bytes(input_mount)),  # 全て読んだという記録（AL-121）
         )
 
 
