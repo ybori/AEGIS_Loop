@@ -347,6 +347,25 @@ def _vuln_observation(target: str, vuln: dict[str, object]) -> Observation:
     )
 
 
+_MAX_TITLE_SUMMARY = 300
+
+
+def _misconfig_summary(rule_id: str, title: str) -> str:
+    """設定の検査の要約（AL-118 R3-N4）。
+
+    題名は Trivy の検査の定義から来る文で、`password: …` のようにマスクの規則に当たることがある。
+    以前はそのまま要約にし、validate_result が検査器の結果全体を捨てていた（検査できない状態）。
+    伏せた形（マスクを通した 1 行）にして残す。伏せた後もマスクで変わる場合は題名を使わない。
+    """
+
+    masked = redact_text(" ".join(f"{rule_id} {title}".split()))
+    if len(masked) > _MAX_TITLE_SUMMARY:
+        masked = masked[:_MAX_TITLE_SUMMARY].rsplit(" ", 1)[0]
+    if redact_text(masked) != masked or "\n" in masked:
+        return redact_text(f"{rule_id} configuration issue")
+    return masked
+
+
 def _misconfig_observation(target: str, mis: dict[str, object]) -> Observation:
     rule_id = _str_field(mis, "ID")
     title = _str_field(mis, "Title")
@@ -359,7 +378,7 @@ def _misconfig_observation(target: str, mis: dict[str, object]) -> Observation:
         severity=severity,
         confidence=Confidence.MEDIUM,
         category=Category.CONFIG,
-        safe_summary=f"{rule_id} {title}".strip(),
+        safe_summary=_misconfig_summary(rule_id, title),
         evidence_digest=hashlib.sha256(material.encode("utf-8")).hexdigest(),
     )
 
